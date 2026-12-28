@@ -233,30 +233,96 @@ def NTM.flattenBitPathCertificate (M : NTM q g) :
   | block :: rest =>
       flattenNTMActionBitBlock q g block ++ M.flattenBitPathCertificate rest
 
-/-- Parse a flat binary input into a sequence of fixed-width certificate blocks. -/
-def NTM.decodeFlatBitPathCertificate (M : NTM q g) :
-    List Bool → Option (NTMBitPathCertificate q g)
-  | [] => some []
-  | input =>
+/-- Parse a flat binary input using a decreasing block-count fuel. -/
+def NTM.decodeFlatBitPathCertificateAux (M : NTM q g) :
+    Nat → List Bool → Option (NTMBitPathCertificate q g)
+  | 0, [] => some []
+  | 0, _ :: _ => none
+  | Nat.succ _, [] => some []
+  | Nat.succ fuel, input =>
       match decodeFlatNTMActionBitBlockPrefix q g input with
       | none => none
       | some (block, rest) =>
-          match M.decodeFlatBitPathCertificate rest with
+          match M.decodeFlatBitPathCertificateAux fuel rest with
           | none => none
           | some blocks => some (block :: blocks)
+
+/-- Parse a flat binary input into a sequence of fixed-width certificate blocks. -/
+def NTM.decodeFlatBitPathCertificate (M : NTM q g) (input : List Bool) :
+    Option (NTMBitPathCertificate q g) :=
+  M.decodeFlatBitPathCertificateAux input.length input
+
+/-- The flat encoding length is exactly the number of fields in the block. -/
+theorem encodeFinBits_length (n : Nat) (bits : Fin n → Bool) :
+    (encodeFinBits n bits).length = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [encodeFinBits, ih]
+
+/-- Every flattened action block has exactly q + g + 4 bits. -/
+theorem flattenNTMActionBitBlock_length (q g : Nat)
+    (block : NTMActionBitBlock q g) :
+    (flattenNTMActionBitBlock q g block).length =
+      NTMActionBitBlock.width q g := by
+  simp [flattenNTMActionBitBlock, NTMActionBitBlock.width,
+    encodeFinBits_length, List.length_append]
+  omega
+
+/-- A flat path encoding has exactly one fixed-width block per step. -/
+theorem NTM.flattenBitPathCertificate_length (M : NTM q g)
+    (blocks : NTMBitPathCertificate q g) :
+    (M.flattenBitPathCertificate blocks).length =
+      NTMActionBitBlock.width q g * blocks.length := by
+  induction blocks with
+  | nil =>
+      rfl
+  | cons block rest ih =>
+      simp [NTM.flattenBitPathCertificate,
+        flattenNTMActionBitBlock_length, ih,
+        NTMActionBitBlock.width, Nat.mul_succ]
+
+/-- The fuel parser decodes every flat encoding with sufficient block fuel. -/
+theorem NTM.decodeFlatBitPathCertificateAux_flatten (M : NTM q g)
+    (fuel : Nat) (blocks : NTMBitPathCertificate q g)
+    (hBound : (M.flattenBitPathCertificate blocks).length ≤ fuel) :
+    M.decodeFlatBitPathCertificateAux fuel
+      (M.flattenBitPathCertificate blocks) = some blocks := by
+  induction blocks generalizing fuel with
+  | nil =>
+      cases fuel <;> rfl
+  | cons block rest ih =>
+      have hFuel : 0 < fuel := by
+        cases fuel with
+        | zero =>
+            simp [NTM.flattenBitPathCertificate,
+              flattenNTMActionBitBlock_length] at hBound
+        | succ fuel => omega
+      cases fuel with
+      | zero =>
+          simp [NTM.flattenBitPathCertificate,
+            flattenNTMActionBitBlock_length] at hBound
+      | succ fuel =>
+          have hRestBound :
+              (M.flattenBitPathCertificate rest).length ≤ fuel := by
+            rw [NTM.flattenBitPathCertificate_length M rest]
+            rw [NTM.flattenBitPathCertificate_length M (block :: rest)] at hBound
+            simp only [List.length_cons, Nat.mul_succ] at hBound
+            have hWidth : 0 < NTMActionBitBlock.width q g := by
+              simp [NTMActionBitBlock.width]
+            omega
+          simp [NTM.decodeFlatBitPathCertificateAux,
+            NTM.flattenBitPathCertificate,
+            decodeFlatNTMActionBitBlockPrefix_flatten_append,
+            ih fuel hRestBound]
 
 /-- Flattening a block certificate and parsing it recovers every block. -/
 theorem NTM.decodeFlatBitPathCertificate_flatten (M : NTM q g)
     (blocks : NTMBitPathCertificate q g) :
     M.decodeFlatBitPathCertificate (M.flattenBitPathCertificate blocks) =
       some blocks := by
-  induction blocks with
-  | nil =>
-      rfl
-  | cons block rest ih =>
-      simp [NTM.flattenBitPathCertificate,
-        NTM.decodeFlatBitPathCertificate,
-        decodeFlatNTMActionBitBlockPrefix_flatten_append, ih]
+  unfold NTM.decodeFlatBitPathCertificate
+  exact M.decodeFlatBitPathCertificateAux_flatten
+    (M.flattenBitPathCertificate blocks).length blocks (by omega)
 
 /-- Decode the three canonical movement indices. -/
 def decodeMoveIndex (index : Fin 3) : Move :=
