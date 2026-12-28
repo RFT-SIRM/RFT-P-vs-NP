@@ -70,32 +70,30 @@ The marker word independently stores six cursor/origin flags.
 structure VerifierTapeCell (g : Nat) where
   raw : Fin 3
   work : Fin (g + 1)
-  markers : Fin 64
+  markers : Fin 6 → Bool
   deriving DecidableEq, Fintype, Repr
 
 /-- Read one named marker bit from a tape cell. -/
 def VerifierTapeCell.hasMarker (cell : VerifierTapeCell g)
     (marker : VerifierMarker) : Bool :=
-  decide ((cell.markers.val / (2 ^ marker.position.val)) % 2 = 1)
+  cell.markers marker.position
 
-/-- Set or clear one marker bit without changing the others. -/
+/-- Set or clear one marker bit without changing any other marker. -/
 def VerifierTapeCell.setMarker (cell : VerifierTapeCell g)
     (marker : VerifierMarker) (enabled : Bool) : VerifierTapeCell g :=
-  let weight := 2 ^ marker.position.val
-  let isSet := cell.hasMarker marker
-  let newValue :=
-    if enabled then
-      if isSet then cell.markers.val else cell.markers.val + weight
-    else
-      if isSet then cell.markers.val - weight else cell.markers.val
-  { cell with markers := ⟨newValue, by
-      cases marker <;>
-        simp only [VerifierMarker.position, VerifierTapeCell.hasMarker,
-          decide_eq_true_eq] at isSet
-      all_goals
-        have hMarkers := cell.markers.isLt
-        norm_num at *
-        omega⟩ }
+  { cell with markers := Function.update cell.markers marker.position enabled }
+
+@[simp]
+theorem VerifierTapeCell.hasMarker_setMarker_same
+    (cell : VerifierTapeCell g) (marker : VerifierMarker) (enabled : Bool) :
+    (cell.setMarker marker enabled).hasMarker marker = enabled := by
+  simp [VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker]
+
+theorem VerifierTapeCell.hasMarker_setMarker_other
+    (cell : VerifierTapeCell g) (marker other : VerifierMarker)
+    (enabled : Bool) (hDifferent : other ≠ marker) :
+    (cell.setMarker marker enabled).hasMarker other = cell.hasMarker other := by
+  simp [VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker, hDifferent]
 
 /-- The distinguished blank/zero/one symbols plus verifier track cells. -/
 inductive VerifierTapeSymbol (g : Nat) where
@@ -156,9 +154,12 @@ theorem decodeVerifierTapeSymbol_encode (g : Nat)
   | inputOne =>
       simp [decodeVerifierTapeSymbol, encodeVerifierTapeSymbol]
   | data cell =>
-      simp only [encodeVerifierTapeSymbol, decodeVerifierTapeSymbol]
-      split_ifs <;> simp_all
-      exact (Fintype.equivFin (VerifierTapeCell g)).symm_apply_apply cell
+      let index := Fintype.equivFin (VerifierTapeCell g) cell
+      have hZero : 3 + index.val ≠ 0 := by omega
+      have hOne : 3 + index.val ≠ 1 := by omega
+      have hTwo : 3 + index.val ≠ 2 := by omega
+      simp [encodeVerifierTapeSymbol, decodeVerifierTapeSymbol,
+        VerifierTapeAlphabetSize, hZero, hOne, hTwo]
 
 /-- The finite DTM encoding is injective on structured verifier symbols. -/
 theorem encodeVerifierTapeSymbol_injective (g : Nat) :
@@ -183,13 +184,13 @@ def VerifierTapeCell.fromRaw (g : Nat) (bit : Option Bool)
     (blank : Fin g) : VerifierTapeCell g :=
   { raw := encodeRawBit bit
     work := encodeWorkSymbol (some blank)
-    markers := 0 }
+    markers := fun _ => false }
 
 /-- The default structured cell represents a blank raw and unset work position. -/
 def VerifierTapeCell.defaultCell (g : Nat) : VerifierTapeCell g :=
   { raw := encodeRawBit none
     work := encodeWorkSymbol none
-    markers := 0 }
+    markers := fun _ => false }
 
 /-- Read the simulated NTM symbol stored on the work track. -/
 def VerifierTapeCell.workSymbol (cell : VerifierTapeCell g)
