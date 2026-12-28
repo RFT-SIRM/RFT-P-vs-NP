@@ -4,3 +4,4 @@ import RFTPvsNP.Nondeterministic
 import RFTPvsNP.DeterministicEmbedding
 import RFTPvsNP.PathCertificates
 import RFTPvsNP.BitCertificates
+import RFTPvsNP.BitCertificateVerifier
