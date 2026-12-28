@@ -667,4 +667,137 @@ theorem NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
     exact hVerify
 
 
+
+/--
+Parse a unary natural-number prefix terminated by a zero bit. The fuel
+bounds the number of leading one bits inspected.
+-/
+def decodeUnaryLengthPrefixAux :
+    Nat → List Bool → Option (Nat × List Bool)
+  | 0, [] => none
+  | 0, false :: rest => some (0, rest)
+  | 0, true :: _ => none
+  | Nat.succ _, [] => none
+  | Nat.succ fuel, false :: rest => some (0, rest)
+  | Nat.succ fuel, true :: rest =>
+      (decodeUnaryLengthPrefixAux fuel rest).map
+        (fun result => (result.1 + 1, result.2))
+
+/-- A unary length prefix followed by its payload is decoded exactly. -/
+theorem decodeUnaryLengthPrefixAux_replicate_append
+    (n fuel : Nat) (suffix : List Bool) (hFuel : n ≤ fuel) :
+    decodeUnaryLengthPrefixAux fuel
+      (List.replicate n true ++ false :: suffix) =
+        some (n, suffix) := by
+  induction n generalizing fuel with
+  | zero =>
+      cases fuel <;> simp [decodeUnaryLengthPrefixAux]
+  | succ n ih =>
+      cases fuel with
+      | zero => omega
+      | succ fuel =>
+          simp only [List.replicate_succ, List.cons_append,
+            decodeUnaryLengthPrefixAux]
+          have hTail : n ≤ fuel := by omega
+          rw [ih fuel hTail]
+          simp
+
+/-- Read exactly n list elements, returning the remaining suffix. -/
+def decodeListPrefix :
+    Nat → List Bool → Option (List Bool × List Bool)
+  | 0, input => some ([], input)
+  | Nat.succ _, [] => none
+  | Nat.succ n, bit :: rest =>
+      (decodeListPrefix n rest).map
+        (fun result => (bit :: result.1, result.2))
+
+/-- Reading the exact length of a list recovers it and preserves the suffix. -/
+theorem decodeListPrefix_append (input suffix : List Bool) :
+    decodeListPrefix input.length (input ++ suffix) =
+      some (input, suffix) := by
+  induction input with
+  | nil => rfl
+  | cons bit rest ih =>
+      simp [decodeListPrefix, ih]
+
+/--
+Encode an instance and its flat certificate as one binary string:
+a unary instance-length prefix, a zero delimiter, the instance bits,
+then the certificate bits.
+-/
+def encodeInputWitness (input witness : Input) : List Bool :=
+  List.replicate input.length true ++ false :: (input ++ witness)
+
+/-- Decode the self-delimiting instance/witness representation. -/
+def decodeInputWitness (encoded : List Bool) :
+    Option (Input × List Bool) :=
+  match decodeUnaryLengthPrefixAux encoded.length encoded with
+  | none => none
+  | some (inputLength, payload) =>
+      match decodeListPrefix inputLength payload with
+      | none => none
+      | some (input, witness) => some (input, witness)
+
+/-- Canonical input/witness serialization decodes to the original pair. -/
+theorem decodeInputWitness_encode (input witness : Input) :
+    decodeInputWitness (encodeInputWitness input witness) =
+      some (input, witness) := by
+  unfold decodeInputWitness encodeInputWitness
+  rw [decodeUnaryLengthPrefixAux_replicate_append
+    input.length (List.replicate input.length true ++
+      false :: (input ++ witness)).length (input ++ witness)]
+  · exact decodeListPrefix_append input witness
+  · simp
+
+/-- Exact length of a self-delimiting input/witness encoding. -/
+theorem encodeInputWitness_length (input witness : Input) :
+    (encodeInputWitness input witness).length =
+      2 * input.length + 1 + witness.length := by
+  simp [encodeInputWitness, List.length_append]
+  omega
+
+/-- Run the flat certificate verifier on a single encoded instance/witness string. -/
+def NTM.verifyEncodedInputWitness (M : NTM q g)
+    (time : Nat → Nat) (encoded : List Bool) : Bool :=
+  match decodeInputWitness encoded with
+  | none => false
+  | some (input, witness) =>
+      M.verifyFlatBitPathCertificate input (time input.length) witness
+
+/-- Canonical input/witness serialization preserves flat verification. -/
+theorem NTM.verifyEncodedInputWitness_encode (M : NTM q g)
+    (time : Nat → Nat) (input witness : Input) :
+    M.verifyEncodedInputWitness time (encodeInputWitness input witness) =
+      M.verifyFlatBitPathCertificate input (time input.length) witness := by
+  simp [NTM.verifyEncodedInputWitness, decodeInputWitness_encode]
+
+/--
+For a fixed instance, acceptance by the NTM decider is equivalent to the
+existence of a self-delimiting single-string input/witness encoding accepted
+by the functional verifier.
+-/
+theorem NTMDecidesWithin.acceptingEncodedInputWitness_iff
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hDecides : NTMDecidesWithin M L time) (input : Input) :
+    L input ↔
+      ∃ witness : List Bool,
+        M.verifyEncodedInputWitness time
+          (encodeInputWitness input witness) = true := by
+  constructor
+  · intro hMem
+    obtain ⟨witness, hVerify⟩ :=
+      (NTMDecidesWithin.acceptingFlatBitCertificate_iff
+        M L time hDecides input).mp hMem
+    exact ⟨witness, by
+      rw [NTM.verifyEncodedInputWitness_encode]
+      exact hVerify⟩
+  · rintro ⟨witness, hVerify⟩
+    have hFlat :
+        M.verifyFlatBitPathCertificate input (time input.length) witness = true := by
+      rw [← NTM.verifyEncodedInputWitness_encode]
+      exact hVerify
+    exact
+      (NTMDecidesWithin.acceptingFlatBitCertificate_iff
+        M L time hDecides input).mpr ⟨witness, hFlat⟩
+
 end RFTPvsNP
