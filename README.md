@@ -22,62 +22,29 @@
 
 ## Research objective
 
-This repository establishes a source-first, formally checkable research programme for the **P versus NP problem**:
-
+Investigate the **P versus NP problem**:
 \[
 \mathbf P \stackrel{?}{=} \mathbf{NP}.
 \]
 
-The objective is to investigate the problem rigorously, identify a viable proof route, and formalize every new theorem that survives mathematical review. The project currently contains a research framework and a minimal Lean foundation. It does **not** contain a proof of either \(\mathbf P=\mathbf{NP}\) or \(\mathbf P\ne\mathbf{NP}\).
+This repository is a rigorous, reproducible research programme. It does not claim a proof of either \(\mathbf P=\mathbf{NP}\) or \(\mathbf P\ne\mathbf{NP}\).
 
-The Clay Mathematics Institute currently lists P versus NP as **unsolved**. Any proposed resolution must be treated as a conjectural argument until its definitions, reductions, resource bounds, and complete proof have been independently checked.
+## Formal foundation
 
-## The role of each component
+The Lean development defines finite binary inputs and decision languages, a deterministic one-tape Turing-machine model with a two-sided tape, bounded execution, a polynomial time-bound predicate, a decider contract, and P relative to that model. Local tape-update laws and terminal-run stability are formalized; CI verification of the new machine module is in progress.
 
-| Component | Responsibility |
-|---|---|
-| **Lean 4 + pinned Mathlib** | Formal definitions of machines, languages, polynomial bounds, verifiers, reductions, and theorems. |
-| **ARITHION** | Auxiliary exact finite computation and replayable finite certificates where its implemented API is appropriate. |
-| **Python research tools** | Bounded experiments, exhaustive small-instance checks, independent certificate replay, and reproducibility. |
-| **Literature and proof audit** | Source-pinned reconstruction of Cook–Levin, reductions, circuit models, and known barriers. |
+Nondeterministic computation, the NP verifier equivalence, polynomial reductions, SAT, and Cook–Levin remain the next proof foundations. See [docs/FORMAL_MODEL.md](docs/FORMAL_MODEL.md) and [ROADMAP.md](ROADMAP.md).
 
-ARITHION is not assumed to be a general theorem prover, a SAT solver, or an automatic method for resolving P versus NP. Its output is supporting evidence only. Universal mathematical claims must be proved in the formal or classical mathematical layer.
+## Computational architecture
 
-## Research route
+Lean carries definitions and universal proof obligations. ARITHION is pinned as an optional exact finite-computation layer for supported workloads; it is not treated as a generic theorem prover or SAT solver. Python is used for bounded experiments and independent certificate replay. Every finite computation has an explicit evidence boundary.
 
-1. **Freeze the definitions.** Fix binary-string encodings, deterministic and nondeterministic machine models, polynomial time, certificate verification, and many-one reductions.
-2. **Prove the baseline.** Formalize \(\mathbf P\subseteq\mathbf{NP}\), the verifier characterization of NP, and the Cook–Levin/SAT completeness bridge.
-3. **Map the barriers.** Record exactly what relativization, natural-proofs, and algebrization results rule out, and what they do not rule out.
-4. **Select one proof-critical route.** Compare circuit complexity, proof complexity, communication complexity, and other candidate approaches against explicit theorem-level obligations.
-5. **Use exact computation selectively.** Generate finite counterexamples, test conjectured inequalities, and verify bounded certificates without extrapolating finite evidence to universal claims.
-6. **Formalize new mathematics.** Prove lemmas in Lean with pinned dependencies and inspect the axiom/import closure.
-7. **Independent closeout.** Reproduce the argument from a clean environment, audit definitions and source dependencies, and publish only claims supported by the evidence.
+## Research programme
 
-The detailed plan and acceptance criteria are in [RESEARCH_PROGRAM.md](RESEARCH_PROGRAM.md) and [ROADMAP.md](ROADMAP.md).
+The sequence is: fix machine semantics; formalize P and NP; prove the verifier characterization; build SAT and Cook–Levin; audit known barriers; select one proof-critical route; use exact computation only where relevant; formalize the critical argument; and independently reproduce it.
 
-## Evidence rules
-
-- A finite experiment is not a complexity lower bound.
-- A faster implementation on tested instances is not a polynomial-time algorithm.
-- A circuit lower bound for a restricted circuit class is not a lower bound for unrestricted circuits.
-- A reduction must preserve the stated encoding and resource bound.
-- A Lean theorem proves only the proposition actually formalized, under its imported definitions and axioms.
-- No sorry, unreviewed axiom, hidden hypothesis, or unpinned imported result may support a claimed resolution.
-- Failed conjectures and counterexamples remain in the repository.
+See [RESEARCH_PROGRAM.md](RESEARCH_PROGRAM.md), [CHARTER.md](CHARTER.md), [METHODOLOGY.md](METHODOLOGY.md), and [LITERATURE_MAP.md](LITERATURE_MAP.md).
 
 ## Current status
 
-**Research framework initialized; mathematical investigation not yet started.** The formal source currently defines only the binary-input and language base types. P, NP, SAT, machine semantics, and the Cook–Levin theorem remain to be formalized and audited. See [CURRENT_STATUS.md](CURRENT_STATUS.md).
-
-## Reproducibility
-
-The initial formal environment is pinned to Lean 4.37.1 and a fixed Mathlib revision. The optional ARITHION integration is pinned to the released v0.2.1 source commit rather than tracking a moving branch. Python and Lean checks are run separately in CI.
-
-See [ENGINE_INTEGRATION.md](ENGINE_INTEGRATION.md), [METHODOLOGY.md](METHODOLOGY.md), and [LITERATURE_MAP.md](LITERATURE_MAP.md).
-
-## References
-
-- [Clay Mathematics Institute — P vs NP](https://www.claymath.org/millennium/p-vs-np/)
-- [Baker, Gill, and Solovay — Relativizations of the P =? NP Question](https://doi.org/10.1137/0204037)
-- [Razborov and Rudich — Natural Proofs](https://doi.org/10.1006/jcss.1997.1494)
-- [Aaronson and Wigderson — Algebrization](https://doi.org/10.1145/1490270.1490272)
+**The deterministic machine and P foundation is committed and undergoing exact CI verification.** No resolution of P versus NP is claimed. The live claim ledger is [CLAIMS_AND_EVIDENCE.md](CLAIMS_AND_EVIDENCE.md).

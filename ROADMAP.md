@@ -2,9 +2,9 @@
 
 | Stage | Work package | Status | Exit evidence |
 |---|---|---|---|
-| R0 | Repository framework, pins, evidence rules | INITIALIZED | Clean CI and source snapshot |
-| R1 | Binary language and machine semantics | NOT_STARTED | Lean definitions and execution lemmas |
-| R2 | Polynomial time and deterministic P | NOT_STARTED | Decider model and polynomial bounds |
+| R0 | Repository framework, pins, evidence rules | COMPLETE | Scaffold CI passed 3/3 on bc80604 |
+| R1 | Binary language and deterministic machine semantics | IN_PROGRESS | Machine, tape-update, and terminal-run lemmas committed; Lean verification pending |
+| R2 | Polynomial time and deterministic P | IN_PROGRESS | Polynomial bound, decider contract, and P definition committed; Lean verification pending |
 | R3 | Nondeterministic NP and verifier equivalence | NOT_STARTED | Both directions kernel-checked |
 | R4 | Reductions, SAT encoding, Cook–Levin | NOT_STARTED | NP-completeness and P=NP iff SAT in P |
 | R5 | Relativization / natural proofs / algebrization audit | NOT_STARTED | Source-pinned barrier matrix |
@@ -15,11 +15,11 @@
 
 ## Immediate order
 
-1. Confirm initial CI and Lean manifest reproduce.
-2. Freeze machine and encoding conventions in docs/FORMAL_MODEL.md.
-3. Implement machine model before attempting P/NP theorems.
-4. Prove verifier characterization and SAT baseline.
-5. Complete barrier audit before selecting a lower-bound route.
-6. Select one route and write its proof obligations before adding computational code.
+1. Complete and audit the deterministic machine model and P definition.
+2. Formalize nondeterministic computation paths and the all-path time convention.
+3. Prove the NP verifier characterization in both directions.
+4. Formalize polynomial-time reductions and the SAT / Cook–Levin baseline.
+5. Complete the barrier audit before selecting one proof-critical route.
+6. Add ARITHION adapters only for concrete exact finite workloads with a defined certificate.
 
-Do not reopen a completed stage without a named discrepancy, changed source pin, or explicit new theorem obligation.
+A completed stage is not reopened without a named discrepancy, changed source pin, or explicit new theorem obligation.

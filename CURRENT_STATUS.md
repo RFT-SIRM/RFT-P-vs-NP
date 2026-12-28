@@ -2,24 +2,37 @@
 
 **Snapshot date:** 28 December 2026
 
-## Repository state
+## Repository and verification baseline
 
-The framework has been initialized from an empty repository. The initial formal source defines only finite binary input strings, decision languages as predicates on those strings, and the language-complement operation.
+The initial scaffold commit bc80604f156f797a2260dc543fedc5fb89900028 passed all three CI jobs: Lean formal foundation, Python 3.11 integrity tests, and Python 3.13 integrity tests.
 
-It does not yet define deterministic or nondeterministic Turing machines, polynomial time, P, NP, verifiers, reductions, SAT, or Cook–Levin.
+## Formal model
+
+The current Lean source contains:
+
+- binary input strings and decision languages;
+- a deterministic one-tape machine with finite state and alphabet types;
+- a two-sided tape indexed by integers;
+- explicit blank, zero, and one input symbols;
+- a partial deterministic transition function and terminal accept/reject states;
+- configuration update laws for writing, preserving other cells, and moving the head;
+- bounded execution and a theorem that terminal configurations remain fixed;
+- a polynomial time-bound predicate;
+- a decider contract and the corresponding definition of P.
+
+This is a formal machine model and a definition of P. It is not a proof of P != NP, a definition of NP, or a theorem about SAT.
 
 ## Research state
 
-- P versus NP is listed as unsolved by the Clay Mathematics Institute.
-- No proof of P = NP or P != NP is claimed by this repository.
-- ARITHION v0.2.1 is pinned as optional finite exact-computation tooling; it is not integrated into a P/NP-specific computation.
-- The literature map records principal barriers, but the source-by-source theorem audit has not started.
-- Candidate proof routes have not been selected.
+- No proof of P = NP or P != NP is claimed.
+- ARITHION v0.2.1 is pinned as optional finite exact-computation tooling; no P/NP-specific adapter is claimed.
+- The literature map is a starting bibliography; theorem-level source audits remain open.
+- Nondeterministic computation, verifier equivalence, polynomial reductions, SAT, and Cook–Levin remain open.
 
-## Verification state
+## Current verification
 
-The first CI run for the scaffold has not yet been recorded. Do not describe this framework as CI-verified until the exact commit's Python and Lean jobs complete successfully.
+The new deterministic-machine commit is undergoing its Lean build and axiom audit. Its Python 3.11 and 3.13 integrity jobs have passed. The deterministic formalization milestone will be promoted after the Lean job succeeds on the exact final commit.
 
-## Next task
+## Next formal task
 
-Freeze and formalize machine semantics and polynomial resource bounds. Do not begin a speculative lower-bound proof before P, NP, and the verifier characterization have precise definitions.
+Define nondeterministic computation paths with a polynomial bound on every path, then formalize deterministic polynomial-time certificate verification and prove the equivalence between the two definitions of NP.

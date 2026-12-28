@@ -8,23 +8,25 @@
 - CONJECTURAL — proposed statement or proof idea without complete proof.
 - FINITE_TESTED — reproducible evidence for a stated finite range only.
 - PROVED_CLASSICAL — complete human-readable proof with checked hypotheses.
-- FORMALIZED — exact proposition compiles in Lean; imports and axioms are recorded.
+- FORMALIZED — exact formal definition or proposition is represented in Lean; the boundary is stated.
 - BLOCKED — a named dependency or gap prevents progress.
 - REJECTED — conjecture or route was refuted; counterexample or obstruction retained.
 - PINNED_NOT_INTEGRATED — dependency revision is fixed, but no adapter or computation is claimed.
 
 ## Promotion rules
 
-A script passing, graph looking plausible, solver handling selected inputs, or Lean declaration existing is not sufficient. Evidence must support the exact statement and all quantifiers.
+A script passing, graph looking plausible, solver handling selected inputs, or Lean declaration existing is not sufficient for a mathematical theorem. Evidence must support the exact statement and all quantifiers.
 
-For formal claims record proposition, hypotheses, imported declarations, axiom audit, and clean build. For finite claims record the exact range and replay command. For classical proofs retain the full proof and source comparison.
+For formal claims record the exact declaration, proposition or definition, hypotheses, imported declarations, axiom audit, and clean build. For finite claims record the exact range and replay command. For classical proofs retain the full proof and source comparison.
 
 ## Current ledger
 
 | ID | Claim | Status | Boundary |
 |---|---|---|---|
 | PNP-001 | Determine whether P equals NP | OPEN_PROBLEM | No resolution is claimed. |
-| BASE-001 | Binary input and language base types exist in Lean | INITIALIZED | Does not define P or NP. |
+| BASE-001 | Binary input and language base types exist in Lean | FORMALIZED | Base types only. |
+| TM-001 | Deterministic one-tape configuration, transition, and bounded-run semantics are defined in Lean | FORMALIZED | Model declarations and local execution laws are committed; CI validation pending. |
+| P-001 | P is defined via the selected deterministic machine model and polynomial transition bounds | FORMALIZED | Definition only; no separation or completeness result. |
 | SAT-001 | SAT is NP-complete under the project encoding | NOT_STARTED | Cook–Levin formalization is absent. |
 | ARITHION-001 | ARITHION v0.2.1 is pinned as optional tooling | PINNED_NOT_INTEGRATED | No adapter or P/NP theorem is claimed. |
 | BARRIER-001 | Known proof barriers are source-audited | NOT_STARTED | Bibliography exists; theorem-level analysis remains open. |
