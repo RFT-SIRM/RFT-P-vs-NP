@@ -298,10 +298,10 @@ inductive VerifierPhase where
   | setDataOrigin
   | copyInput
   | advancePrefixCursor
-   | seekDataCursor
+  | seekDataCursor
   | copyDataBit
   | advanceDataCursor
-   | returnToPrefixCursor
+  | returnToPrefixCursor
   | seekDataCursorForWitness
   | readCertificateBlock
   | setRawCursorAfterRead
