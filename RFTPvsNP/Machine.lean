@@ -193,4 +193,90 @@ def P : Set Language := { L | InP L }
 @[simp]
 theorem mem_P_iff (L : Language) : L ∈ P ↔ InP L := Iff.rfl
 
+
+/-- Swap the accepting and rejecting states without changing computation steps. -/
+def swapHaltingStates (M : DTM q g) : DTM q g where
+  alphabetLowerBound := M.alphabetLowerBound
+  initialState := M.initialState
+  acceptingState := M.rejectingState
+  rejectingState := M.acceptingState
+  terminalStatesDistinct := Ne.symm M.terminalStatesDistinct
+  transition := M.transition
+
+theorem step_swapHaltingStates (M : DTM q g)
+    (cfg : Configuration q g) :
+    step (swapHaltingStates M) cfg = step M cfg := by
+  simp [step, swapHaltingStates, or_comm]
+
+theorem run_swapHaltingStates (M : DTM q g)
+    (steps : Nat) (cfg : Configuration q g) :
+    run (swapHaltingStates M) steps cfg = run M steps cfg := by
+  induction steps generalizing cfg with
+  | zero => rfl
+  | succ steps ih =>
+      change
+        (match step (swapHaltingStates M) cfg with
+        | none => cfg
+        | some next => run (swapHaltingStates M) steps next) =
+        (match step M cfg with
+        | none => cfg
+        | some next => run M steps next)
+      rw [step_swapHaltingStates]
+      cases hStep : step M cfg with
+      | none => rfl
+      | some next => exact ih next
+
+theorem runFromInput_swapHaltingStates (M : DTM q g)
+    (input : Input) (steps : Nat) :
+    runFromInput (swapHaltingStates M) input steps =
+      runFromInput M input steps := by
+  simpa [runFromInput, swapHaltingStates] using
+    (run_swapHaltingStates M steps (initialConfiguration M input))
+
+/-- In a terminal configuration, rejection is exactly non-acceptance. -/
+theorem reject_iff_not_accept (M : DTM q g) (state : Fin q)
+    (hTerminal : IsTerminalState M state) :
+    state = M.rejectingState ↔ ¬ state = M.acceptingState := by
+  constructor
+  · intro hReject hAccept
+    exact M.terminalStatesDistinct (hAccept.symm.trans hReject)
+  · intro hNotAccept
+    rcases hTerminal with hAccept | hReject
+    · exact False.elim (hNotAccept hAccept)
+    · exact hReject
+
+/-- Swapping terminal roles makes the same deterministic machine decide the complement. -/
+theorem decidesWithin_complement (M : DTM q g) (L : Language)
+    (time : Nat → Nat) (hDecides : DecidesWithin M L time) :
+    DecidesWithin (swapHaltingStates M) (languageComplement L) time := by
+  intro input
+  let cfg := runFromInput M input (time input.length)
+  have hOriginal :
+      IsTerminalState M cfg.state ∧
+        (cfg.state = M.acceptingState ↔ L input) := by
+    simpa [cfg, DecidesWithin] using hDecides input
+  have hRun :
+      runFromInput (swapHaltingStates M) input (time input.length) = cfg := by
+    simpa [cfg] using
+      (runFromInput_swapHaltingStates M input (time input.length))
+  refine ⟨?_, ?_⟩
+  · rw [hRun]
+    simpa [IsTerminalState, swapHaltingStates, or_comm] using hOriginal.1
+  · rw [hRun]
+    change cfg.state = M.rejectingState ↔ ¬ L input
+    exact (reject_iff_not_accept M cfg.state hOriginal.1).trans
+      (not_congr hOriginal.2)
+
+/-- Deterministic polynomial time is closed under language complement. -/
+theorem InP_complement (L : Language) (hInP : InP L) :
+    InP (languageComplement L) := by
+  rcases hInP with ⟨q, g, M, time, hPolynomial, hDecides⟩
+  exact ⟨q, g, swapHaltingStates M, time, hPolynomial,
+    decidesWithin_complement M L time hDecides⟩
+
+/-- The class P is closed under language complement. -/
+theorem P_complement_closed (L : Language) (hL : L ∈ P) :
+    languageComplement L ∈ P := by
+  exact InP_complement L (by simpa [P] using hL)
+
 end RFTPvsNP
