@@ -70,10 +70,7 @@ The development proves that the field and block parsers recover their canonical 
 
 ### Single-string functional verifier
 
-`encodeInputWitness input witness` produces the self-delimiting binary string `1^|input| 0 input witness`. The unary prefix determines the input length; the first `|input|` payload bits are the instance and the remaining bits are the flat path witness. `decodeInputWitness` is total and rejects an unterminated length prefix or a truncated instance. Theorems `decodeInputWitness_encode` and `encodeInputWitness_length` prove the round trip and the exact length formula
-[
-2|input| + 1 + |witness|.
-]
+`encodeInputWitness input witness` produces the self-delimiting binary string `1^|input| 0 input witness`. The unary prefix determines the input length; the first `|input|` payload bits are the instance and the remaining bits are the flat path witness. `decodeInputWitness` is total and rejects an unterminated length prefix or a truncated instance. Theorems `decodeInputWitness_encode` and `encodeInputWitness_length` prove the round trip and the exact length formula `2 * input.length + 1 + witness.length`.
 
 `NTM.verifyEncodedInputWitness` now receives only `encoded : List Bool`; it does not receive a time-bound function or an externally supplied step count. It decodes the pair and runs `NTM.verifyFlatBitPathWitness`, which accepts exactly when all witness blocks parse and replay as a finite accepting NTM path.
 
