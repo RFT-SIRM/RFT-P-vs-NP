@@ -82,6 +82,7 @@ def initialConfigurationFrom (alphabetLowerBound : 3 ≤ g)
             ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) alphabetLowerBound⟩
       else
         ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) alphabetLowerBound⟩
+  }
 
 /-- The initial tape contains the input from position zero onward. -/
 def initialConfiguration (M : DTM q g) (input : Input) :
