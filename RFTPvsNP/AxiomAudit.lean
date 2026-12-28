@@ -31,3 +31,14 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.encodePathCertificate_length
 #print axioms RFTPvsNP.NTM.encodePathCertificate_bitLength
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_bit_certificate
+
+#print axioms RFTPvsNP.decodeFinOneHot_encodeFinOneHot
+#print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
+#print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
+#print axioms RFTPvsNP.NTM.decodeBitPathCertificate_encode
+#print axioms RFTPvsNP.NTM.decodeBitPathCertificate_length
+#print axioms RFTPvsNP.NTM.verifyBitPathCertificate_encode
+#print axioms RFTPvsNP.NTM.verifyBitPathCertificate_sound
+#print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyBitPathCertificate
+#print axioms RFTPvsNP.NTMDecidesWithin.acceptingBitCertificate_iff
+#print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_verified_bit_witness
