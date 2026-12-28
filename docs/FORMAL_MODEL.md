@@ -54,7 +54,13 @@ For a fixed machine with q states and alphabet size g, each block has exactly q 
 
 Since q and g are constants of the fixed machine, a polynomial NTM time bound T(n) ≤ c(n + 1)^k gives a polynomial bit-length bound for accepting witnesses. The theorem `NTMDecidesWithin.exists_polynomial_bit_certificate` formalizes this implication.
 
-**Evidence boundary:** this is a polynomial witness-size result. The current `verifyPathCertificate` function replays a typed list of certificate symbols; it is not yet a deterministic one-tape machine that parses the encoded Boolean blocks. The parser, machine-level replay implementation, polynomial runtime proof, and complete verifier/NTM equivalence remain open.
+### Structured block decoder and verifier
+
+`RFTPvsNP/BitCertificateVerifier.lean` adds a total decoder for the fixed-width block representation. It scans each finite one-hot field structurally, accepts a transition field only when each state, symbol, and movement field has exactly one set bit, and accepts a stop symbol only when every payload bit is zero. Any malformed block makes the path decoder return `none`.
+
+`NTM.verifyBitPathCertificate` takes the sequence of `NTMActionBitBlock` values, decodes it, and then invokes the existing typed path replay verifier. The Lean development proves canonical encode/decode round trips for symbols and paths, preservation of certificate length on successful decoding, soundness of accepted block sequences, equivalence between accepting NTM paths and accepted block certificates, and a polynomial bit-length bound for accepted witnesses of polynomial-time NTM deciders. The principal declarations are `NTM.decodeBitPathCertificate_encode`, `NTM.verifyBitPathCertificate_sound`, `NTM.acceptingPath_iff_verifyBitPathCertificate`, `NTMDecidesWithin.acceptingBitCertificate_iff`, and `NTMDecidesWithin.exists_polynomial_verified_bit_witness`.
+
+**Evidence boundary:** the public witness type is `NTMBitPathCertificate q g`, a list of structured blocks whose fields are finite Boolean functions. It is not a flattened `List Bool` parser for raw binary input, and `NTM.verifyBitPathCertificate` is not an execution of the selected deterministic one-tape machine. Flattened input parsing, machine-level replay, explicit polynomial runtime bounds, and the full polynomial-time deterministic-verifier/NTM characterization remain open.
 
 ## Deterministic machines embed into NP
 
