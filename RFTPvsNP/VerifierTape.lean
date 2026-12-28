@@ -840,6 +840,40 @@ noncomputable def decodeVerifierConfiguration (M : NTM q g)
     tape := fun position =>
       decodeVerifierTapeSymbol g (cfg.tape position) }
 
+/-- Structured view of the machine's initial raw binary input tape. -/
+def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
+    VerifierConfiguration q g :=
+  { control := VerifierControlState.initial M
+    head := 0
+    tape := fun position =>
+      if 0 ≤ position then
+        match input[position.toNat]? with
+        | none => .blank
+        | some false => .inputZero
+        | some true => .inputOne
+      else
+        .blank }
+
+/-- The DTM input convention decodes exactly to the structured raw tape. -/
+theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
+    (input : Input) :
+    decodeVerifierConfiguration M
+      (initialConfiguration M.oneTapeVerifier input) =
+        VerifierConfiguration.initial M input := by
+  apply VerifierConfiguration.ext
+  · exact M.oneTapeVerifier_initialState
+  · rfl
+  · funext position
+    by_cases hPosition : 0 ≤ position
+    · simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
+        initialConfiguration, initialConfigurationFrom, hPosition,
+        decodeVerifierTapeSymbol_zeroInput,
+        decodeVerifierTapeSymbol_oneInput,
+        decodeVerifierTapeSymbol_blankInput]
+    · simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
+        initialConfiguration, initialConfigurationFrom, hPosition,
+        decodeVerifierTapeSymbol_blankInput]
+
 /--
 One physical DTM transition is exactly one application of the finite
 structured verifier program after decoding its state and tape.
