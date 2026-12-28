@@ -13,3 +13,11 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTMPath.final_eq_dtmRun
 #print axioms RFTPvsNP.DTM.decidesWithin_asNTM
 #print axioms RFTPvsNP.P_subset_NP
+
+#print axioms RFTPvsNP.NTM.certificateStep_sound
+#print axioms RFTPvsNP.NTM.exists_certificateStep
+#print axioms RFTPvsNP.NTM.replayPathCertificate_sound
+#print axioms RFTPvsNP.NTMPath.exists_pathCertificate
+#print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyPathCertificate
+#print axioms RFTPvsNP.NTMDecidesWithin.acceptingCertificate_iff
+#print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_certificate

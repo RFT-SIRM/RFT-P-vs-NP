@@ -8,7 +8,7 @@ inductive Move where
   | left
   | stay
   | right
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Fintype
 
 /--
 A deterministic one-tape Turing machine.
