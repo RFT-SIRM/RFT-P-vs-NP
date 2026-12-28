@@ -89,7 +89,7 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
     (index : Fin n)
     (hDecode : decodeFinOneHot n bits = some index) :
     bits = encodeFinOneHot index := by
-  induction n generalizing bits index with
+  induction n with
   | zero =>
       exact Fin.elim0 index
   | succ n ih =>
@@ -104,7 +104,7 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
                 | some decoded => simp [decodeFinOneHot, hbit, hrec] at hDecode
           have htail : allFalseFin n (fun i => bits i.succ) = true := by
             cases hfield : allFalseFin n (fun i => bits i.succ) with
-            | true => exact hfield
+            | true => rfl
             | false => simp [decodeFinOneHot, hzero, hfield] at hDecode
           have hall := (allFalseFin_eq_true_iff n _).1 htail
           funext position
@@ -118,22 +118,34 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
             | true =>
                 cases hfield : allFalseFin n (fun i => bits i.succ) with
                 | false => simp [decodeFinOneHot, hbit, hfield] at hDecode
-                | true => simp [decodeFinOneHot, hbit, hfield] at hDecode
+                | true =>
+                    have hBad : (0 : Fin (n + 1)) = Fin.succ index := by
+                      simpa [decodeFinOneHot, hbit, hfield] using hDecode
+                    have hval := congrArg Fin.val hBad
+                    simp at hval
+                    omega
           have htail : decodeFinOneHot n (fun i => bits i.succ) = some index := by
             cases hdecoded : decodeFinOneHot n (fun i => bits i.succ) with
             | none => simp [decodeFinOneHot, hzero, hdecoded] at hDecode
             | some decoded =>
                 have hEq : Fin.succ decoded = Fin.succ index := by
                   simpa [decodeFinOneHot, hzero, hdecoded] using hDecode
-                have hIndex : decoded = index := Fin.succ.inj hEq
-                subst decoded
-                exact hdecoded
+                have hIndex : decoded = index := by
+                  apply Fin.ext
+                  have hval := congrArg Fin.val hEq
+                  omega
+                simpa [hIndex] using hdecoded
           have hfields :
               (fun i : Fin n => bits i.succ) = encodeFinOneHot index :=
             ih (fun i => bits i.succ) index htail
+          have hnotZero : (0 : Fin (n + 1)) ≠ Fin.succ index := by
+            intro h
+            have hval := congrArg Fin.val h
+            simp at hval
+            omega
           funext position
           cases position using Fin.cases with
-          | zero => simpa [encodeFinOneHot] using hzero
+          | zero => simpa [encodeFinOneHot, hnotZero] using hzero
           | succ position =>
               have hAt := congrFun hfields position
               simpa [encodeFinOneHot] using hAt
