@@ -257,13 +257,20 @@ inductive VerifierPhase where
   | locateDelimiter
   | setDataOrigin
   | copyInput
+  | advancePrefixCursor
+  | setPrefixCursor
+  | seekDataCursor
+  | copyDataBit
+  | advanceDataCursor
+  | setDataCursor
   | returnToPrefixCursor
-  | setWitnessCursor
+  | seekDataCursorForWitness
   | readCertificateBlock
+  | setRawCursorAfterRead
   | seekOrigin
   | seekWorkHead
   | checkCertificateAction
-  | updateWorkTape
+  | advanceWorkHead
   | returnToWitnessCursor
   | accept
   | reject
