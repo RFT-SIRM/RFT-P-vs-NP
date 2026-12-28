@@ -149,6 +149,115 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
               have hAt := congrFun hfields position
               simpa [encodeFinOneHot] using hAt
 
+/-- Serialize a finite Boolean field in its canonical index order. -/
+def encodeFinBits : (n : Nat) → (Fin n → Bool) → List Bool
+  | 0, _ => []
+  | n + 1, bits => bits 0 :: encodeFinBits n (fun i => bits i.succ)
+
+/-- The function assembled from a head bit and its finite tail is exact. -/
+theorem finCases_eta {n : Nat} (bits : Fin (n + 1) → Bool) :
+    Fin.cases (bits 0) (fun i => bits i.succ) = bits := by
+  funext i
+  cases i using Fin.cases <;> rfl
+
+/--
+Read exactly n bits from the front of a Boolean list, returning the decoded
+finite field and the unconsumed suffix. Short inputs are rejected.
+-/
+def decodeFinBitsPrefix :
+    (n : Nat) → List Bool → Option ((Fin n → Bool) × List Bool)
+  | 0, input => some (Fin.elim0, input)
+  | n + 1, [] => none
+  | n + 1, bit :: rest =>
+      (decodeFinBitsPrefix n rest).map fun result =>
+        (Fin.cases bit result.1, result.2)
+
+/-- A serialized finite field is read back exactly, preserving its suffix. -/
+theorem decodeFinBitsPrefix_encode_append (n : Nat)
+    (bits : Fin n → Bool) (suffix : List Bool) :
+    decodeFinBitsPrefix n (encodeFinBits n bits ++ suffix) =
+      some (bits, suffix) := by
+  induction n with
+  | zero =>
+      rfl
+  | succ n ih =>
+      simp only [encodeFinBits, List.cons_append, decodeFinBitsPrefix]
+      rw [ih (fun i => bits i.succ) suffix]
+      simp [finCases_eta]
+
+/-- Flatten one fixed-width transition block into a contiguous bit string. -/
+def flattenNTMActionBitBlock (q g : Nat)
+    (block : NTMActionBitBlock q g) : List Bool :=
+  block.tag ::
+    (encodeFinBits q block.stateBits ++
+      encodeFinBits g block.symbolBits ++
+      encodeFinBits 3 block.moveBits)
+
+/--
+Parse one fixed-width action block from the front of a flat binary input.
+Exactly q + g + 4 bits are consumed; the remaining suffix is returned.
+-/
+def decodeFlatNTMActionBitBlockPrefix (q g : Nat) :
+    List Bool → Option (NTMActionBitBlock q g × List Bool)
+  | [] => none
+  | tag :: payload =>
+      match decodeFinBitsPrefix q payload with
+      | none => none
+      | some (stateBits, rest₁) =>
+          match decodeFinBitsPrefix g rest₁ with
+          | none => none
+          | some (symbolBits, rest₂) =>
+              match decodeFinBitsPrefix 3 rest₂ with
+              | none => none
+              | some (moveBits, rest₃) =>
+                  some ({ tag, stateBits, symbolBits, moveBits }, rest₃)
+
+/-- Flattening a block and parsing it consumes precisely that block. -/
+theorem decodeFlatNTMActionBitBlockPrefix_flatten_append
+    (q g : Nat) (block : NTMActionBitBlock q g)
+    (suffix : List Bool) :
+    decodeFlatNTMActionBitBlockPrefix q g
+        (flattenNTMActionBitBlock q g block ++ suffix) =
+      some (block, suffix) := by
+  cases block with
+  | mk tag stateBits symbolBits moveBits =>
+      simp [flattenNTMActionBitBlock,
+        decodeFlatNTMActionBitBlockPrefix,
+        decodeFinBitsPrefix_encode_append, List.cons_append,
+        List.append_assoc]
+
+/-- Flatten a sequence of bit blocks into one ordinary Boolean input string. -/
+def NTM.flattenBitPathCertificate (M : NTM q g) :
+    NTMBitPathCertificate q g → List Bool
+  | [] => []
+  | block :: rest =>
+      flattenNTMActionBitBlock q g block ++ M.flattenBitPathCertificate rest
+
+/-- Parse a flat binary input into a sequence of fixed-width certificate blocks. -/
+def NTM.decodeFlatBitPathCertificate (M : NTM q g) :
+    List Bool → Option (NTMBitPathCertificate q g)
+  | [] => some []
+  | input =>
+      match decodeFlatNTMActionBitBlockPrefix q g input with
+      | none => none
+      | some (block, rest) =>
+          match M.decodeFlatBitPathCertificate rest with
+          | none => none
+          | some blocks => some (block :: blocks)
+
+/-- Flattening a block certificate and parsing it recovers every block. -/
+theorem NTM.decodeFlatBitPathCertificate_flatten (M : NTM q g)
+    (blocks : NTMBitPathCertificate q g) :
+    M.decodeFlatBitPathCertificate (M.flattenBitPathCertificate blocks) =
+      some blocks := by
+  induction blocks with
+  | nil =>
+      rfl
+  | cons block rest ih =>
+      simp [NTM.flattenBitPathCertificate,
+        NTM.decodeFlatBitPathCertificate,
+        decodeFlatNTMActionBitBlockPrefix_flatten_append, ih]
+
 /-- Decode the three canonical movement indices. -/
 def decodeMoveIndex (index : Fin 3) : Move :=
   if index.val = 0 then .left
