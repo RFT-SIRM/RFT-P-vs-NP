@@ -34,7 +34,9 @@ The Lean development defines a deterministic one-tape Turing-machine model, boun
 
 The repository also defines a finitely branching nondeterministic Turing-machine model with exact-length computation paths, existential acceptance, and an all-path polynomial time bound. It proves that every deterministic polynomial-time language is in NP by embedding a DTM as a singleton-branch NTM.
 
-RFTPvsNP/PathCertificates.lean proves the correspondence between accepted NTM paths and finite transition certificates. RFTPvsNP/BitCertificates.lean adds an injective one-hot bit-block encoding, with exactly q + g + 4 bits per step and a polynomial bound on total witness bit length. This proves polynomial witness size, not the deterministic one-tape parser/verifier or its runtime. The full verifier characterization of NP remains open.\n\nThe exact Lean build and axiom record is in docs/VERIFICATION_SNAPSHOT.md.
+RFTPvsNP/PathCertificates.lean proves the correspondence between accepted NTM paths and finite transition certificates. RFTPvsNP/BitCertificates.lean adds an injective one-hot bit-block encoding, with exactly q + g + 4 bits per step and a polynomial bound on total witness bit length. This proves polynomial witness size, not the deterministic one-tape parser/verifier or its runtime. The full verifier characterization of NP remains open.
+
+The exact Lean build and axiom record is in docs/VERIFICATION_SNAPSHOT.md.
 
 ## Computational architecture
 
