@@ -142,6 +142,16 @@ def NTMBitPathCertificate.bitLength
     (bits : NTMBitPathCertificate q g) : Nat :=
   NTMActionBitBlock.width q g * bits.length
 
+/-- Encoding preserves the number of path-certificate symbols. -/
+@[simp]
+theorem NTM.encodePathCertificate_length (M : NTM q g)
+    (certificate : NTMPathCertificate q g) :
+    (M.encodePathCertificate certificate).length = certificate.length := by
+  induction certificate with
+  | nil => rfl
+  | cons choice rest ih =>
+      simp [NTM.encodePathCertificate, ih]
+
 /--
 The encoding has exactly (q + g + 4) bits per path-certificate symbol.
 This is an equality, not an asymptotic estimate.
@@ -150,15 +160,7 @@ theorem NTM.encodePathCertificate_bitLength (M : NTM q g)
     (certificate : NTMPathCertificate q g) :
     NTMBitPathCertificate.bitLength (M.encodePathCertificate certificate) =
       NTMActionBitBlock.width q g * certificate.length := by
-  induction certificate with
-  | nil =>
-      simp [NTM.encodePathCertificate, NTMBitPathCertificate.bitLength]
-  | cons choice rest ih =>
-      have hWidth : NTMActionBitBlock.width q g ≠ 0 := by
-        dsimp [NTMActionBitBlock.width]
-        omega
-      simp [NTM.encodePathCertificate, NTMBitPathCertificate.bitLength,
-        ih, Nat.mul_succ, hWidth]
+  simp [NTMBitPathCertificate.bitLength]
 
 /--
 Every accepted input of a polynomial-time NTM has an injectively encoded
