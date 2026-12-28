@@ -23,17 +23,18 @@
 ## Research objective
 
 Investigate the **P versus NP problem**:
-\[
-\mathbf P \stackrel{?}{=} \mathbf{NP}.
-\]
+[
+mathbf P stackrel{?}{=} mathbf{NP}.
+]
 
-This repository is a rigorous, reproducible research programme. It does not claim a proof of either \(\mathbf P=\mathbf{NP}\) or \(\mathbf P\ne\mathbf{NP}\).
+This repository is a rigorous, reproducible research programme. It does not claim a proof of either (mathbf P=mathbf{NP}) or (mathbf P
+emathbf{NP}).
 
 ## Formal foundation
 
-The Lean development defines finite binary inputs and decision languages, a deterministic one-tape Turing-machine model with a two-sided tape, bounded execution, a polynomial time-bound predicate, a decider contract, and P relative to that model. Local tape-update laws and terminal-run stability are formalized; CI verification of the new machine module is in progress.
+The Lean development defines finite binary inputs and decision languages, a deterministic one-tape Turing-machine model with a two-sided tape, bounded execution, a polynomial time-bound predicate, a decider contract, and P relative to that model. The tape-update laws and terminal-run stability compile on the pinned Lean 4.37.1 / Mathlib environment.
 
-Nondeterministic computation, the NP verifier equivalence, polynomial reductions, SAT, and Cook–Levin remain the next proof foundations. See [docs/FORMAL_MODEL.md](docs/FORMAL_MODEL.md) and [ROADMAP.md](ROADMAP.md).
+The exact validation record is in [docs/VERIFICATION_SNAPSHOT.md](docs/VERIFICATION_SNAPSHOT.md). The formalization does not yet define NP, verifiers, reductions, or SAT.
 
 ## Computational architecture
 
@@ -47,4 +48,4 @@ See [RESEARCH_PROGRAM.md](RESEARCH_PROGRAM.md), [CHARTER.md](CHARTER.md), [METHO
 
 ## Current status
 
-**The deterministic machine and P foundation is committed and undergoing exact CI verification.** No resolution of P versus NP is claimed. The live claim ledger is [CLAIMS_AND_EVIDENCE.md](CLAIMS_AND_EVIDENCE.md).
+**R1 and R2 — deterministic machine semantics and the definition of P — are formally built and passed CI.** Nondeterministic computation and the NP verifier theorem are next. No resolution of P versus NP is claimed. The live claim ledger is [CLAIMS_AND_EVIDENCE.md](CLAIMS_AND_EVIDENCE.md).
