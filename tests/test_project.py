@@ -27,6 +27,25 @@ class ProjectBaselineTests(unittest.TestCase):
         self.assertNotIn("def P", source)
         self.assertNotIn("def NP", source)
 
+    def test_deterministic_machine_and_p_definitions_exist(self) -> None:
+        source = (ROOT / "RFTPvsNP" / "Machine.lean").read_text(encoding="utf-8")
+        for declaration in (
+            "structure DTM",
+            "structure Configuration",
+            "def initialConfiguration",
+            "def applyAction",
+            "def step",
+            "def run",
+            "def IsPolynomialTimeBound",
+            "def DecidesWithin",
+            "def InP",
+            "def P",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, source)
+        self.assertNotIn("sorry", source)
+        self.assertNotIn("admit", source)
+
     def test_mathlib_and_lean_are_pinned(self) -> None:
         toolchain = (ROOT / "lean-toolchain").read_text(encoding="utf-8").strip()
         pins = json.loads((ROOT / "data" / "engine-pins.json").read_text(encoding="utf-8"))
