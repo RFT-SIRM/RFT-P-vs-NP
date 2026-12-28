@@ -1,8 +1,8 @@
-# Verification snapshot — structured bit-block decoder and verifier
+# Verification snapshot — flat Boolean certificate parser and verifier
 
-**Verified Lean source commit:** `244069d009e1d303b4d57a70267828a963e440a7`
+**Verified source commit:** `7f087c11ce43924c8336291af325d3e6e38cc705`
 
-**GitHub Actions:** [PR run 52391487934](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52391487934) · [push run 52391477980](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52391477980)
+**GitHub Actions:** [PR run 52397336748](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52397336748) · [push run 52397326900](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52397326900)
 
 ## CI result
 
@@ -12,7 +12,7 @@
 | Project integrity — Python 3.11 | SUCCESS |
 | Project integrity — Python 3.13 | SUCCESS |
 
-The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Both the pull-request run and the push run completed all three jobs successfully.
+The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Both the pull-request run and the push run completed all three jobs successfully. Python integrity jobs passed on Python 3.11 and Python 3.13 in both runs.
 
 ## Axiom audit output
 
@@ -56,6 +56,19 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | NTM.acceptingPath_iff_verifyBitPathCertificate | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.acceptingBitCertificate_iff | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.exists_polynomial_verified_bit_witness | propext, Classical.choice, Quot.sound |
+| decodeFinOneHot_sound | propext, Classical.choice, Quot.sound |
+| decodeFinBitsPrefix_encode_append | propext, Quot.sound |
+| decodeFlatNTMActionBitBlockPrefix_flatten_append | propext, Quot.sound |
+| encodeFinBits_length | propext |
+| flattenNTMActionBitBlock_length | propext, Classical.choice, Quot.sound |
+| NTM.flattenBitPathCertificate_length | propext, Classical.choice, Quot.sound |
+| NTM.decodeFlatBitPathCertificateAux_flatten | propext, Classical.choice, Quot.sound |
+| NTM.decodeFlatBitPathCertificate_flatten | propext, Classical.choice, Quot.sound |
+| NTM.verifyFlatBitPathCertificate_flatten | propext, Classical.choice, Quot.sound |
+| NTM.verifyFlatBitPathCertificate_sound | propext, Classical.choice, Quot.sound |
+| NTM.acceptingPath_iff_verifyFlatBitPathCertificate | propext, Classical.choice, Quot.sound |
+| NTMDecidesWithin.acceptingFlatBitCertificate_iff | propext, Classical.choice, Quot.sound |
+| NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness | propext, Classical.choice, Quot.sound |
 
 These are the exact outputs for the selected declarations. The standard Lean dependencies shown above are recorded, not hidden. No custom axioms are introduced by this layer.
 
@@ -68,12 +81,13 @@ The build validates:
 - an injective fixed-width Boolean block encoding of each path certificate;
 - a total structural decoder for one-hot fields and stop-symbol payloads, with malformed-block rejection;
 - canonical block/path encode-decode round trips and successful-parse length preservation;
-- soundness of the block verifier and equivalence between accepted block certificates and accepting NTM paths;
-- the exact bit-length formula (q + g + 4) × T for T path steps;
-- the polynomial bit-length bound for accepted witnesses of polynomial-time NTM deciders.
+- a flat `List Bool` serializer and fuel-bounded parser for fixed-width certificate blocks;
+- exact flattening length `(q + g + 4) × T` for T path steps and parser round trips;
+- soundness and completeness of the flat functional verifier against accepting NTM paths;
+- a polynomial bit-length bound for accepted flat witnesses of polynomial-time NTM deciders.
 
 ## Remaining boundary
 
-The decoder and verifier operate on `NTMBitPathCertificate q g`, a structured list of blocks with finite Boolean fields. This is not a flattened `List Bool` input representation. The project has not yet implemented a deterministic one-tape machine that parses a flat binary string and replays the path, nor proved a polynomial runtime bound for such a machine. The complete polynomial-time verifier characterization of NP therefore remains open.
+The flat verifier receives the original instance and the flat Boolean witness as separate arguments. A single self-delimiting binary encoding of both arguments has not yet been defined. The verified parser/verifier functions are not an execution of the selected deterministic one-tape machine, and no DTM implementation or polynomial runtime bound has been proved. The complete polynomial-time deterministic-verifier characterization of NP therefore remains open.
 
 This does not establish P = NP or P != NP. Polynomial-time reductions, SAT, Cook-Levin, and the proof-critical lower-bound/algorithmic route also remain open.
