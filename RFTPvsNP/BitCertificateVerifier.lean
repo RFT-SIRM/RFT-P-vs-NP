@@ -331,117 +331,6 @@ theorem NTM.decodeFlatBitPathCertificate_flatten (M : NTM q g)
   exact M.decodeFlatBitPathCertificateAux_flatten
     (M.flattenBitPathCertificate blocks).length blocks (by omega)
 
-/-- Verify a flat binary path witness with an exact step count. -/
-def NTM.verifyFlatBitPathCertificate (M : NTM q g)
-    (input : Input) (steps : Nat) (flat : List Bool) : Bool :=
-  match M.decodeFlatBitPathCertificate flat with
-  | none => false
-  | some blocks =>
-      decide (blocks.length = steps) &&
-        M.verifyBitPathCertificate input blocks
-
-/-- Canonically flattened blocks preserve bit-block verification. -/
-theorem NTM.verifyFlatBitPathCertificate_flatten (M : NTM q g)
-    (input : Input) (steps : Nat)
-    (blocks : NTMBitPathCertificate q g)
-    (hLength : blocks.length = steps) :
-    M.verifyFlatBitPathCertificate input steps
-      (M.flattenBitPathCertificate blocks) =
-        M.verifyBitPathCertificate input blocks := by
-  simp [NTM.verifyFlatBitPathCertificate,
-    NTM.decodeFlatBitPathCertificate_flatten, hLength]
-
-/-- Acceptance by the flat verifier implies an accepting NTM path. -/
-theorem NTM.verifyFlatBitPathCertificate_sound (M : NTM q g)
-    (input : Input) (steps : Nat) (flat : List Bool)
-    (hVerify : M.verifyFlatBitPathCertificate input steps flat = true) :
-    ∃ final,
-      NTMPath M steps (M.initialConfig input) final ∧
-        final.state = M.acceptingState := by
-  unfold NTM.verifyFlatBitPathCertificate at hVerify
-  cases hDecode : M.decodeFlatBitPathCertificate flat with
-  | none =>
-      simp [hDecode] at hVerify
-  | some blocks =>
-      by_cases hLength : blocks.length = steps
-      · have hBlockVerify :
-            M.verifyBitPathCertificate input blocks = true := by
-          simpa [hDecode, hLength] using hVerify
-        obtain ⟨final, hPath, hAccept⟩ :=
-          M.verifyBitPathCertificate_sound input blocks hBlockVerify
-        refine ⟨final, ?_, hAccept⟩
-        simpa [hLength] using hPath
-      · simp [hDecode, hLength] at hVerify
-
-/-- Exact-step accepting NTM paths are equivalent to flat Boolean witnesses. -/
-theorem NTM.acceptingPath_iff_verifyFlatBitPathCertificate
-    (M : NTM q g) (input : Input) (steps : Nat) :
-    (∃ final,
-      NTMPath M steps (M.initialConfig input) final ∧
-        final.state = M.acceptingState) ↔
-    ∃ flat : List Bool,
-      M.verifyFlatBitPathCertificate input steps flat = true := by
-  constructor
-  · intro hPath
-    obtain ⟨blocks, hLength, hVerify⟩ :=
-      (NTM.acceptingPath_iff_verifyBitPathCertificate
-        M input steps).mp hPath
-    refine ⟨M.flattenBitPathCertificate blocks, ?_⟩
-    rw [NTM.verifyFlatBitPathCertificate_flatten
-      M input steps blocks hLength]
-    exact hVerify
-  · rintro ⟨flat, hVerify⟩
-    exact M.verifyFlatBitPathCertificate_sound input steps flat hVerify
-
-/-- For an NTM decider, membership is equivalent to a flat accepted witness. -/
-theorem NTMDecidesWithin.acceptingFlatBitCertificate_iff
-    (M : NTM q g) (L : Language) (time : Nat → Nat)
-    (hDecides : NTMDecidesWithin M L time) (input : Input) :
-    L input ↔
-      ∃ flat : List Bool,
-        M.verifyFlatBitPathCertificate input (time input.length) flat = true := by
-  exact (hDecides input).2.trans
-    (NTM.acceptingPath_iff_verifyFlatBitPathCertificate
-      M input (time input.length))
-
-/--
-Every accepted input of a polynomial-time NTM has an accepted flat Boolean
-witness of polynomial length. This is a witness-size result, not yet a
-deterministic one-tape execution-time bound.
--/
-theorem NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
-    (M : NTM q g) (L : Language) (time : Nat → Nat)
-    (hPolynomial : IsPolynomialTimeBound time)
-    (hDecides : NTMDecidesWithin M L time)
-    (input : Input) (hMem : L input) :
-    ∃ flat : List Bool,
-      ∃ c k : Nat,
-        0 < c ∧
-        flat.length ≤ c * (input.length + 1) ^ k ∧
-        M.verifyFlatBitPathCertificate input (time input.length) flat = true := by
-  obtain ⟨c, k, hPositive, hBound⟩ := hPolynomial
-  obtain ⟨blocks, hLength, hVerify⟩ :=
-    (NTMDecidesWithin.acceptingBitCertificate_iff
-      M L time hDecides input).mp hMem
-  let width := NTMActionBitBlock.width q g
-  have hWidth : 0 < width := by
-    dsimp [width, NTMActionBitBlock.width]
-    omega
-  refine ⟨M.flattenBitPathCertificate blocks, width * c, k,
-    Nat.mul_pos hWidth hPositive, ?_, ?_⟩
-  · calc
-      (M.flattenBitPathCertificate blocks).length =
-          width * blocks.length := by
-            simp [width, NTM.flattenBitPathCertificate_length]
-      _ = width * time input.length := by rw [hLength]
-      _ ≤ width * (c * (input.length + 1) ^ k) :=
-        Nat.mul_le_mul_left width (hBound input.length)
-      _ = (width * c) * (input.length + 1) ^ k := by
-        rw [Nat.mul_assoc]
-  · rw [NTM.verifyFlatBitPathCertificate_flatten
-      M input (time input.length) blocks hLength]
-    exact hVerify
-
 /-- Decode the three canonical movement indices. -/
 def decodeMoveIndex (index : Fin 3) : Move :=
   if index.val = 0 then .left
@@ -665,5 +554,117 @@ theorem NTMDecidesWithin.exists_polynomial_verified_bit_witness
     exact NTM.decodeBitPathCertificate_encode M certificate
   refine ⟨bits, c, k, hPositive, hBound, ?_⟩
   simp [NTM.verifyBitPathCertificate, hDecode, hVerify]
+
+/-- Verify a flat binary path witness with an exact step count. -/
+def NTM.verifyFlatBitPathCertificate (M : NTM q g)
+    (input : Input) (steps : Nat) (flat : List Bool) : Bool :=
+  match M.decodeFlatBitPathCertificate flat with
+  | none => false
+  | some blocks =>
+      decide (blocks.length = steps) &&
+        M.verifyBitPathCertificate input blocks
+
+/-- Canonically flattened blocks preserve bit-block verification. -/
+theorem NTM.verifyFlatBitPathCertificate_flatten (M : NTM q g)
+    (input : Input) (steps : Nat)
+    (blocks : NTMBitPathCertificate q g)
+    (hLength : blocks.length = steps) :
+    M.verifyFlatBitPathCertificate input steps
+      (M.flattenBitPathCertificate blocks) =
+        M.verifyBitPathCertificate input blocks := by
+  simp [NTM.verifyFlatBitPathCertificate,
+    NTM.decodeFlatBitPathCertificate_flatten, hLength]
+
+/-- Acceptance by the flat verifier implies an accepting NTM path. -/
+theorem NTM.verifyFlatBitPathCertificate_sound (M : NTM q g)
+    (input : Input) (steps : Nat) (flat : List Bool)
+    (hVerify : M.verifyFlatBitPathCertificate input steps flat = true) :
+    ∃ final,
+      NTMPath M steps (M.initialConfig input) final ∧
+        final.state = M.acceptingState := by
+  unfold NTM.verifyFlatBitPathCertificate at hVerify
+  cases hDecode : M.decodeFlatBitPathCertificate flat with
+  | none =>
+      simp [hDecode] at hVerify
+  | some blocks =>
+      by_cases hLength : blocks.length = steps
+      · have hBlockVerify :
+            M.verifyBitPathCertificate input blocks = true := by
+          simpa [hDecode, hLength] using hVerify
+        obtain ⟨final, hPath, hAccept⟩ :=
+          M.verifyBitPathCertificate_sound input blocks hBlockVerify
+        refine ⟨final, ?_, hAccept⟩
+        simpa [hLength] using hPath
+      · simp [hDecode, hLength] at hVerify
+
+/-- Exact-step accepting NTM paths are equivalent to flat Boolean witnesses. -/
+theorem NTM.acceptingPath_iff_verifyFlatBitPathCertificate
+    (M : NTM q g) (input : Input) (steps : Nat) :
+    (∃ final,
+      NTMPath M steps (M.initialConfig input) final ∧
+        final.state = M.acceptingState) ↔
+    ∃ flat : List Bool,
+      M.verifyFlatBitPathCertificate input steps flat = true := by
+  constructor
+  · intro hPath
+    obtain ⟨blocks, hLength, hVerify⟩ :=
+      (NTM.acceptingPath_iff_verifyBitPathCertificate
+        M input steps).mp hPath
+    refine ⟨M.flattenBitPathCertificate blocks, ?_⟩
+    rw [NTM.verifyFlatBitPathCertificate_flatten
+      M input steps blocks hLength]
+    exact hVerify
+  · rintro ⟨flat, hVerify⟩
+    exact M.verifyFlatBitPathCertificate_sound input steps flat hVerify
+
+/-- For an NTM decider, membership is equivalent to a flat accepted witness. -/
+theorem NTMDecidesWithin.acceptingFlatBitCertificate_iff
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hDecides : NTMDecidesWithin M L time) (input : Input) :
+    L input ↔
+      ∃ flat : List Bool,
+        M.verifyFlatBitPathCertificate input (time input.length) flat = true := by
+  exact (hDecides input).2.trans
+    (NTM.acceptingPath_iff_verifyFlatBitPathCertificate
+      M input (time input.length))
+
+/--
+Every accepted input of a polynomial-time NTM has an accepted flat Boolean
+witness of polynomial length. This is a witness-size result, not yet a
+deterministic one-tape execution-time bound.
+-/
+theorem NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hPolynomial : IsPolynomialTimeBound time)
+    (hDecides : NTMDecidesWithin M L time)
+    (input : Input) (hMem : L input) :
+    ∃ flat : List Bool,
+      ∃ c k : Nat,
+        0 < c ∧
+        flat.length ≤ c * (input.length + 1) ^ k ∧
+        M.verifyFlatBitPathCertificate input (time input.length) flat = true := by
+  obtain ⟨c, k, hPositive, hBound⟩ := hPolynomial
+  obtain ⟨blocks, hLength, hVerify⟩ :=
+    (NTMDecidesWithin.acceptingBitCertificate_iff
+      M L time hDecides input).mp hMem
+  let width := NTMActionBitBlock.width q g
+  have hWidth : 0 < width := by
+    dsimp [width, NTMActionBitBlock.width]
+    omega
+  refine ⟨M.flattenBitPathCertificate blocks, width * c, k,
+    Nat.mul_pos hWidth hPositive, ?_, ?_⟩
+  · calc
+      (M.flattenBitPathCertificate blocks).length =
+          width * blocks.length := by
+            simp [width, NTM.flattenBitPathCertificate_length]
+      _ = width * time input.length := by rw [hLength]
+      _ ≤ width * (c * (input.length + 1) ^ k) :=
+        Nat.mul_le_mul_left width (hBound input.length)
+      _ = (width * c) * (input.length + 1) ^ k := by
+        rw [Nat.mul_assoc]
+  · rw [NTM.verifyFlatBitPathCertificate_flatten
+      M input (time input.length) blocks hLength]
+    exact hVerify
+
 
 end RFTPvsNP
