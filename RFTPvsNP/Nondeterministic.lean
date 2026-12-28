@@ -1,0 +1,123 @@
+import Mathlib
+import RFTPvsNP.Machine
+
+namespace RFTPvsNP
+
+/--
+A finitely branching nondeterministic one-tape Turing machine.
+Its tape, state space, alphabet, input convention, and terminal states
+match the deterministic model. Each state/symbol pair has a finite list
+of possible transition actions.
+-/
+structure NTM (q g : Nat) where
+  alphabetLowerBound : 3 ≤ g
+  initialState : Fin q
+  acceptingState : Fin q
+  rejectingState : Fin q
+  terminalStatesDistinct : acceptingState ≠ rejectingState
+  transition : Fin q → Fin g → List (Fin q × Fin g × Move)
+
+/-- The deterministic shell supplies the shared binary input encoding. -/
+def NTM.asDTM (M : NTM q g) : DTM q g where
+  alphabetLowerBound := M.alphabetLowerBound
+  initialState := M.initialState
+  acceptingState := M.acceptingState
+  rejectingState := M.rejectingState
+  terminalStatesDistinct := M.terminalStatesDistinct
+  transition := fun state symbol => (M.transition state symbol).head?
+
+/-- Initial configuration for a nondeterministic machine. -/
+def NTM.initialConfiguration (M : NTM q g) (input : Input) :
+    Configuration q g :=
+  initialConfiguration M.asDTM input
+
+/--
+Possible one-step successors. Terminal and stuck configurations have a
+self-loop: this pads shorter halting paths to an exact common time bound.
+A stuck nonterminal path remains nonterminal and is therefore rejected
+by the all-paths-halting condition in NTMDecidesWithin.
+-/
+def NTM.nextConfigurations (M : NTM q g)
+    (cfg : Configuration q g) : List (Configuration q g) :=
+  if cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState then
+    [cfg]
+  else
+    match M.transition cfg.state (cfg.tape cfg.head) with
+    | [] => [cfg]
+    | choices =>
+        choices.map fun (nextState, writtenSymbol, movement) =>
+          applyAction cfg nextState writtenSymbol movement
+
+/-- Every configuration has at least one successor, so finite paths can be padded. -/
+theorem NTM.nextConfigurations_nonempty (M : NTM q g)
+    (cfg : Configuration q g) :
+    (M.nextConfigurations cfg).Nonempty := by
+  by_cases hTerminal :
+      cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
+  · simp [NTM.nextConfigurations, hTerminal]
+  · cases hChoices :
+      M.transition cfg.state (cfg.tape cfg.head) with
+    | nil =>
+        simp [NTM.nextConfigurations, hTerminal, hChoices]
+    | cons choice rest =>
+        simp [NTM.nextConfigurations, hTerminal, hChoices]
+
+/--
+An exact-length computation path. A path step chooses one member of the
+finite successor list. Self-loops at terminal/stuck configurations allow
+shorter computations to be represented at a common bounded length.
+-/
+inductive NTMPath (M : NTM q g) :
+    Nat → Configuration q g → Configuration q g → Prop where
+  | zero (cfg : Configuration q g) :
+      NTMPath M 0 cfg cfg
+  | succ {steps : Nat} {cfg next final : Configuration q g}
+      (hNext : next ∈ M.nextConfigurations cfg)
+      (hRest : NTMPath M steps next final) :
+      NTMPath M (Nat.succ steps) cfg final
+
+/-- For every finite budget, at least one path of exactly that length exists. -/
+theorem NTM.exists_path (M : NTM q g) :
+    ∀ (steps : Nat) (cfg : Configuration q g),
+      ∃ final, NTMPath M steps cfg final := by
+  intro steps
+  induction steps with
+  | zero =>
+      intro cfg
+      exact ⟨cfg, NTMPath.zero cfg⟩
+  | succ steps ih =>
+      intro cfg
+      rcases M.nextConfigurations_nonempty cfg with ⟨next, hNext⟩
+      rcases ih next with ⟨final, hRest⟩
+      exact ⟨final, NTMPath.succ hNext hRest⟩
+
+/--
+A nondeterministic machine decides a language within a time function when:
+(1) every computation path of the given length ends in accept or reject;
+(2) an input belongs to the language exactly when at least one path accepts.
+Because terminal states self-loop, this is equivalent to every branch
+halting by the common time bound, with existential acceptance.
+-/
+def NTMDecidesWithin (M : NTM q g) (L : Language)
+    (time : Nat → Nat) : Prop :=
+  ∀ input,
+    (∀ final,
+      NTMPath M (time input.length) (M.initialConfiguration input) final →
+        IsTerminalState M.asDTM final.state) ∧
+    (L input ↔
+      ∃ final,
+        NTMPath M (time input.length) (M.initialConfiguration input) final ∧
+          final.state = M.acceptingState)
+
+/-- Nondeterministic polynomial-time languages in the selected machine model. -/
+def InNP (L : Language) : Prop :=
+  ∃ (q g : Nat) (M : NTM q g) (time : Nat → Nat),
+    IsPolynomialTimeBound time ∧ NTMDecidesWithin M L time
+
+/-- The nondeterministic polynomial-time class as a set of languages. -/
+def NP : Set Language := { L | InNP L }
+
+@[simp]
+theorem mem_NP_iff (L : Language) : L ∈ NP ↔ InNP L := Iff.rfl
+
+end RFTPvsNP
