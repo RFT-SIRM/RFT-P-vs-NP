@@ -752,7 +752,7 @@ def NTM.verifierControlProgram (M : NTM q g) :
               let updatedCell := updatedCell.markWorkHead false
               let negative :=
                 if cell.hasMarker .origin then
-                  action.2.2 = .left
+                  decide (action.2.2 = .left)
                 else
                   control.workHeadNegative
               let reset := control.resetBlock
