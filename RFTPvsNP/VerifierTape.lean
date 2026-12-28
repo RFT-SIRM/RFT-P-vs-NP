@@ -877,7 +877,7 @@ theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
   apply VerifierConfiguration.ext
   · exact M.oneTapeVerifier_initialState
   · rfl
-  · funext position
+  · intro position
     by_cases hPosition : 0 ≤ position
     · simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
         initialConfiguration, initialConfigurationFrom, hPosition,
