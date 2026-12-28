@@ -320,7 +320,7 @@ theorem NTM.decodeFlatBitPathCertificateAux_flatten (M : NTM q g)
                 | some parsedRest => some (parsed :: parsedRest)) =
               some (block :: rest)
           rw [decodeFlatNTMActionBitBlockPrefix_flatten_append]
-          simpa using ih fuel hRestBound
+          simp [ih fuel hRestBound]
 
 /-- Flattening a block certificate and parsing it recovers every block. -/
 theorem NTM.decodeFlatBitPathCertificate_flatten (M : NTM q g)
