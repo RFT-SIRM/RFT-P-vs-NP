@@ -840,6 +840,20 @@ noncomputable def decodeVerifierConfiguration (M : NTM q g)
     tape := fun position =>
       decodeVerifierTapeSymbol g (cfg.tape position) }
 
+/-- Extensionality for structured verifier configurations. -/
+theorem VerifierConfiguration.ext
+    {first second : VerifierConfiguration q g}
+    (hControl : first.control = second.control)
+    (hHead : first.head = second.head)
+    (hTape : ∀ position, first.tape position = second.tape position) :
+    first = second := by
+  cases first with
+  | mk firstControl firstHead firstTape =>
+    cases second with
+    | mk secondControl secondHead secondTape =>
+      simp only [VerifierConfiguration.mk.injEq]
+      exact ⟨hControl, hHead, funext hTape⟩
+
 /-- Structured view of the machine's initial raw binary input tape. -/
 def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
     VerifierConfiguration q g :=
@@ -894,7 +908,8 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
       rw [hControl]
       rfl
     simp [step, hAccept, VerifierConfiguration.step,
-      VerifierControlState.accepting, NTM.verifierControlProgram, hPhase]
+      decodeVerifierConfiguration, VerifierControlState.accepting,
+      NTM.verifierControlProgram, hPhase]
   · by_cases hReject : cfg.state = M.oneTapeVerifier.rejectingState
     · have hControl :
           decodeVerifierControlState cfg.state =
@@ -906,7 +921,8 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
         rw [hControl]
         rfl
       simp [step, hAccept, hReject, VerifierConfiguration.step,
-        VerifierControlState.rejecting, NTM.verifierControlProgram, hPhase]
+        decodeVerifierConfiguration, VerifierControlState.rejecting,
+        NTM.verifierControlProgram, hPhase]
     · have hTransition :=
         compileVerifierProgram_transition M M.verifierControlProgram
           cfg.state (cfg.tape cfg.head)
@@ -925,11 +941,12 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
             (decodeVerifierTapeSymbol g (cfg.tape cfg.head)) with
       | none =>
           simp [step, hAccept, hReject, VerifierConfiguration.step,
-            hTransition, hProgram]
+            decodeVerifierConfiguration, hTransition, hProgram]
       | some action =>
           rcases action with ⟨nextControl, writtenSymbol, movement⟩
           simp [step, hAccept, hReject, VerifierConfiguration.step,
-            hTransition, hProgram, decodeVerifierControlState_encode,
+            decodeVerifierConfiguration, hTransition, hProgram,
+            decodeVerifierControlState_encode,
             decodeVerifierTapeSymbol_encode, applyAction]
 
 /-- Run the decoded finite verifier program for a bounded number of steps. -/
