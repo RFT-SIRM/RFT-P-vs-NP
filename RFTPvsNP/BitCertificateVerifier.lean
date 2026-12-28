@@ -746,7 +746,7 @@ theorem decodeInputWitness_encode (input witness : Input) :
   rw [decodeUnaryLengthPrefixAux_replicate_append
     input.length (List.replicate input.length true ++
       false :: (input ++ witness)).length (input ++ witness)]
-  · exact decodeListPrefix_append input witness
+  · simpa using decodeListPrefix_append input witness
   · simp
 
 /-- Exact length of a self-delimiting input/witness encoding. -/
