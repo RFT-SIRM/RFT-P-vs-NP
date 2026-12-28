@@ -846,8 +846,6 @@ theorem NTMDecidesWithin.exists_polynomial_encoded_input_witness
   have hBase : 1 ≤ base := by
     dsimp [base]
     omega
-  have hPowerOne : 1 ≤ base ^ k :=
-    one_le_pow_of_one_le base k hBase
   have hPowerGrowth : base ≤ base ^ (k + 1) :=
     le_pow_succ_of_one_le base k hBase
   have hPowerMono : base ^ k ≤ base ^ (k + 1) := by
