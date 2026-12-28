@@ -34,7 +34,7 @@ The Lean development defines a deterministic one-tape Turing-machine model, boun
 
 The repository also defines a finitely branching nondeterministic Turing-machine model with exact-length computation paths, existential acceptance, and an all-path polynomial time bound. It proves that every deterministic polynomial-time language is in NP by embedding a DTM as a singleton-branch NTM.
 
-RFTPvsNP/PathCertificates.lean proves the correspondence between accepted NTM paths and finite transition certificates. RFTPvsNP/BitCertificates.lean adds an injective one-hot bit-block encoding, with exactly q + g + 4 bits per step and a polynomial bound on total witness bit length. This proves polynomial witness size, not the deterministic one-tape parser/verifier or its runtime. The full verifier characterization of NP remains open.
+RFTPvsNP/PathCertificates.lean proves the correspondence between accepted NTM paths and finite transition certificates. RFTPvsNP/BitCertificates.lean adds an injective one-hot bit-block encoding, with exactly q + g + 4 bits per step and a polynomial bound on total witness bit length. RFTPvsNP/BitCertificateVerifier.lean adds a total decoder that rejects malformed blocks, canonical round-trip theorems, a sound verifier over encoded block sequences, equivalence with accepting NTM paths, and a polynomial-size accepted-witness theorem. The witness is still a structured `NTMBitPathCertificate` block list with Boolean fields, not a flattened `List Bool`; no deterministic one-tape parser or polynomial runtime has been proved. The full polynomial-time verifier characterization of NP remains open.
 
 The exact Lean build and axiom record is in docs/VERIFICATION_SNAPSHOT.md.
 
@@ -50,4 +50,4 @@ See RESEARCH_PROGRAM.md, CHARTER.md, METHODOLOGY.md, and LITERATURE_MAP.md.
 
 ## Current status
 
-**R1-R3 — deterministic and nondeterministic machine foundations, and P subset NP — are formally built and passed CI. The path-certificate correspondence and polynomial bit-size witness lemmas from R4 also pass CI. R4 remains in progress because the deterministic bit-string verifier and its polynomial runtime are not yet proved. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.
+**R1-R3 — deterministic and nondeterministic machine foundations, and P subset NP — are formally built and passed CI. R4 now also includes a formally checked structured bit-block decoder/verifier, malformed-block rejection, verifier soundness and NTM-path equivalence, plus a polynomial accepted-witness size bound. R4 remains in progress because the flat-binary one-tape parser/verifier and its polynomial runtime are not yet proved. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.
