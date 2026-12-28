@@ -748,7 +748,6 @@ theorem decodeInputWitness_encode (input witness : Input) :
       false :: (input ++ witness)).length (input ++ witness)]
   · simp only
     rw [decodeListPrefix_append input witness]
-    rfl
   · simp
 
 /-- Exact length of a self-delimiting input/witness encoding. -/
