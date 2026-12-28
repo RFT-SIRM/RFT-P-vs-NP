@@ -601,13 +601,13 @@ def NTM.verifierControlProgram (M : NTM q g) :
         | .inputZero =>
             let initialCell :=
               (VerifierTapeCell.fromRaw g (some false)
-                (blankSymbol M.asDTM)).markPrefixCursor true
+                (M.blankSymbol)).markPrefixCursor true
             some ({ control with phase := .scanInputEnd },
               .data initialCell, .right)
         | .inputOne =>
             let initialCell :=
               (VerifierTapeCell.fromRaw g (some true)
-                (blankSymbol M.asDTM)).markPrefixCursor true
+                (M.blankSymbol)).markPrefixCursor true
             some ({ control with phase := .scanInputEnd },
               .data initialCell, .right)
         | _ => some (rejectControl, symbol, .stay)
@@ -616,11 +616,11 @@ def NTM.verifierControlProgram (M : NTM q g) :
         | .inputZero =>
             some (control, .data
               (VerifierTapeCell.fromRaw g (some false)
-                (blankSymbol M.asDTM)), .right)
+                (M.blankSymbol)), .right)
         | .inputOne =>
             some (control, .data
               (VerifierTapeCell.fromRaw g (some true)
-                (blankSymbol M.asDTM)), .right)
+                (M.blankSymbol)), .right)
         | .blank =>
             some ({ control with phase := .returnToPrefix },
               .data (VerifierTapeCell.defaultCell g), .left)
