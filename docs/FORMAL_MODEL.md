@@ -66,7 +66,22 @@ The same module serializes each finite field in index order with `encodeFinBits`
 
 The development proves that the field and block parsers recover their canonical encodings, that every path flattening has exactly `(q + g + 4) × number-of-blocks` bits, and that parsing a flattened path recovers the original block sequence. `NTM.verifyFlatBitPathCertificate` accepts a flat witness only when parsing succeeds, the decoded block count equals the requested step count, and the structured path replay verifier accepts. The checked results include `NTM.verifyFlatBitPathCertificate_sound`, `NTM.acceptingPath_iff_verifyFlatBitPathCertificate`, `NTMDecidesWithin.acceptingFlatBitCertificate_iff`, and `NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness`.
 
-**Evidence boundary:** this is a functional verifier over a pair of separate arguments (`input : List Bool` and `flat : List Bool`). It proves the polynomial size of a flat witness and the semantic NTM/verifier correspondence, but it does not define a single binary string encoding both instance and witness, execute the procedure as the selected deterministic one-tape machine, or prove any DTM runtime bound. A single-input self-delimiting encoding, machine-level parsing/replay, explicit polynomial tape-scan costs, and the full polynomial-time deterministic-verifier/NTM characterization remain open.
+**Evidence boundary:** `NTM.verifyFlatBitPathCertificate` is the exact-step functional layer. The next layer removes the externally supplied step count and packages the input and witness into one string.
+
+### Single-string functional verifier
+
+`encodeInputWitness input witness` produces the self-delimiting binary string `1^|input| 0 input witness`. The unary prefix determines the input length; the first `|input|` payload bits are the instance and the remaining bits are the flat path witness. `decodeInputWitness` is total and rejects an unterminated length prefix or a truncated instance. Theorems `decodeInputWitness_encode` and `encodeInputWitness_length` prove the round trip and the exact length formula
+[
+2|input| + 1 + |witness|.
+]
+
+`NTM.verifyEncodedInputWitness` now receives only `encoded : List Bool`; it does not receive a time-bound function or an externally supplied step count. It decodes the pair and runs `NTM.verifyFlatBitPathWitness`, which accepts exactly when all witness blocks parse and replay as a finite accepting NTM path.
+
+The key semantic step is `NTMDecidesWithin.acceptingPath_anyLength_iff`. Under the NTM decider contract, every path at the time bound ends in an accepting state, rejecting state, or stuck state. Both terminal and stuck configurations have only their self-loop successor. Therefore a longer accepting path can be cut at the time bound without changing its endpoint, while a shorter accepting path can be padded at the accepting state. This proves that accepting paths of arbitrary finite length are equivalent to acceptance at the declared time bound. Consequently, `NTMDecidesWithin.acceptingEncodedInputWitness_iff` proves that language membership is equivalent to existence of a single encoded string accepted by the time-independent functional verifier.
+
+Finally, `NTMDecidesWithin.exists_polynomial_encoded_input_witness` combines the polynomial path-witness bound with the exact encoding-length formula to prove that every accepted instance has a polynomial-length encoded witness.
+
+**Evidence boundary:** this is still a total Lean function over a finite binary list, with its semantic correspondence and witness-size bound checked in Lean. It is not yet an execution by the selected deterministic one-tape Turing machine. A DTM transition system implementing the parser and replay, and a polynomial upper bound on its transitions including all tape scans, remain open.
 
 ## Deterministic machines embed into NP
 

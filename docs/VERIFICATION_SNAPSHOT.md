@@ -1,8 +1,8 @@
-# Verification snapshot — flat Boolean certificate parser and verifier
+# Verification snapshot — time-independent single-string functional verifier
 
-**Verified source commit:** `7f087c11ce43924c8336291af325d3e6e38cc705`
+**Verified source commit:** `a327ad7bb217ab64c10a1845cbf972cba684b8b3`
 
-**GitHub Actions:** [PR run 52397336748](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52397336748) · [push run 52397326900](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52397326900)
+**GitHub Actions:** [PR run 52401492151](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52401492151) · [push run 52401483632](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52401483632)
 
 ## CI result
 
@@ -69,6 +69,17 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | NTM.acceptingPath_iff_verifyFlatBitPathCertificate | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.acceptingFlatBitCertificate_iff | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness | propext, Classical.choice, Quot.sound |
+| NTM.nextConfigurations_eq_singleton_of_halting | propext, Classical.choice |
+| NTMPath.append | propext, Classical.choice |
+| NTMPath.split | propext, Classical.choice |
+| NTMPath.final_eq_of_halting | propext, Classical.choice |
+| NTMDecidesWithin.acceptingPath_anyLength_iff | propext, Classical.choice, Quot.sound |
+| NTM.verifyFlatBitPathWitness_sound | propext, Classical.choice, Quot.sound |
+| NTM.acceptingPath_iff_verifyFlatBitPathWitness | propext, Classical.choice, Quot.sound |
+| NTMDecidesWithin.acceptingFlatBitPathWitness_iff | propext, Classical.choice, Quot.sound |
+| NTM.verifyEncodedInputWitness_encode | propext, Classical.choice, Quot.sound |
+| NTMDecidesWithin.acceptingEncodedInputWitness_iff | propext, Classical.choice, Quot.sound |
+| NTMDecidesWithin.exists_polynomial_encoded_input_witness | propext, Classical.choice, Quot.sound |
 
 These are the exact outputs for the selected declarations. The standard Lean dependencies shown above are recorded, not hidden. No custom axioms are introduced by this layer.
 
@@ -83,11 +94,14 @@ The build validates:
 - canonical block/path encode-decode round trips and successful-parse length preservation;
 - a flat `List Bool` serializer and fuel-bounded parser for fixed-width certificate blocks;
 - exact flattening length `(q + g + 4) × T` for T path steps and parser round trips;
-- soundness and completeness of the flat functional verifier against accepting NTM paths;
-- a polynomial bit-length bound for accepted flat witnesses of polynomial-time NTM deciders.
+- soundness and completeness of the exact-step flat functional verifier against accepting NTM paths;
+- equivalence between arbitrary finite accepting NTM paths and the time-independent flat-witness verifier;
+- the self-delimiting single-string format `1^|x| 0 x w`, its decode round trip, and exact length `2|x| + 1 + |w|`;
+- semantic equivalence between NTM language membership and acceptance by the one-string functional verifier;
+- a polynomial bit-length bound for accepted flat witnesses and for the complete encoded instance/witness string.
 
 ## Remaining boundary
 
-The flat verifier receives the original instance and the flat Boolean witness as separate arguments. A single self-delimiting binary encoding of both arguments has not yet been defined. The verified parser/verifier functions are not an execution of the selected deterministic one-tape machine, and no DTM implementation or polynomial runtime bound has been proved. The complete polynomial-time deterministic-verifier characterization of NP therefore remains open.
+The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. It is not yet implemented as the selected deterministic one-tape machine, and no polynomial DTM transition bound (including tape scans) has been proved. The polynomial-time DTM verifier characterization of NP therefore remains open.
 
 This does not establish P = NP or P != NP. Polynomial-time reductions, SAT, Cook-Levin, and the proof-critical lower-bound/algorithmic route also remain open.
