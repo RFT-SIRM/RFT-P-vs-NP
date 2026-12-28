@@ -93,18 +93,35 @@ theorem NTM.exists_path (M : NTM q g) :
       exact ⟨final, NTMPath.succ hNext hRest⟩
 
 /--
+A configuration is halting for an NTM if it is in an explicit terminal
+state or has no available transition. A dead-end nonterminal configuration
+is an implicit rejecting halt, as in the standard NTM convention.
+-/
+def NTM.IsHaltingConfiguration (M : NTM q g)
+    (cfg : Configuration q g) : Prop :=
+  IsTerminalState M.asDTM cfg.state ∨
+    M.transition cfg.state (cfg.tape cfg.head) = []
+
+theorem NTM.stuck_is_halting (M : NTM q g)
+    (cfg : Configuration q g)
+    (h : M.transition cfg.state (cfg.tape cfg.head) = []) :
+    M.IsHaltingConfiguration cfg :=
+  Or.inr h
+
+/--
 A nondeterministic machine decides a language within a time function when:
-(1) every computation path of the given length ends in accept or reject;
-(2) an input belongs to the language exactly when at least one path accepts.
-Because terminal states self-loop, this is equivalent to every branch
-halting by the common time bound, with existential acceptance.
+(1) every computation path of the given length ends in an explicit
+    accept/reject state or at a dead end (an implicit rejecting halt);
+(2) an input belongs to the language exactly when at least one path ends
+    in the accepting state.
+Terminal and dead-end self-loops pad shorter paths to the common bound.
 -/
 def NTMDecidesWithin (M : NTM q g) (L : Language)
     (time : Nat → Nat) : Prop :=
   ∀ input,
     (∀ final,
       NTMPath M (time input.length) (M.initialConfig input) final →
-        IsTerminalState M.asDTM final.state) ∧
+        M.IsHaltingConfiguration final) ∧
     (L input ↔
       ∃ final,
         NTMPath M (time input.length) (M.initialConfig input) final ∧

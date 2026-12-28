@@ -21,3 +21,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyPathCertificate
 #print axioms RFTPvsNP.NTMDecidesWithin.acceptingCertificate_iff
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_certificate
+
+#print axioms RFTPvsNP.NTM.stuck_is_halting
