@@ -211,10 +211,10 @@ theorem NTM.acceptingPath_iff_verifyPathCertificate (M : NTM q g)
         obtain ⟨pathSteps, hPath, hCertLength⟩ :=
           NTM.replayPathCertificate_sound M
             (M.initialConfig input) certificate final hReplay
-        have hPath' :
-            NTMPath M steps (M.initialConfig input) final := by
-          simpa [hLength] using hPath
-        exact ⟨final, hPath', hAccept⟩
+        have hSteps : pathSteps = steps :=
+          hCertLength.symm.trans hLength
+        rw [hSteps] at hPath
+        exact ⟨final, hPath, hAccept⟩
 
 /--
 For an NTM decider, language membership is equivalent to existence of an
