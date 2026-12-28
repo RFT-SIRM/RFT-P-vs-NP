@@ -52,6 +52,9 @@ import RFTPvsNP
 #print axioms RFTPvsNP.encodeInputWitness_length
 #print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_encode
 #print axioms RFTPvsNP.NTMDecidesWithin.acceptingEncodedInputWitness_iff
+#print axioms RFTPvsNP.one_le_pow_of_one_le
+#print axioms RFTPvsNP.le_pow_succ_of_one_le
+#print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_encoded_input_witness
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
 #print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
 #print axioms RFTPvsNP.NTM.decodeBitPathCertificate_encode
