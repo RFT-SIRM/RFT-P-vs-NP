@@ -41,6 +41,11 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.flattenBitPathCertificate_length
 #print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificateAux_flatten
 #print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificate_flatten
+#print axioms RFTPvsNP.NTM.verifyFlatBitPathCertificate_flatten
+#print axioms RFTPvsNP.NTM.verifyFlatBitPathCertificate_sound
+#print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyFlatBitPathCertificate
+#print axioms RFTPvsNP.NTMDecidesWithin.acceptingFlatBitCertificate_iff
+#print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
 #print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
 #print axioms RFTPvsNP.NTM.decodeBitPathCertificate_encode
