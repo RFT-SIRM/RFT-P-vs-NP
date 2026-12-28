@@ -421,7 +421,7 @@ theorem NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
         M.verifyFlatBitPathCertificate input (time input.length) flat = true := by
   obtain ⟨c, k, hPositive, hBound⟩ := hPolynomial
   obtain ⟨blocks, hLength, hVerify⟩ :=
-    (NTMDecidesWithin.acceptingFlatBitCertificate_iff
+    (NTMDecidesWithin.acceptingBitCertificate_iff
       M L time hDecides input).mp hMem
   let width := NTMActionBitBlock.width q g
   have hWidth : 0 < width := by
