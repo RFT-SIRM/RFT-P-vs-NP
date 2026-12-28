@@ -46,6 +46,12 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyFlatBitPathCertificate
 #print axioms RFTPvsNP.NTMDecidesWithin.acceptingFlatBitCertificate_iff
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
+#print axioms RFTPvsNP.decodeUnaryLengthPrefixAux_replicate_append
+#print axioms RFTPvsNP.decodeListPrefix_append
+#print axioms RFTPvsNP.decodeInputWitness_encode
+#print axioms RFTPvsNP.encodeInputWitness_length
+#print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_encode
+#print axioms RFTPvsNP.NTMDecidesWithin.acceptingEncodedInputWitness_iff
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
 #print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
 #print axioms RFTPvsNP.NTM.decodeBitPathCertificate_encode
