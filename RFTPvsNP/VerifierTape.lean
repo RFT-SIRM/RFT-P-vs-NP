@@ -997,7 +997,8 @@ theorem NTM.oneTapeVerifier_state_accepting_iff
     (cfg : Configuration
       (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
     cfg.state = M.oneTapeVerifier.acceptingState ↔
-      (decodeVerifierConfiguration M cfg).control.phase = .accept := by
+      (decodeVerifierConfiguration M cfg).control =
+        VerifierControlState.accepting M := by
   constructor
   · intro hState
     have hControl :
@@ -1005,19 +1006,8 @@ theorem NTM.oneTapeVerifier_state_accepting_iff
           VerifierControlState.accepting M := by
       rw [hState]
       exact M.oneTapeVerifier_acceptingState_decoded
-    simpa [decodeVerifierConfiguration, VerifierControlState.accepting]
-      using congrArg VerifierControlState.phase hControl
-  · intro hPhase
-    have hControl :
-        decodeVerifierControlState cfg.state =
-          VerifierControlState.accepting M := by
-      apply VerifierControlState.ext
-      · exact decodeVerifierControlState_encode
-          (VerifierControlState.accepting M) |>.symm.trans ?_
-        -- The decoded control is determined by the phase and its remaining fields.
-        -- This direction is established below by injectivity of the finite encoding.
-        sorry
-      · sorry
+    exact hControl
+  · intro hControl
     have hEncoded := congrArg encodeVerifierControlState hControl
     calc
       cfg.state =
@@ -1028,6 +1018,34 @@ theorem NTM.oneTapeVerifier_state_accepting_iff
       _ = encodeVerifierControlState (VerifierControlState.accepting M) :=
         hEncoded
       _ = M.oneTapeVerifier.acceptingState := rfl
+
+/-- The selected DTM's rejecting state is exactly the encoded reject control. -/
+theorem NTM.oneTapeVerifier_state_rejecting_iff
+    (M : NTM q g)
+    (cfg : Configuration
+      (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
+    cfg.state = M.oneTapeVerifier.rejectingState ↔
+      (decodeVerifierConfiguration M cfg).control =
+        VerifierControlState.rejecting M := by
+  constructor
+  · intro hState
+    have hControl :
+        decodeVerifierControlState cfg.state =
+          VerifierControlState.rejecting M := by
+      rw [hState]
+      exact M.oneTapeVerifier_rejectingState_decoded
+    exact hControl
+  · intro hControl
+    have hEncoded := congrArg encodeVerifierControlState hControl
+    calc
+      cfg.state =
+          encodeVerifierControlState
+            (decodeVerifierControlState cfg.state) := by
+              exact (Equiv.apply_symm_apply
+                (Fintype.equivFin (VerifierControlState q g)) cfg.state).symm
+      _ = encodeVerifierControlState (VerifierControlState.rejecting M) :=
+        hEncoded
+      _ = M.oneTapeVerifier.rejectingState := rfl
 
 /-- Bounded DTM execution from its raw binary input agrees with the structured run. -/
 theorem NTM.oneTapeVerifier_run_from_input
