@@ -291,24 +291,19 @@ theorem NTM.decodeFlatBitPathCertificateAux_flatten (M : NTM q g)
   | nil =>
       cases fuel <;> rfl
   | cons block rest ih =>
-      have hFuel : 0 < fuel := by
-        cases fuel with
-        | zero =>
-            simp [NTM.flattenBitPathCertificate,
-              flattenNTMActionBitBlock_length] at hBound
-        | succ fuel => omega
+      have hWidth : 0 < NTMActionBitBlock.width q g := by
+        simp [NTMActionBitBlock.width]
       cases fuel with
       | zero =>
-          simp [NTM.flattenBitPathCertificate,
-            flattenNTMActionBitBlock_length] at hBound
+          rw [NTM.flattenBitPathCertificate_length M (block :: rest)] at hBound
+          simp only [List.length_cons, Nat.mul_succ] at hBound
+          omega
       | succ fuel =>
           have hRestBound :
               (M.flattenBitPathCertificate rest).length ≤ fuel := by
             rw [NTM.flattenBitPathCertificate_length M rest]
             rw [NTM.flattenBitPathCertificate_length M (block :: rest)] at hBound
             simp only [List.length_cons, Nat.mul_succ] at hBound
-            have hWidth : 0 < NTMActionBitBlock.width q g := by
-              simp [NTMActionBitBlock.width]
             omega
           simp [NTM.decodeFlatBitPathCertificateAux,
             NTM.flattenBitPathCertificate,
