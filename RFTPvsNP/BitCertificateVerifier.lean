@@ -123,7 +123,6 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
                       simpa [decodeFinOneHot, hbit, hfield] using hDecode
                     have hval := congrArg Fin.val hBad
                     simp at hval
-                    omega
           have htail : decodeFinOneHot n (fun i => bits i.succ) = some index := by
             cases hdecoded : decodeFinOneHot n (fun i => bits i.succ) with
             | none => simp [decodeFinOneHot, hzero, hdecoded] at hDecode
@@ -133,8 +132,9 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
                 have hIndex : decoded = index := by
                   apply Fin.ext
                   have hval := congrArg Fin.val hEq
-                  omega
-                simpa [hIndex] using hdecoded
+                  simpa using hval
+                subst decoded
+                rfl
           have hfields :
               (fun i : Fin n => bits i.succ) = encodeFinOneHot index :=
             ih (fun i => bits i.succ) index htail
@@ -142,7 +142,6 @@ theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
             intro h
             have hval := congrArg Fin.val h
             simp at hval
-            omega
           funext position
           cases position using Fin.cases with
           | zero => simpa [encodeFinOneHot, hnotZero] using hzero
