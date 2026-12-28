@@ -794,4 +794,141 @@ theorem NTM.oneTapeVerifier_initialState (M : NTM q g) :
       VerifierControlState.initial M := by
   exact compileVerifierProgram_initialState M M.verifierControlProgram
 
+
+/-- The selected DTM's accepting state decodes to the canonical accept control. -/
+theorem NTM.oneTapeVerifier_acceptingState_decoded (M : NTM q g) :
+    decodeVerifierControlState M.oneTapeVerifier.acceptingState =
+      VerifierControlState.accepting M := by
+  exact decodeVerifierControlState_encode (VerifierControlState.accepting M)
+
+/-- The selected DTM's rejecting state decodes to the canonical reject control. -/
+theorem NTM.oneTapeVerifier_rejectingState_decoded (M : NTM q g) :
+    decodeVerifierControlState M.oneTapeVerifier.rejectingState =
+      VerifierControlState.rejecting M := by
+  exact decodeVerifierControlState_encode (VerifierControlState.rejecting M)
+
+/--
+A structured view of the one-tape verifier configuration. The physical tape
+is decoded into its finite tracks, while the control state and head position
+are retained explicitly.
+-/
+structure VerifierConfiguration (q g : Nat) where
+  control : VerifierControlState q g
+  head : Int
+  tape : Int → VerifierTapeSymbol g
+
+/-- One step of the finite structured verifier program. -/
+def VerifierConfiguration.step (M : NTM q g)
+    (cfg : VerifierConfiguration q g) :
+    Option (VerifierConfiguration q g) :=
+  match M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none => none
+  | some (nextControl, writtenSymbol, movement) =>
+      some
+        { control := nextControl
+          head := moveHead cfg.head movement
+          tape := fun position =>
+            if position = cfg.head then writtenSymbol else cfg.tape position }
+
+/-- Decode a compiled one-tape DTM configuration into its structured tracks. -/
+def decodeVerifierConfiguration (M : NTM q g)
+    (cfg : Configuration
+      (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
+    VerifierConfiguration q g :=
+  { control := decodeVerifierControlState cfg.state
+    head := cfg.head
+    tape := fun position =>
+      decodeVerifierTapeSymbol g (cfg.tape position) }
+
+/--
+One physical DTM transition is exactly one application of the finite
+structured verifier program after decoding its state and tape.
+-/
+theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
+    (cfg : Configuration
+      (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
+    (M.oneTapeVerifier.step cfg).map (decodeVerifierConfiguration M) =
+      (decodeVerifierConfiguration M cfg).step M := by
+  by_cases hAccept : cfg.state = M.oneTapeVerifier.acceptingState
+  · have hControl :
+        decodeVerifierControlState cfg.state =
+          VerifierControlState.accepting M := by
+      rw [hAccept]
+      exact M.oneTapeVerifier_acceptingState_decoded
+    simp [DTM.step, hAccept, VerifierConfiguration.step, hControl,
+      NTM.verifierControlProgram]
+  · by_cases hReject : cfg.state = M.oneTapeVerifier.rejectingState
+    · have hControl :
+          decodeVerifierControlState cfg.state =
+            VerifierControlState.rejecting M := by
+        rw [hReject]
+        exact M.oneTapeVerifier_rejectingState_decoded
+      simp [DTM.step, hAccept, hReject, VerifierConfiguration.step,
+        hControl, NTM.verifierControlProgram]
+    · have hTransition :=
+        compileVerifierProgram_transition M M.verifierControlProgram
+          cfg.state (cfg.tape cfg.head)
+      change
+        (M.oneTapeVerifier.transition cfg.state (cfg.tape cfg.head)) =
+          (M.verifierControlProgram
+            (decodeVerifierControlState cfg.state)
+            (decodeVerifierTapeSymbol g (cfg.tape cfg.head))).map
+              (fun action =>
+                (encodeVerifierControlState action.1,
+                  encodeVerifierTapeSymbol g action.2.1,
+                  action.2.2)) at hTransition
+      cases hProgram :
+          M.verifierControlProgram
+            (decodeVerifierControlState cfg.state)
+            (decodeVerifierTapeSymbol g (cfg.tape cfg.head)) with
+      | none =>
+          simp [DTM.step, hAccept, hReject, VerifierConfiguration.step,
+            hTransition, hProgram]
+      | some action =>
+          rcases action with ⟨nextControl, writtenSymbol, movement⟩
+          simp [DTM.step, hAccept, hReject, VerifierConfiguration.step,
+            hTransition, hProgram, decodeVerifierControlState_encode,
+            decodeVerifierTapeSymbol_encode, applyAction]
+
+/-- Run the decoded finite verifier program for a bounded number of steps. -/
+def VerifierConfiguration.run (M : NTM q g) :
+    Nat → VerifierConfiguration q g → VerifierConfiguration q g
+  | 0, cfg => cfg
+  | Nat.succ steps, cfg =>
+      match cfg.step M with
+      | none => cfg
+      | some next => M.VerifierConfiguration.run steps next
+
+/--
+Decoding commutes with every bounded execution of the compiled DTM.
+This isolates the remaining correctness obligation to the structured
+finite-control program itself.
+-/
+theorem NTM.oneTapeVerifier_run_simulation (M : NTM q g)
+    (steps : Nat)
+    (cfg : Configuration
+      (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
+    decodeVerifierConfiguration M (M.oneTapeVerifier.run steps cfg) =
+      M.VerifierConfiguration.run steps
+        (decodeVerifierConfiguration M cfg) := by
+  induction steps generalizing cfg with
+  | zero =>
+      rfl
+  | succ steps ih =>
+      cases hStep : M.oneTapeVerifier.step cfg with
+      | none =>
+          have hStructured :
+              (decodeVerifierConfiguration M cfg).step M = none := by
+            have h := M.oneTapeVerifier_step_simulation cfg
+            simpa [hStep] using h
+          simp [DTM.run, hStep, VerifierConfiguration.run, hStructured]
+      | some next =>
+          have hStructured :
+              (decodeVerifierConfiguration M cfg).step M =
+                some (decodeVerifierConfiguration M next) := by
+            have h := M.oneTapeVerifier_step_simulation cfg
+            simpa [hStep] using h
+          simp [DTM.run, hStep, VerifierConfiguration.run,
+            hStructured, ih next]
+
 end RFTPvsNP
