@@ -577,4 +577,219 @@ theorem decodeVerifierTapeSymbol_blankInput (g : Nat) :
         VerifierTapeSymbol.blank := by
   simp [decodeVerifierTapeSymbol, VerifierTapeAlphabetSize]
 
+
+/--
+The local transition program for the one-tape NTM path verifier.
+
+The raw track is converted to structured cells, the unary length prefix is
+paired with a cursor over the instance, and the instance is copied to the
+work track. The witness cursor then reads fixed-width blocks. For each
+transition block, the program seeks the origin and simulated work head,
+checks the chosen NTM transition, updates the work track, moves the work-head
+marker, and returns to the witness cursor.
+-/
+def NTM.verifierControlProgram (M : NTM q g) :
+    VerifierControlProgram q g :=
+  fun control symbol =>
+    let cell := symbol.toCell M
+    let rejectControl := { control with phase := .reject }
+    match control.phase with
+    | .initializeInput =>
+        match symbol with
+        | .inputZero =>
+            let initialCell :=
+              (VerifierTapeCell.fromRaw g (some false)
+                (blankSymbol M.asDTM)).markPrefixCursor true
+            some ({ control with phase := .scanInputEnd },
+              .data initialCell, .right)
+        | .inputOne =>
+            let initialCell :=
+              (VerifierTapeCell.fromRaw g (some true)
+                (blankSymbol M.asDTM)).markPrefixCursor true
+            some ({ control with phase := .scanInputEnd },
+              .data initialCell, .right)
+        | _ => some (rejectControl, symbol, .stay)
+    | .scanInputEnd =>
+        match symbol with
+        | .inputZero =>
+            some (control, .data
+              (VerifierTapeCell.fromRaw g (some false)
+                (blankSymbol M.asDTM)), .right)
+        | .inputOne =>
+            some (control, .data
+              (VerifierTapeCell.fromRaw g (some true)
+                (blankSymbol M.asDTM)), .right)
+        | .blank =>
+            some ({ control with phase := .returnToPrefix },
+              .data (VerifierTapeCell.defaultCell g), .left)
+        | .data _ => some (rejectControl, symbol, .stay)
+    | .returnToPrefix =>
+        if cell.hasMarker .prefixCursor then
+          some ({ control with phase := .locateDelimiter }, symbol, .stay)
+        else
+          some (control, symbol, .left)
+    | .locateDelimiter =>
+        match symbol.rawValue with
+        | some true => some (control, symbol, .right)
+        | some false =>
+            let delimiter := symbol.updateCell M
+              (fun current => current.markPrefixEnd true)
+            some ({ control with phase := .setDataOrigin },
+              delimiter, .right)
+        | none => some (rejectControl, symbol, .stay)
+    | .setDataOrigin =>
+        let originCell := symbol.updateCell M
+          (fun current =>
+            (current.markOrigin true).markDataCursor true
+              |>.markWorkHead true)
+        some ({ control with phase := .returnToPrefixCursor },
+          originCell, .left)
+    | .returnToPrefixCursor =>
+        if cell.hasMarker .prefixCursor then
+          some ({ control with phase := .copyInput }, symbol, .stay)
+        else
+          some (control, symbol, .left)
+    | .copyInput =>
+        if cell.hasMarker .prefixEnd then
+          some ({ control with phase := .seekDataCursorForWitness },
+            symbol, .right)
+        else
+          let cleared := symbol.updateCell M
+            (fun current => current.markPrefixCursor false)
+          some ({ control with phase := .advancePrefixCursor },
+            cleared, .right)
+    | .advancePrefixCursor =>
+        let next := symbol.updateCell M
+          (fun current => current.markPrefixCursor true)
+        some ({ control with phase := .seekDataCursor }, next, .right)
+    | .seekDataCursor =>
+        if cell.hasMarker .dataCursor then
+          some ({ control with phase := .copyDataBit }, symbol, .stay)
+        else
+          some (control, symbol, .right)
+    | .copyDataBit =>
+        match symbol.rawValue with
+        | none => some (rejectControl, symbol, .stay)
+        | some _ =>
+            let copied := symbol.updateCell M
+              (fun current =>
+                (current.copyRawToWork M.asDTM).markDataCursor false)
+            some ({ control with phase := .advanceDataCursor },
+              copied, .right)
+    | .advanceDataCursor =>
+        let next := symbol.updateCell M
+          (fun current => current.markDataCursor true)
+        some ({ control with phase := .returnToPrefixCursor },
+          next, .left)
+    | .seekDataCursorForWitness =>
+        if cell.hasMarker .dataCursor then
+          let witnessCell := symbol.updateCell M
+            (fun current =>
+              (current.markDataCursor false).markRawCursor true)
+          some ({ control with phase := .readCertificateBlock },
+            witnessCell, .stay)
+        else
+          some (control, symbol, .right)
+    | .readCertificateBlock =>
+        match symbol.rawValue with
+        | none =>
+            if control.blockOffset.val = 0 ∧
+                control.simulatedState = M.acceptingState then
+              some ({ control with phase := .accept }, symbol, .stay)
+            else
+              some (rejectControl, symbol, .stay)
+        | some bit =>
+            match control.consumeBlockBit bit with
+            | none => some (rejectControl, symbol, .stay)
+            | some nextControl =>
+                let cleared := symbol.updateCell M
+                  (fun current => current.markRawCursor false)
+                some ({ nextControl with phase := .setRawCursorAfterRead },
+                  cleared, .right)
+    | .setRawCursorAfterRead =>
+        let next := symbol.updateCell M
+          (fun current => current.markRawCursor true)
+        let nextPhase :=
+          if control.blockOffset.val = NTMActionBitBlock.width q g then
+            VerifierPhase.seekOrigin
+          else
+            VerifierPhase.readCertificateBlock
+        some ({ control with phase := nextPhase }, next, .stay)
+    | .seekOrigin =>
+        if cell.hasMarker .origin then
+          some ({ control with phase := .seekWorkHead }, symbol, .stay)
+        else
+          some (control, symbol, .left)
+    | .seekWorkHead =>
+        if cell.hasMarker .workHead then
+          some ({ control with phase := .checkCertificateAction },
+            symbol, .stay)
+        else if control.workHeadNegative then
+          some (control, symbol, .left)
+        else
+          some (control, symbol, .right)
+    | .checkCertificateAction =>
+        let scannedSymbol := symbol.workValue M
+        match decodeNTMActionBitBlock q g control.bufferedBlock with
+        | none => some (rejectControl, symbol, .stay)
+        | some none =>
+            if control.simulatedState = M.acceptingState ∨
+                control.simulatedState = M.rejectingState ∨
+                M.transition control.simulatedState scannedSymbol = [] then
+              let reset := control.resetBlock
+              some ({ reset with phase := .returnToWitnessCursor },
+                symbol, .stay)
+            else
+              some (rejectControl, symbol, .stay)
+        | some (some action) =>
+            if control.simulatedState = M.acceptingState ∨
+                control.simulatedState = M.rejectingState then
+              some (rejectControl, symbol, .stay)
+            else if action ∈ M.transition control.simulatedState scannedSymbol then
+              let updatedCell :=
+                { cell with
+                  work := encodeWorkSymbol (some action.2.1) }
+              let updatedCell := updatedCell.markWorkHead false
+              let negative :=
+                if cell.hasMarker .origin then
+                  action.2.2 = .left
+                else
+                  control.workHeadNegative
+              let reset := control.resetBlock
+              let nextControl :=
+                { reset with
+                  phase := .advanceWorkHead
+                  simulatedState := action.1
+                  workHeadNegative := negative }
+              some (nextControl, .data updatedCell, action.2.2)
+            else
+              some (rejectControl, symbol, .stay)
+    | .advanceWorkHead =>
+        let targetCell := cell.markWorkHead true
+        let negative :=
+          if cell.hasMarker .origin then false
+          else control.workHeadNegative
+        some ({ control with
+          phase := .returnToWitnessCursor
+          workHeadNegative := negative }, .data targetCell, .stay)
+    | .returnToWitnessCursor =>
+        if cell.hasMarker .rawCursor then
+          some ({ control with phase := .readCertificateBlock },
+            symbol, .stay)
+        else
+          some (control, symbol, .right)
+    | .accept => none
+    | .reject => none
+
+/-- The selected one-tape DTM obtained from the finite NTM verifier program. -/
+noncomputable def NTM.oneTapeVerifier (M : NTM q g) :
+    DTM (VerifierControlState.count q g) (VerifierTapeAlphabetSize g) :=
+  compileVerifierProgram M M.verifierControlProgram
+
+/-- The one-tape verifier's initial state decodes to the initialization phase. -/
+theorem NTM.oneTapeVerifier_initialState (M : NTM q g) :
+    decodeVerifierControlState M.oneTapeVerifier.initialState =
+      VerifierControlState.initial M := by
+  exact compileVerifierProgram_initialState M M.verifierControlProgram
+
 end RFTPvsNP
