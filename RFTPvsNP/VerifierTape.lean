@@ -855,16 +855,24 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
           VerifierControlState.accepting M := by
       rw [hAccept]
       exact M.oneTapeVerifier_acceptingState_decoded
-    simp [step, hAccept, VerifierConfiguration.step, hControl,
-      NTM.verifierControlProgram]
+    have hPhase :
+        (decodeVerifierControlState cfg.state).phase = .accept := by
+      rw [hControl]
+      rfl
+    simp [step, hAccept, VerifierConfiguration.step,
+      VerifierControlState.accepting, hPhase]
   · by_cases hReject : cfg.state = M.oneTapeVerifier.rejectingState
     · have hControl :
           decodeVerifierControlState cfg.state =
             VerifierControlState.rejecting M := by
         rw [hReject]
         exact M.oneTapeVerifier_rejectingState_decoded
+      have hPhase :
+          (decodeVerifierControlState cfg.state).phase = .reject := by
+        rw [hControl]
+        rfl
       simp [step, hAccept, hReject, VerifierConfiguration.step,
-        hControl, NTM.verifierControlProgram]
+        VerifierControlState.rejecting, hPhase]
     · have hTransition :=
         compileVerifierProgram_transition M M.verifierControlProgram
           cfg.state (cfg.tape cfg.head)
@@ -909,7 +917,7 @@ theorem NTM.oneTapeVerifier_run_simulation (M : NTM q g)
     (cfg : Configuration
       (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
     decodeVerifierConfiguration M (run M.oneTapeVerifier steps cfg) =
-      M.VerifierConfiguration.run steps
+      VerifierConfiguration.run M steps
         (decodeVerifierConfiguration M cfg) := by
   induction steps generalizing cfg with
   | zero =>
@@ -920,14 +928,14 @@ theorem NTM.oneTapeVerifier_run_simulation (M : NTM q g)
           have hStructured :
               (decodeVerifierConfiguration M cfg).step M = none := by
             have h := M.oneTapeVerifier_step_simulation cfg
-            simpa [hStep] using h
+            simpa [hStep] using h.symm
           simp [run, hStep, VerifierConfiguration.run, hStructured]
       | some next =>
           have hStructured :
               (decodeVerifierConfiguration M cfg).step M =
                 some (decodeVerifierConfiguration M next) := by
             have h := M.oneTapeVerifier_step_simulation cfg
-            simpa [hStep] using h
+            simpa [hStep] using h.symm
           simp [run, hStep, VerifierConfiguration.run,
             hStructured, ih next]
 
