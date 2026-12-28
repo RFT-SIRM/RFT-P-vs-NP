@@ -226,12 +226,24 @@ theorem run_swapHaltingStates (M : DTM q g)
       | none => rfl
       | some next => exact ih next
 
+theorem initialConfiguration_swapHaltingStates (M : DTM q g)
+    (input : Input) :
+    initialConfiguration (swapHaltingStates M) input =
+      initialConfiguration M input := by
+  apply Configuration.ext
+  · rfl
+  · rfl
+  · funext position
+    simp [initialConfiguration, encodeBit, blankSymbol, zeroSymbol,
+      oneSymbol, swapHaltingStates]
+
 theorem runFromInput_swapHaltingStates (M : DTM q g)
     (input : Input) (steps : Nat) :
     runFromInput (swapHaltingStates M) input steps =
       runFromInput M input steps := by
-  simpa [runFromInput, swapHaltingStates] using
-    (run_swapHaltingStates M steps (initialConfiguration M input))
+  unfold runFromInput
+  rw [initialConfiguration_swapHaltingStates]
+  exact run_swapHaltingStates M steps _
 
 /-- In a terminal configuration, rejection is exactly non-acceptance. -/
 theorem reject_iff_not_accept (M : DTM q g) (state : Fin q)
