@@ -113,6 +113,48 @@ inductive VerifierTapeSymbol (g : Nat) where
   | data (cell : VerifierTapeCell g)
   deriving DecidableEq, Repr
 
+/-- Read the original binary input track from a structured tape symbol. -/
+def VerifierTapeSymbol.rawValue :
+    VerifierTapeSymbol g → Option Bool
+  | .blank => none
+  | .inputZero => some false
+  | .inputOne => some true
+  | .data cell => decodeRawBit cell.raw
+
+/-- View any tape symbol as a structured track cell. -/
+def VerifierTapeSymbol.toCell (M : NTM q g)
+    (symbol : VerifierTapeSymbol g) : VerifierTapeCell g :=
+  match symbol with
+  | .blank => VerifierTapeCell.defaultCell g
+  | .inputZero =>
+      VerifierTapeCell.fromRaw g (some false) (blankSymbol M.asDTM)
+  | .inputOne =>
+      VerifierTapeCell.fromRaw g (some true) (blankSymbol M.asDTM)
+  | .data cell => cell
+
+/-- Read the simulated NTM symbol at a physical tape position. -/
+def VerifierTapeSymbol.workValue (M : NTM q g)
+    (symbol : VerifierTapeSymbol g) : Fin g :=
+  (symbol.toCell M).workSymbol (blankSymbol M.asDTM)
+
+/-- Update the tracks of a tape symbol, preserving its original raw bit. -/
+def VerifierTapeSymbol.updateCell (M : NTM q g)
+    (symbol : VerifierTapeSymbol g)
+    (update : VerifierTapeCell g → VerifierTapeCell g) :
+    VerifierTapeSymbol g :=
+  .data (update (symbol.toCell M))
+
+/-- Read one named cursor or origin flag from any tape symbol. -/
+def VerifierTapeSymbol.hasMarker (M : NTM q g)
+    (symbol : VerifierTapeSymbol g) (marker : VerifierMarker) : Bool :=
+  (symbol.toCell M).hasMarker marker
+
+/-- Set one cursor or origin flag without altering the other tracks. -/
+def VerifierTapeSymbol.setMarker (M : NTM q g)
+    (symbol : VerifierTapeSymbol g) (marker : VerifierMarker)
+    (enabled : Bool) : VerifierTapeSymbol g :=
+  symbol.updateCell M (fun cell => cell.setMarker marker enabled)
+
 /-- The finite verifier alphabet reserves the first three DTM codes. -/
 def VerifierTapeAlphabetSize (g : Nat) : Nat :=
   3 + Fintype.card (VerifierTapeCell g)
