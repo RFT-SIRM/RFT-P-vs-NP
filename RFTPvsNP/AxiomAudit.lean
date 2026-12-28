@@ -36,6 +36,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.decodeFinOneHot_sound
 #print axioms RFTPvsNP.decodeFinBitsPrefix_encode_append
 #print axioms RFTPvsNP.decodeFlatNTMActionBitBlockPrefix_flatten_append
+#print axioms RFTPvsNP.encodeFinBits_length
+#print axioms RFTPvsNP.flattenNTMActionBitBlock_length
+#print axioms RFTPvsNP.NTM.flattenBitPathCertificate_length
+#print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificateAux_flatten
 #print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificate_flatten
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
 #print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
