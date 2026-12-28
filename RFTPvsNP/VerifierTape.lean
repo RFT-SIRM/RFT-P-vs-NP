@@ -427,4 +427,105 @@ theorem encodeVerifierControlState_injective :
     Function.Injective (@encodeVerifierControlState q g) :=
   (Fintype.equivFin (VerifierControlState q g)).injective
 
+
+/-- The structured finite-state transition table of a one-tape verifier. -/
+abbrev VerifierControlProgram (q g : Nat) :=
+  VerifierControlState q g →
+    VerifierTapeSymbol g →
+      Option (VerifierControlState q g × VerifierTapeSymbol g × Move)
+
+/-- The accepting control record of a fixed NTM verifier. -/
+def VerifierControlState.accepting (M : NTM q g) :
+    VerifierControlState q g :=
+  { (VerifierControlState.initial M) with phase := .accept }
+
+/-- The rejecting control record of a fixed NTM verifier. -/
+def VerifierControlState.rejecting (M : NTM q g) :
+    VerifierControlState q g :=
+  { (VerifierControlState.initial M) with phase := .reject }
+
+/--
+Compile a finite structured control program into the repository's
+deterministic one-tape Turing-machine model.
+
+This construction fixes a finite state index and a finite tape alphabet.
+The supplied program remains responsible for the verifier's actual
+phase-by-phase transition logic.
+-/
+noncomputable def compileVerifierProgram (M : NTM q g)
+    (program : VerifierControlProgram q g) :
+    DTM (VerifierControlState.count q g) (VerifierTapeAlphabetSize g) where
+  alphabetLowerBound := by
+    simp [VerifierTapeAlphabetSize]
+    omega
+  initialState :=
+    encodeVerifierControlState (VerifierControlState.initial M)
+  acceptingState :=
+    encodeVerifierControlState (VerifierControlState.accepting M)
+  rejectingState :=
+    encodeVerifierControlState (VerifierControlState.rejecting M)
+  terminalStatesDistinct := by
+    intro hEqual
+    have hControl :=
+      encodeVerifierControlState_injective hEqual
+    have hPhase :=
+      congrArg VerifierControlState.phase hControl
+    cases hPhase
+  transition := fun state symbol =>
+    match program
+        (decodeVerifierControlState state)
+        (decodeVerifierTapeSymbol g symbol) with
+    | none => none
+    | some (nextState, writtenSymbol, movement) =>
+        some
+          (encodeVerifierControlState nextState,
+            encodeVerifierTapeSymbol g writtenSymbol,
+            movement)
+
+/-- The compiled DTM uses exactly the supplied finite control transition. -/
+theorem compileVerifierProgram_transition
+    (M : NTM q g) (program : VerifierControlProgram q g)
+    (state : Fin (VerifierControlState.count q g))
+    (symbol : Fin (VerifierTapeAlphabetSize g)) :
+    (compileVerifierProgram M program).transition state symbol =
+      (program (decodeVerifierControlState state)
+        (decodeVerifierTapeSymbol g symbol)).map
+          (fun action =>
+            (encodeVerifierControlState action.1,
+              encodeVerifierTapeSymbol g action.2.1,
+              action.2.2)) := by
+  cases hProgram :
+      program (decodeVerifierControlState state)
+        (decodeVerifierTapeSymbol g symbol) <;>
+    simp [compileVerifierProgram, hProgram]
+
+/-- The compiled DTM starts in the structured verifier's initial phase. -/
+theorem compileVerifierProgram_initialState
+    (M : NTM q g) (program : VerifierControlProgram q g) :
+    decodeVerifierControlState
+      (compileVerifierProgram M program).initialState =
+        VerifierControlState.initial M := by
+  simp [compileVerifierProgram]
+
+/-- The DTM's reserved input-zero symbol decodes to the raw-zero constructor. -/
+theorem decodeVerifierTapeSymbol_zeroInput (g : Nat) :
+    decodeVerifierTapeSymbol g
+      ⟨1, by simp [VerifierTapeAlphabetSize]; omega⟩ =
+        VerifierTapeSymbol.inputZero := by
+  simp [decodeVerifierTapeSymbol, VerifierTapeAlphabetSize]
+
+/-- The DTM's reserved input-one symbol decodes to the raw-one constructor. -/
+theorem decodeVerifierTapeSymbol_oneInput (g : Nat) :
+    decodeVerifierTapeSymbol g
+      ⟨2, by simp [VerifierTapeAlphabetSize]; omega⟩ =
+        VerifierTapeSymbol.inputOne := by
+  simp [decodeVerifierTapeSymbol, VerifierTapeAlphabetSize]
+
+/-- A blank DTM tape cell decodes to the verifier's blank symbol. -/
+theorem decodeVerifierTapeSymbol_blankInput (g : Nat) :
+    decodeVerifierTapeSymbol g
+      ⟨0, by simp [VerifierTapeAlphabetSize]⟩ =
+        VerifierTapeSymbol.blank := by
+  simp [decodeVerifierTapeSymbol, VerifierTapeAlphabetSize]
+
 end RFTPvsNP
