@@ -594,7 +594,7 @@ def NTM.verifierControlProgram (M : NTM q g) :
     VerifierControlProgram q g :=
   fun control symbol =>
     let cell := symbol.toCell M
-    let rejectControl := { control with phase := .reject }
+    let rejectControl := VerifierControlState.rejecting M
     match control.phase with
     | .initializeInput =>
         match symbol with
@@ -697,7 +697,7 @@ def NTM.verifierControlProgram (M : NTM q g) :
         | none =>
             if control.blockOffset.val = 0 ∧
                 control.simulatedState = M.acceptingState then
-              some ({ control with phase := .accept }, symbol, .stay)
+              some (VerifierControlState.accepting M, symbol, .stay)
             else
               some (rejectControl, symbol, .stay)
         | some bit =>
