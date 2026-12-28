@@ -3,20 +3,46 @@ import RFTPvsNP.BitCertificates
 
 namespace RFTPvsNP
 
+/-- Check whether every bit in a finite field is zero by a structural scan. -/
+def allFalseFin : (n : Nat) → (Fin n → Bool) → Bool
+  | 0, _ => true
+  | n + 1, bits =>
+      if bits 0 then false else allFalseFin n (fun i => bits i.succ)
+
+/-- A constant-zero finite field passes the structural zero scan. -/
+theorem allFalseFin_const_false (n : Nat) :
+    allFalseFin n (fun _ => false) = true := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+      simp [allFalseFin, ih]
+
 /--
-Decode a one-hot field. A field is valid exactly when precisely one
-position is set. Invalid all-zero and multi-hot fields are rejected.
+Decode a one-hot field by scanning its finite positions from left to right.
+The decoder returns an index exactly when one position is true.
 -/ 
-def decodeFinOneHot {n : Nat} (bits : Fin n → Bool) : Option (Fin n) :=
-  match (Finset.univ.filter (fun i => bits i = true)).toList with
-  | [index] => some index
-  | _ => none
+def decodeFinOneHot : (n : Nat) → (Fin n → Bool) → Option (Fin n)
+  | 0, _ => none
+  | n + 1, bits =>
+      if bits 0 then
+        if allFalseFin n (fun i => bits i.succ) then some 0 else none
+      else
+        (decodeFinOneHot n (fun i => bits i.succ)).map Fin.succ
 
 /-- Every canonical one-hot field decodes to its original index. -/
 @[simp]
 theorem decodeFinOneHot_encodeFinOneHot {n : Nat} (index : Fin n) :
-    decodeFinOneHot (encodeFinOneHot index) = some index := by
-  simp [decodeFinOneHot, encodeFinOneHot]
+    decodeFinOneHot n (encodeFinOneHot index) = some index := by
+  induction n with
+  | zero =>
+      exact Fin.elim0 index
+  | succ n ih =>
+      cases index using Fin.cases with
+      | zero =>
+          simp [decodeFinOneHot, encodeFinOneHot,
+            allFalseFin_const_false]
+      | succ index =>
+          simp [decodeFinOneHot, encodeFinOneHot, ih]
 
 /-- Decode the three canonical movement indices. -/
 def decodeMoveIndex (index : Fin 3) : Move :=
@@ -44,9 +70,9 @@ def decodeNTMActionBitBlock (q g : Nat)
     (block : NTMActionBitBlock q g) :
     Option (Option (NTMAction q g)) :=
   if block.tag then
-    match decodeFinOneHot block.stateBits,
-        decodeFinOneHot block.symbolBits,
-        decodeFinOneHot block.moveBits with
+    match decodeFinOneHot q block.stateBits,
+        decodeFinOneHot g block.symbolBits,
+        decodeFinOneHot 3 block.moveBits with
     | some nextState, some writtenSymbol, some movement =>
         some (some (nextState, writtenSymbol, decodeMoveIndex movement))
     | _, _, _ => none
