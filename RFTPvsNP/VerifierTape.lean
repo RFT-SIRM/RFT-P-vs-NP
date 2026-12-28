@@ -3,6 +3,15 @@ import RFTPvsNP.BitCertificateVerifier
 
 namespace RFTPvsNP
 
+/-- Blank tape symbol under the shared NTM/DTM input convention. -/
+def NTM.blankSymbol (M : NTM q g) : Fin g :=
+  ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) M.alphabetLowerBound⟩
+
+/-- Encode a raw input bit under the shared machine alphabet convention. -/
+def NTM.encodeBit (M : NTM q g) : Bool → Fin g
+  | false => ⟨1, Nat.lt_of_lt_of_le (by decide : 1 < 3) M.alphabetLowerBound⟩
+  | true => ⟨2, Nat.lt_of_lt_of_le (by decide : 2 < 3) M.alphabetLowerBound⟩
+
 /-- Raw input is encoded as none, zero, or one. -/
 def encodeRawBit : Option Bool → Fin 3
   | none => 0
@@ -216,12 +225,11 @@ def VerifierTapeCell.workSymbol (cell : VerifierTapeCell g)
   (decodeWorkSymbol cell.work).getD blank
 
 /-- Promote an original raw bit to the corresponding simulated tape symbol. -/
-def VerifierTapeCell.copyRawToWork (M : DTM q g)
+def VerifierTapeCell.copyRawToWork (M : NTM q g)
     (cell : VerifierTapeCell g) : VerifierTapeCell g :=
-  let raw := decodeRawBit cell.raw
-  let symbol := match raw with
-    | none => blankSymbol M
-    | some bit => encodeBit M bit
+  let symbol := match decodeRawBit cell.raw with
+    | none => M.blankSymbol
+    | some bit => M.encodeBit bit
   { cell with work := encodeWorkSymbol (some symbol) }
 
 /-- Set the input-prefix cursor marker without modifying other track flags. -/
@@ -260,15 +268,15 @@ def VerifierTapeSymbol.toCell (M : NTM q g)
   match symbol with
   | .blank => VerifierTapeCell.defaultCell g
   | .inputZero =>
-      VerifierTapeCell.fromRaw g (some false) (blankSymbol M.asDTM)
+      VerifierTapeCell.fromRaw g (some false) M.blankSymbol
   | .inputOne =>
-      VerifierTapeCell.fromRaw g (some true) (blankSymbol M.asDTM)
+      VerifierTapeCell.fromRaw g (some true) M.blankSymbol
   | .data cell => cell
 
 /-- Read the simulated NTM symbol at a physical tape position. -/
 def VerifierTapeSymbol.workValue (M : NTM q g)
     (symbol : VerifierTapeSymbol g) : Fin g :=
-  (symbol.toCell M).workSymbol (blankSymbol M.asDTM)
+  (symbol.toCell M).workSymbol M.blankSymbol
 
 /-- Update the tracks of a tape symbol, preserving its original raw bit. -/
 def VerifierTapeSymbol.updateCell (M : NTM q g)
@@ -667,7 +675,7 @@ def NTM.verifierControlProgram (M : NTM q g) :
         | some _ =>
             let copied := symbol.updateCell M
               (fun current =>
-                (current.copyRawToWork M.asDTM).markDataCursor false)
+                (current.copyRawToWork M).markDataCursor false)
             some ({ control with phase := .advanceDataCursor },
               copied, .right)
     | .advanceDataCursor =>
