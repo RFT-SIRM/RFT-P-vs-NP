@@ -15,7 +15,7 @@ abbrev NTMPathCertificate (q g : Nat) :=
   List (Option (NTMAction q g))
 
 /-- The certificate alphabet is finite for every fixed machine. -/
-theorem NTM.certificateSymbol_finite (q g : Nat) :
+instance NTM.certificateSymbol_finite (q g : Nat) :
     Fintype (Option (NTMAction q g)) := inferInstance
 
 /--
@@ -52,13 +52,13 @@ theorem NTM.certificateStep_sound (M : NTM q g)
   | none =>
       by_cases hTerminal :
           cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
-      · have hEq : next = cfg := by
+      · have hEq : cfg = next := by
           simpa [NTM.certificateStep, hTerminal] using hStep
         subst next
         simp [NTM.nextConfigurations, hTerminal]
       · cases hChoices : M.transition cfg.state (cfg.tape cfg.head) with
         | nil =>
-            have hEq : next = cfg := by
+            have hEq : cfg = next := by
               simpa [NTM.certificateStep, hTerminal, hChoices] using hStep
             subst next
             simp [NTM.nextConfigurations, hTerminal, hChoices]
@@ -77,8 +77,9 @@ theorem NTM.certificateStep_sound (M : NTM q g)
                   applyAction cfg action.1 action.2.1 action.2.2 = next := by
                 simpa [NTM.certificateStep, hTerminal, hChoices, hMember]
                   using hStep
-              subst next
-              simp [NTM.nextConfigurations, hTerminal, hChoices, hMember]
+              rw [← hEq]
+              simp only [NTM.nextConfigurations, if_neg hTerminal, hChoices]
+              exact List.mem_map.mpr ⟨action, hMember, rfl⟩
             · simp [NTM.certificateStep, hTerminal, hChoices, hMember] at hStep
 
 /-- Every NTM successor can be represented by one path-certificate symbol. -/
@@ -210,8 +211,9 @@ theorem NTM.acceptingPath_iff_verifyPathCertificate (M : NTM q g)
         obtain ⟨pathSteps, hPath, hCertLength⟩ :=
           NTM.replayPathCertificate_sound M
             (M.initialConfig input) certificate final hReplay
-        have hEq : pathSteps = steps := hCertLength.symm.trans hLength
-        subst pathSteps
+        have hSteps : pathSteps = steps :=
+          hCertLength.symm.trans hLength
+        rw [hSteps] at hPath
         exact ⟨final, hPath, hAccept⟩
 
 /--

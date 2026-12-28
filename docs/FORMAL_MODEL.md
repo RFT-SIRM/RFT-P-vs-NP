@@ -40,6 +40,22 @@ NTMPath describes exact-length computation paths. Lean proves that every finite 
 
 InNP and NP are defined from this finite-branching machine model and polynomial bounds. This is the machine-based definition used by the project. The equivalence with polynomial-time certificate verifiers is **not yet proved**.
 
+## Path certificates and binary witness size
+
+RFTPvsNP/PathCertificates.lean represents one step of an NTM path by either a stop symbol or a concrete transition action. It proves that replaying a valid certificate yields a genuine NTM path, and that every finite NTM path has a replayable certificate of the same length. For a polynomial-time NTM decider, this gives a polynomial bound on the number of finite-alphabet certificate symbols.
+
+RFTPvsNP/BitCertificates.lean then encodes each symbol by an injective fixed-width Boolean block:
+- one tag bit distinguishes a stop symbol from a transition;
+- q one-hot bits encode the next state;
+- g one-hot bits encode the written tape symbol;
+- three one-hot bits encode the head movement.
+
+For a fixed machine with q states and alphabet size g, each block has exactly q + g + 4 bit positions. The encoding of individual symbols and of complete path certificates is injective. A certificate for T path steps therefore has exactly (q + g + 4) × T bits.
+
+Since q and g are constants of the fixed machine, a polynomial NTM time bound T(n) ≤ c(n + 1)^k gives a polynomial bit-length bound for accepting witnesses. The theorem `NTMDecidesWithin.exists_polynomial_bit_certificate` formalizes this implication.
+
+**Evidence boundary:** this is a polynomial witness-size result. The current `verifyPathCertificate` function replays a typed list of certificate symbols; it is not yet a deterministic one-tape machine that parses the encoded Boolean blocks. The parser, machine-level replay implementation, polynomial runtime proof, and complete verifier/NTM equivalence remain open.
+
 ## Deterministic machines embed into NP
 
 Deterministic machines are embedded as nondeterministic machines with zero or one successor for each state/symbol pair. Lean proves that every path in this embedding has exactly the same endpoint as the original deterministic run. It follows that
