@@ -800,4 +800,78 @@ theorem NTMDecidesWithin.acceptingEncodedInputWitness_iff
       (NTMDecidesWithin.acceptingFlatBitCertificate_iff
         M L time hDecides input).mpr ⟨witness, hFlat⟩
 
+
+/-- Every natural power of a base at least one is at least one. -/
+theorem one_le_pow_of_one_le (base exponent : Nat)
+    (hBase : 1 ≤ base) : 1 ≤ base ^ exponent := by
+  induction exponent with
+  | zero =>
+      simp
+  | succ exponent ih =>
+      rw [pow_succ]
+      calc
+        1 = 1 * 1 := by omega
+        _ ≤ base ^ exponent * base :=
+          Nat.mul_le_mul ih hBase
+
+/-- A positive base is bounded above by each of its positive powers. -/
+theorem le_pow_succ_of_one_le (base exponent : Nat)
+    (hBase : 1 ≤ base) : base ≤ base ^ (exponent + 1) := by
+  rw [pow_succ]
+  calc
+    base = base * 1 := by omega
+    _ ≤ base * base ^ exponent :=
+      Nat.mul_le_mul_left base
+        (one_le_pow_of_one_le base exponent hBase)
+    _ = base ^ exponent * base := Nat.mul_comm _ _
+
+/--
+The combined self-delimiting instance/witness string has polynomial length
+whenever the accepted flat witness has polynomial length.
+-/
+theorem NTMDecidesWithin.exists_polynomial_encoded_input_witness
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hPolynomial : IsPolynomialTimeBound time)
+    (hDecides : NTMDecidesWithin M L time)
+    (input : Input) (hMem : L input) :
+    ∃ encoded : List Bool,
+      ∃ c k : Nat,
+        0 < c ∧
+        encoded.length ≤ c * (input.length + 1) ^ k ∧
+        M.verifyEncodedInputWitness time encoded = true := by
+  obtain ⟨witness, c, k, hPositive, hWitnessBound, hVerify⟩ :=
+    NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
+      M L time hPolynomial hDecides input hMem
+  let base := input.length + 1
+  have hBase : 1 ≤ base := by
+    dsimp [base]
+    omega
+  have hPowerOne : 1 ≤ base ^ k :=
+    one_le_pow_of_one_le base k hBase
+  have hPowerGrowth : base ≤ base ^ (k + 1) :=
+    le_pow_succ_of_one_le base k hBase
+  have hPowerMono : base ^ k ≤ base ^ (k + 1) := by
+    rw [pow_succ]
+    calc
+      base ^ k = base ^ k * 1 := by omega
+      _ ≤ base ^ k * base := Nat.mul_le_mul_left (base ^ k) hBase
+  have hLinearBound :
+      2 * input.length + 1 ≤ 2 * base ^ (k + 1) := by
+    have h := Nat.mul_le_mul_left 2 hPowerGrowth
+    dsimp [base] at h
+    omega
+  have hWitnessBound' :
+      witness.length ≤ c * base ^ (k + 1) :=
+    hWitnessBound.trans (Nat.mul_le_mul_left c hPowerMono)
+  refine ⟨encodeInputWitness input witness, 2 + c, k + 1,
+    by omega, ?_, ?_⟩
+  · rw [encodeInputWitness_length]
+    calc
+      2 * input.length + 1 + witness.length ≤
+          2 * base ^ (k + 1) + c * base ^ (k + 1) :=
+        Nat.add_le_add hLinearBound hWitnessBound'
+      _ = (2 + c) * base ^ (k + 1) := by ring
+  · rw [NTM.verifyEncodedInputWitness_encode]
+    exact hVerify
+
 end RFTPvsNP
