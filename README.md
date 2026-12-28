@@ -23,18 +23,18 @@
 ## Research objective
 
 Investigate the **P versus NP problem**:
-[
-mathbf P stackrel{?}{=} mathbf{NP}.
-]
 
-This repository is a rigorous, reproducible research programme. It does not claim a proof of either (mathbf P=mathbf{NP}) or (mathbf P
-emathbf{NP}).
+**P ?= NP**
+
+This repository is a rigorous, reproducible research programme. It does not claim a proof of either P = NP or P ≠ NP.
 
 ## Formal foundation
 
-The Lean development defines finite binary inputs and decision languages, a deterministic one-tape Turing-machine model with a two-sided tape, bounded execution, a polynomial time-bound predicate, a decider contract, and P relative to that model. The tape-update laws and terminal-run stability compile on the pinned Lean 4.37.1 / Mathlib environment.
+The Lean development defines finite binary inputs and decision languages, a deterministic one-tape Turing-machine model with a two-sided tape, bounded execution, a polynomial time-bound predicate, a decider contract, and P relative to that model.
 
-The exact validation record is in [docs/VERIFICATION_SNAPSHOT.md](docs/VERIFICATION_SNAPSHOT.md). The formalization does not yet define NP, verifiers, reductions, or SAT.
+It also proves that the defined class P is closed under language complement: swapping the accepting and rejecting states preserves the machine's transition run and polynomial time bound. The exact axiom and CI record is in docs/VERIFICATION_SNAPSHOT.md.
+
+Nondeterministic computation, the NP verifier equivalence, polynomial reductions, SAT, and Cook-Levin remain the next formal foundations. See docs/FORMAL_MODEL.md and ROADMAP.md.
 
 ## Computational architecture
 
@@ -42,10 +42,10 @@ Lean carries definitions and universal proof obligations. ARITHION is pinned as 
 
 ## Research programme
 
-The sequence is: fix machine semantics; formalize P and NP; prove the verifier characterization; build SAT and Cook–Levin; audit known barriers; select one proof-critical route; use exact computation only where relevant; formalize the critical argument; and independently reproduce it.
+The sequence is: fix machine semantics; formalize P and NP; prove the verifier characterization; build SAT and Cook-Levin; audit known barriers; select one proof-critical route; use exact computation only where relevant; formalize the critical argument; and independently reproduce it.
 
-See [RESEARCH_PROGRAM.md](RESEARCH_PROGRAM.md), [CHARTER.md](CHARTER.md), [METHODOLOGY.md](METHODOLOGY.md), and [LITERATURE_MAP.md](LITERATURE_MAP.md).
+See RESEARCH_PROGRAM.md, CHARTER.md, METHODOLOGY.md, and LITERATURE_MAP.md.
 
 ## Current status
 
-**R1 and R2 — deterministic machine semantics and the definition of P — are formally built and passed CI.** Nondeterministic computation and the NP verifier theorem are next. No resolution of P versus NP is claimed. The live claim ledger is [CLAIMS_AND_EVIDENCE.md](CLAIMS_AND_EVIDENCE.md).
+**R1 and R2 — deterministic machine semantics, the definition of P, and complement closure — are formally built and passed CI.** Nondeterministic computation and the NP verifier theorem are next. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.

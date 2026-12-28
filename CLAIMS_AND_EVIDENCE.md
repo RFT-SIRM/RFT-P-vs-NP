@@ -15,7 +15,7 @@
 
 ## Promotion rules
 
-A script passing, graph looking plausible, solver handling selected inputs, or Lean declaration existing is not sufficient for a mathematical theorem. Evidence must support the exact statement and all quantifiers.
+Passing a script, a plausible graph, selected solver results, or the mere presence of a Lean declaration is not sufficient for a mathematical theorem. Evidence must support the exact statement and all quantifiers.
 
 For formal claims record the exact declaration, proposition or definition, hypotheses, imported declarations, axiom audit, and clean build. For finite claims record the exact range and replay command. For classical proofs retain the full proof and source comparison.
 
@@ -25,10 +25,11 @@ For formal claims record the exact declaration, proposition or definition, hypot
 |---|---|---|---|
 | PNP-001 | Determine whether P equals NP | OPEN_PROBLEM | No resolution is claimed. |
 | BASE-001 | Binary input and language base types exist in Lean | FORMALIZED | Base types passed the pinned Lean build. |
-| TM-001 | Deterministic one-tape configuration, transition, and bounded-run semantics are defined in Lean | FORMALIZED | Machine definitions and local semantics compile on the pinned toolchain; not a multi-tape equivalence theorem. |
+| TM-001 | Deterministic one-tape configuration, transition, and bounded-run semantics are defined in Lean | FORMALIZED | Machine definitions and local semantics compile on the pinned toolchain; no multi-tape equivalence theorem. |
 | P-001 | P is defined via the selected deterministic machine model and polynomial transition bounds | FORMALIZED | Definition and decider contract compile; no separation or completeness result. |
-| AXIOM-001 | Selected formal declarations have recorded axiom dependencies | FORMALIZED | `languageComplement`: none; `run_stays_terminal`: `propext`; `mem_P_iff`: `propext`, `Classical.choice`. |
-| SAT-001 | SAT is NP-complete under the project encoding | NOT_STARTED | Cook–Levin formalization is absent. |
+| P-COMP-001 | The selected class P is closed under language complement | FORMALIZED | P_complement_closed is kernel-checked; accept/reject swapping preserves the transition run and time bound. |
+| AXIOM-001 | Selected formal declarations have recorded axiom dependencies | FORMALIZED | languageComplement: none; run_stays_terminal: propext; mem_P_iff: propext, Classical.choice; reject_iff_not_accept: none; complement-closure declarations: propext, Classical.choice. |
+| SAT-001 | SAT is NP-complete under the project encoding | NOT_STARTED | Cook-Levin formalization is absent. |
 | ARITHION-001 | ARITHION v0.2.1 is pinned as optional tooling | PINNED_NOT_INTEGRATED | No adapter or P/NP theorem is claimed. |
 | BARRIER-001 | Known proof barriers are source-audited | NOT_STARTED | Bibliography exists; theorem-level analysis remains open. |
 | CIRCUIT-001 | An unrestricted circuit lower bound sufficient for P != NP is proved | NOT_STARTED | No circuit lower bound is claimed. |
