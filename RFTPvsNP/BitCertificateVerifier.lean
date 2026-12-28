@@ -46,7 +46,6 @@ theorem decodeFinOneHot_encodeFinOneHot {n : Nat} (index : Fin n) :
             intro h
             have hVal := congrArg Fin.val h
             simp at hVal
-            omega
           have hTail :
               (fun i : Fin n => decide (i = index)) =
                 encodeFinOneHot index := rfl
