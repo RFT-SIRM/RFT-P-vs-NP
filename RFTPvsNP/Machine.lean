@@ -27,15 +27,24 @@ structure DTM (q g : Nat) where
 
 /-- Symbol zero is reserved for the blank tape cell. -/
 def blankSymbol (M : DTM q g) : Fin g :=
-  ⟨0, by omega⟩
+  ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) M.alphabetLowerBound⟩
 
 /-- Symbol one encodes an input bit equal to false. -/
 def zeroSymbol (M : DTM q g) : Fin g :=
-  ⟨1, by omega⟩
+  ⟨1, Nat.lt_of_lt_of_le (by decide : 1 < 3) M.alphabetLowerBound⟩
 
 /-- Symbol two encodes an input bit equal to true. -/
 def oneSymbol (M : DTM q g) : Fin g :=
-  ⟨2, by omega⟩
+  ⟨2, Nat.lt_of_lt_of_le (by decide : 2 < 3) M.alphabetLowerBound⟩
+
+@[simp]
+theorem blankSymbol_val (M : DTM q g) : (blankSymbol M).val = 0 := rfl
+
+@[simp]
+theorem zeroSymbol_val (M : DTM q g) : (zeroSymbol M).val = 1 := rfl
+
+@[simp]
+theorem oneSymbol_val (M : DTM q g) : (oneSymbol M).val = 2 := rfl
 
 /-- The fixed binary-input encoding into the machine alphabet. -/
 def encodeBit (M : DTM q g) : Bool → Fin g
@@ -57,7 +66,7 @@ def initialConfiguration (M : DTM q g) (input : Input) :
   { state := M.initialState
     head := 0
     tape := fun position =>
-      if h : 0 ≤ position then
+      if 0 ≤ position then
         match input[position.toNat]? with
         | some bit => encodeBit M bit
         | none => blankSymbol M
@@ -114,7 +123,7 @@ def IsTerminalState (M : DTM q g) (state : Fin q) : Prop :=
 /-- One deterministic transition, with terminal states frozen. -/
 def step (M : DTM q g) (cfg : Configuration q g) :
     Option (Configuration q g) :=
-  if IsTerminalState M cfg.state then
+  if cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState then
     none
   else
     match M.transition cfg.state (cfg.tape cfg.head) with
@@ -126,9 +135,10 @@ theorem step_eq_none_of_terminal (M : DTM q g)
     (cfg : Configuration q g)
     (h : IsTerminalState M cfg.state) :
     step M cfg = none := by
+  change cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState at h
   rcases h with hAccept | hReject
-  · simp [step, IsTerminalState, hAccept]
-  · simp [step, IsTerminalState, hReject]
+  · simp [step, hAccept]
+  · simp [step, hReject]
 
 /--
 Run for at most the requested number of transitions. Once a terminal
