@@ -1,0 +1,245 @@
+import Mathlib
+import RFTPvsNP.BitCertificates
+
+namespace RFTPvsNP
+
+/--
+Decode a one-hot field. A field is valid exactly when precisely one
+position is set. Invalid all-zero and multi-hot fields are rejected.
+-/ 
+def decodeFinOneHot {n : Nat} (bits : Fin n → Bool) : Option (Fin n) :=
+  match (Finset.univ.filter (fun i => bits i = true)).toList with
+  | [index] => some index
+  | _ => none
+
+/-- Every canonical one-hot field decodes to its original index. -/
+@[simp]
+theorem decodeFinOneHot_encodeFinOneHot {n : Nat} (index : Fin n) :
+    decodeFinOneHot (encodeFinOneHot index) = some index := by
+  simp [decodeFinOneHot, encodeFinOneHot]
+
+/-- Decode the three canonical movement indices. -/
+def decodeMoveIndex (index : Fin 3) : Move :=
+  if index.val = 0 then .left
+  else if index.val = 1 then .stay
+  else .right
+
+@[simp]
+theorem decodeMoveIndex_encodeMoveIndex (movement : Move) :
+    decodeMoveIndex (encodeMoveIndex movement) = movement := by
+  cases movement <;> simp [decodeMoveIndex, encodeMoveIndex]
+
+/-- Test whether every bit in a finite field is zero. -/
+def NTMActionBitBlock.fieldIsZero {n : Nat} (bits : Fin n → Bool) : Bool :=
+  decide (∀ i, bits i = false)
+
+/--
+Decode and validate one fixed-width action block.
+
+A zero tag is the stop symbol and is accepted only if every payload bit is
+zero. A one tag requires valid one-hot state, tape-symbol, and movement
+fields. Every malformed block is rejected.
+-/ 
+def decodeNTMActionBitBlock (q g : Nat)
+    (block : NTMActionBitBlock q g) :
+    Option (Option (NTMAction q g)) :=
+  if block.tag then
+    match decodeFinOneHot block.stateBits,
+        decodeFinOneHot block.symbolBits,
+        decodeFinOneHot block.moveBits with
+    | some nextState, some writtenSymbol, some movement =>
+        some (some (nextState, writtenSymbol, decodeMoveIndex movement))
+    | _, _, _ => none
+  else if
+      NTMActionBitBlock.fieldIsZero block.stateBits &&
+      NTMActionBitBlock.fieldIsZero block.symbolBits &&
+      NTMActionBitBlock.fieldIsZero block.moveBits then
+    some none
+  else
+    none
+
+/-- Canonically encoded transition and stop symbols decode exactly. -/
+theorem decodeNTMActionBitBlock_encode (q g : Nat)
+    (choice : Option (NTMAction q g)) :
+    decodeNTMActionBitBlock q g (encodeNTMActionBitBlock q g choice) =
+      some choice := by
+  cases choice with
+  | none =>
+      simp [decodeNTMActionBitBlock, encodeNTMActionBitBlock,
+        NTMActionBitBlock.fieldIsZero]
+  | some action =>
+      simp [decodeNTMActionBitBlock, encodeNTMActionBitBlock,
+        decodeMoveIndex_encodeMoveIndex]
+
+/--
+Decode a sequence of fixed-width path-certificate blocks.
+The decoder is total: any malformed block makes the entire parse fail.
+-/ 
+def NTM.decodeBitPathCertificate (M : NTM q g) :
+    NTMBitPathCertificate q g → Option (NTMPathCertificate q g)
+  | [] => some []
+  | block :: rest =>
+      match decodeNTMActionBitBlock q g block,
+          M.decodeBitPathCertificate rest with
+      | some choice, some certificate => some (choice :: certificate)
+      | _, _ => none
+
+/-- Every canonically encoded path certificate parses back to itself. -/
+theorem NTM.decodeBitPathCertificate_encode (M : NTM q g)
+    (certificate : NTMPathCertificate q g) :
+    M.decodeBitPathCertificate (M.encodePathCertificate certificate) =
+      some certificate := by
+  induction certificate with
+  | nil =>
+      rfl
+  | cons choice rest ih =>
+      simp [NTM.encodePathCertificate, NTM.decodeBitPathCertificate,
+        decodeNTMActionBitBlock_encode, ih]
+
+/-- Successful block parsing preserves the number of certificate steps. -/
+theorem NTM.decodeBitPathCertificate_length (M : NTM q g)
+    (bits : NTMBitPathCertificate q g)
+    (certificate : NTMPathCertificate q g)
+    (hDecode : M.decodeBitPathCertificate bits = some certificate) :
+    certificate.length = bits.length := by
+  induction bits generalizing certificate with
+  | nil =>
+      simp [NTM.decodeBitPathCertificate] at hDecode
+      subst certificate
+      rfl
+  | cons block rest ih =>
+      cases hBlock : decodeNTMActionBitBlock q g block with
+      | none =>
+          simp [NTM.decodeBitPathCertificate, hBlock] at hDecode
+      | some choice =>
+          cases hRest : M.decodeBitPathCertificate rest with
+          | none =>
+              simp [NTM.decodeBitPathCertificate, hBlock, hRest] at hDecode
+          | some tail =>
+              have hEq : choice :: tail = certificate := by
+                simpa [NTM.decodeBitPathCertificate, hBlock, hRest]
+                  using hDecode
+              subst certificate
+              simp [ih tail hRest]
+
+/--
+A deterministic typed replay verifier whose public witness argument is
+the encoded bit-block certificate, not the underlying typed action list.
+Malformed bit blocks are rejected before replay.
+-/ 
+def NTM.verifyBitPathCertificate (M : NTM q g)
+    (input : Input) (bits : NTMBitPathCertificate q g) : Bool :=
+  match M.decodeBitPathCertificate bits with
+  | none => false
+  | some certificate => M.verifyPathCertificate input certificate
+
+/-- Encoding followed by bit-block verification agrees with typed replay. -/
+theorem NTM.verifyBitPathCertificate_encode (M : NTM q g)
+    (input : Input) (certificate : NTMPathCertificate q g) :
+    M.verifyBitPathCertificate input (M.encodePathCertificate certificate) =
+      M.verifyPathCertificate input certificate := by
+  simp [NTM.verifyBitPathCertificate, NTM.decodeBitPathCertificate_encode]
+
+/--
+Soundness of the bit-block verifier: if it accepts, the decoded certificate
+describes an accepting NTM path of exactly one step per supplied block.
+-/ 
+theorem NTM.verifyBitPathCertificate_sound (M : NTM q g)
+    (input : Input) (bits : NTMBitPathCertificate q g)
+    (hVerify : M.verifyBitPathCertificate input bits = true) :
+    ∃ final,
+      NTMPath M bits.length (M.initialConfig input) final ∧
+        final.state = M.acceptingState := by
+  unfold NTM.verifyBitPathCertificate at hVerify
+  cases hDecode : M.decodeBitPathCertificate bits with
+  | none =>
+      simp [hDecode] at hVerify
+  | some certificate =>
+      have hTyped : M.verifyPathCertificate input certificate = true := by
+        simpa [hDecode] using hVerify
+      have hAcceptingPath :
+          ∃ final,
+            NTMPath M certificate.length (M.initialConfig input) final ∧
+              final.state = M.acceptingState :=
+        (NTM.acceptingPath_iff_verifyPathCertificate
+          M input certificate.length).2
+          ⟨certificate, rfl, hTyped⟩
+      obtain ⟨final, hPath, hAccept⟩ := hAcceptingPath
+      have hLength :=
+        M.decodeBitPathCertificate_length bits certificate hDecode
+      refine ⟨final, ?_, hAccept⟩
+      simpa [hLength] using hPath
+
+/--
+An accepting NTM path exists iff an encoded bit-block certificate of the
+same number of steps is accepted by the bit-block verifier.
+-/ 
+theorem NTM.acceptingPath_iff_verifyBitPathCertificate
+    (M : NTM q g) (input : Input) (steps : Nat) :
+    (∃ final,
+      NTMPath M steps (M.initialConfig input) final ∧
+        final.state = M.acceptingState) ↔
+    ∃ bits : NTMBitPathCertificate q g,
+      bits.length = steps ∧
+        M.verifyBitPathCertificate input bits = true := by
+  constructor
+  · rintro ⟨final, hPath, hAccept⟩
+    obtain ⟨certificate, hLength, hReplay⟩ :=
+      NTMPath.exists_pathCertificate M hPath
+    have hTyped : M.verifyPathCertificate input certificate = true := by
+      simp [NTM.verifyPathCertificate, hReplay, hAccept]
+    refine ⟨M.encodePathCertificate certificate, ?_, ?_⟩
+    · calc
+        (M.encodePathCertificate certificate).length = certificate.length :=
+          NTM.encodePathCertificate_length M certificate
+        _ = steps := hLength
+    · simpa [NTM.verifyBitPathCertificate_encode] using hTyped
+  · rintro ⟨bits, hLength, hVerify⟩
+    obtain ⟨final, hPath, hAccept⟩ :=
+      M.verifyBitPathCertificate_sound input bits hVerify
+    refine ⟨final, ?_, hAccept⟩
+    simpa [hLength] using hPath
+
+/--
+For an NTM decider, language membership is equivalent to acceptance by the
+bit-block verifier on a certificate with exactly the machine's time-bound
+number of blocks.
+-/ 
+theorem NTMDecidesWithin.acceptingBitCertificate_iff
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hDecides : NTMDecidesWithin M L time) (input : Input) :
+    L input ↔
+      ∃ bits : NTMBitPathCertificate q g,
+        bits.length = time input.length ∧
+          M.verifyBitPathCertificate input bits = true := by
+  exact (hDecides input).2.trans
+    (NTM.acceptingPath_iff_verifyBitPathCertificate
+      M input (time input.length))
+
+/--
+Every accepted input of a polynomial-time NTM has an accepted bit-block
+witness whose total bit length is polynomially bounded. This theorem
+concerns the block verifier; it does not yet bound a one-tape DTM runtime.
+-/ 
+theorem NTMDecidesWithin.exists_polynomial_verified_bit_witness
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hPolynomial : IsPolynomialTimeBound time)
+    (hDecides : NTMDecidesWithin M L time)
+    (input : Input) (hMem : L input) :
+    ∃ bits : NTMBitPathCertificate q g,
+      ∃ c k : Nat,
+        0 < c ∧
+        NTMBitPathCertificate.bitLength bits ≤
+          c * (input.length + 1) ^ k ∧
+        M.verifyBitPathCertificate input bits = true := by
+  obtain ⟨bits, c, k, hPositive, hBound, certificate, hEncoding, hVerify⟩ :=
+    NTMDecidesWithin.exists_polynomial_bit_certificate
+      M L time hPolynomial hDecides input hMem
+  have hDecode :
+      M.decodeBitPathCertificate bits = some certificate := by
+    rw [← hEncoding]
+    exact NTM.decodeBitPathCertificate_encode M certificate
+  refine ⟨bits, c, k, hPositive, hBound, ?_⟩
+  simp [NTM.verifyBitPathCertificate, hDecode, hVerify]
+
+end RFTPvsNP
