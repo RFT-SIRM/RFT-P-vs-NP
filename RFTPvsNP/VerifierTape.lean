@@ -248,4 +248,183 @@ def VerifierTapeCell.markWorkHead (cell : VerifierTapeCell g)
     (enabled : Bool) : VerifierTapeCell g :=
   cell.setMarker .workHead enabled
 
+
+/-- Finite stages of the one-tape certificate verifier. -/
+inductive VerifierPhase where
+  | initializeInput
+  | scanInputEnd
+  | returnToPrefix
+  | locateDelimiter
+  | setDataOrigin
+  | copyInput
+  | returnToPrefixCursor
+  | setWitnessCursor
+  | readCertificateBlock
+  | seekOrigin
+  | seekWorkHead
+  | checkCertificateAction
+  | updateWorkTape
+  | returnToWitnessCursor
+  | accept
+  | reject
+  deriving DecidableEq, Fintype, Repr
+
+/--
+Finite control data needed by the verifier.
+
+The block buffer accumulates one fixed-width NTM action block.
+The block offset ranges from zero through the complete block width.
+The simulated state stores the NTM state being replayed.
+The work-head side bit records which side of the immutable origin contains
+the simulated NTM tape head.
+-/
+structure VerifierControlState (q g : Nat) where
+  phase : VerifierPhase
+  simulatedState : Fin q
+  blockOffset : Fin (NTMActionBitBlock.width q g + 1)
+  blockBuffer : Fin (NTMActionBitBlock.width q g) → Bool
+  workHeadNegative : Bool
+  deriving DecidableEq, Fintype
+
+/-- Construct the initial finite control for a fixed NTM. -/
+def VerifierControlState.initial (M : NTM q g) :
+    VerifierControlState q g :=
+  { phase := .initializeInput
+    simulatedState := M.initialState
+    blockOffset := 0
+    blockBuffer := fun _ => false
+    workHeadNegative := false }
+
+/-- The current buffer interpreted as one fixed-width transition block. -/
+def VerifierControlState.bufferedBlock
+    (control : VerifierControlState q g) : NTMActionBitBlock q g :=
+  { tag := control.blockBuffer ⟨0, by
+      simp [NTMActionBitBlock.width]⟩
+    stateBits := fun i => control.blockBuffer ⟨i.val + 1, by
+      have hi := i.isLt
+      simp [NTMActionBitBlock.width]
+      omega⟩
+    symbolBits := fun i => control.blockBuffer ⟨q + i.val + 1, by
+      have hi := i.isLt
+      simp [NTMActionBitBlock.width]
+      omega⟩
+    moveBits := fun i => control.blockBuffer ⟨q + g + i.val + 1, by
+      have hi := i.isLt
+      simp [NTMActionBitBlock.width]
+      omega⟩ }
+
+/-- Replace one bit in the finite transition-block buffer. -/
+def VerifierControlState.setBlockBit
+    (control : VerifierControlState q g)
+    (position : Fin (NTMActionBitBlock.width q g))
+    (bit : Bool) : VerifierControlState q g :=
+  { control with
+    blockBuffer := Function.update control.blockBuffer position bit }
+
+/-- Reading the position just written returns the new bit. -/
+@[simp]
+theorem VerifierControlState.get_setBlockBit_same
+    (control : VerifierControlState q g)
+    (position : Fin (NTMActionBitBlock.width q g))
+    (bit : Bool) :
+    (control.setBlockBit position bit).blockBuffer position = bit := by
+  simp [VerifierControlState.setBlockBit]
+
+/-- Writing one buffer position preserves every different position. -/
+theorem VerifierControlState.get_setBlockBit_other
+    (control : VerifierControlState q g)
+    (position other : Fin (NTMActionBitBlock.width q g))
+    (bit : Bool) (hDifferent : other ≠ position) :
+    (control.setBlockBit position bit).blockBuffer other =
+      control.blockBuffer other := by
+  simp [VerifierControlState.setBlockBit, hDifferent]
+
+/--
+Consume the next raw witness bit into the current block buffer.
+The operation returns none once the block is already complete.
+-/
+def VerifierControlState.consumeBlockBit
+    (control : VerifierControlState q g) (bit : Bool) :
+    Option (VerifierControlState q g) :=
+  if hOffset : control.blockOffset.val <
+      NTMActionBitBlock.width q g then
+    let position : Fin (NTMActionBitBlock.width q g) :=
+      ⟨control.blockOffset.val, hOffset⟩
+    some
+      { control with
+        blockBuffer := Function.update control.blockBuffer position bit
+        blockOffset :=
+          ⟨control.blockOffset.val + 1, by
+            have hWidth := control.blockOffset.isLt
+            omega⟩ }
+  else
+    none
+
+/-- A consumed bit is stored at the old buffer offset. -/
+theorem VerifierControlState.consumeBlockBit_stores
+    (control : VerifierControlState q g) (bit : Bool)
+    (hOffset : control.blockOffset.val <
+      NTMActionBitBlock.width q g) :
+    let position : Fin (NTMActionBitBlock.width q g) :=
+      ⟨control.blockOffset.val, hOffset⟩
+    ∃ nextControl,
+      control.consumeBlockBit bit = some nextControl ∧
+        nextControl.blockBuffer position = bit := by
+  dsimp [VerifierControlState.consumeBlockBit]
+  simp [hOffset]
+
+/-- The block reader is complete exactly at the fixed width. -/
+def VerifierControlState.blockComplete
+    (control : VerifierControlState q g) : Bool :=
+  decide (control.blockOffset.val = NTMActionBitBlock.width q g)
+
+/-- Reset the block buffer after a complete certificate symbol. -/
+def VerifierControlState.resetBlock
+    (control : VerifierControlState q g) :
+    VerifierControlState q g :=
+  { control with
+    blockOffset := 0
+    blockBuffer := fun _ => false }
+
+/-- Resetting a block sets its offset to zero. -/
+@[simp]
+theorem VerifierControlState.resetBlock_offset
+    (control : VerifierControlState q g) :
+    (control.resetBlock).blockOffset.val = 0 := rfl
+
+/-- Resetting a block clears every buffered bit. -/
+@[simp]
+theorem VerifierControlState.resetBlock_buffer
+    (control : VerifierControlState q g)
+    (position : Fin (NTMActionBitBlock.width q g)) :
+    (control.resetBlock).blockBuffer position = false := rfl
+
+/-- The number of distinct finite control states for fixed q and g. -/
+def VerifierControlState.count (q g : Nat) : Nat :=
+  Fintype.card (VerifierControlState q g)
+
+/-- Encode the structured control record as a finite-state index. -/
+noncomputable def encodeVerifierControlState :
+    VerifierControlState q g →
+      Fin (VerifierControlState.count q g) :=
+  Fintype.equivFin (VerifierControlState q g)
+
+/-- Decode a finite-state index into the structured verifier control record. -/
+noncomputable def decodeVerifierControlState :
+    Fin (VerifierControlState.count q g) →
+      VerifierControlState q g :=
+  (Fintype.equivFin (VerifierControlState q g)).symm
+
+/-- The finite state encoding has an exact round trip. -/
+theorem decodeVerifierControlState_encode
+    (control : VerifierControlState q g) :
+    decodeVerifierControlState (encodeVerifierControlState control) =
+      control := by
+  exact Equiv.symm_apply_apply _ control
+
+/-- The finite control encoding is injective. -/
+theorem encodeVerifierControlState_injective :
+    Function.Injective (@encodeVerifierControlState q g) :=
+  (Fintype.equivFin (VerifierControlState q g)).injective
+
 end RFTPvsNP
