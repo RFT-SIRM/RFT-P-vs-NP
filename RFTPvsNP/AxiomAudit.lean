@@ -89,6 +89,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.compileVerifierProgram_transition
 #print axioms RFTPvsNP.compileVerifierProgram_initialState
 #print axioms RFTPvsNP.NTM.oneTapeVerifier_initialState
+#print axioms RFTPvsNP.NTM.oneTapeVerifier_acceptingState_decoded
+#print axioms RFTPvsNP.NTM.oneTapeVerifier_rejectingState_decoded
+#print axioms RFTPvsNP.NTM.oneTapeVerifier_step_simulation
+#print axioms RFTPvsNP.NTM.oneTapeVerifier_run_simulation
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
