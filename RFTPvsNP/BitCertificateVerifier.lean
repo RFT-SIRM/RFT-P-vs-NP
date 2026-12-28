@@ -52,6 +52,92 @@ theorem decodeFinOneHot_encodeFinOneHot {n : Nat} (index : Fin n) :
           simp [decodeFinOneHot, encodeFinOneHot, hNotZero,
             hTail, ih index]
 
+/--
+A successful one-hot decode proves that the entire field is the canonical
+one-hot encoding of the returned index. Thus malformed multi-hot, empty,
+and wrong-width fields cannot be decoded as an index.
+-/
+theorem allFalseFin_eq_true_iff (n : Nat) (bits : Fin n → Bool) :
+    allFalseFin n bits = true ↔ ∀ i, bits i = false := by
+  induction n with
+  | zero =>
+      simp [allFalseFin]
+  | succ n ih =>
+      constructor
+      · intro h i
+        cases i using Fin.cases with
+        | zero =>
+            cases hbit : bits 0 with
+            | false => rfl
+            | true => simp [allFalseFin, hbit] at h
+        | succ i =>
+            have hzero : bits 0 = false := by
+              cases hbit : bits 0 with
+              | false => rfl
+              | true => simp [allFalseFin, hbit] at h
+            have htail : allFalseFin n (fun j => bits j.succ) = true := by
+              simpa [allFalseFin, hzero] using h
+            exact (ih (fun j => bits j.succ)).1 htail i
+      · intro h
+        have hzero : bits 0 = false := h 0
+        have htail : ∀ j : Fin n, bits j.succ = false := fun j => h j.succ
+        have htailZero : allFalseFin n (fun j => bits j.succ) = true :=
+          (ih (fun j => bits j.succ)).2 htail
+        simp [allFalseFin, hzero, htailZero]
+
+theorem decodeFinOneHot_sound {n : Nat} (bits : Fin n → Bool)
+    (index : Fin n)
+    (hDecode : decodeFinOneHot n bits = some index) :
+    bits = encodeFinOneHot index := by
+  induction n generalizing bits index with
+  | zero =>
+      exact Fin.elim0 index
+  | succ n ih =>
+      cases index using Fin.cases with
+      | zero =>
+          have hzero : bits 0 = true := by
+            cases hbit : bits 0 with
+            | true => rfl
+            | false =>
+                cases hrec : decodeFinOneHot n (fun i => bits i.succ) with
+                | none => simp [decodeFinOneHot, hbit, hrec] at hDecode
+                | some decoded => simp [decodeFinOneHot, hbit, hrec] at hDecode
+          have htail : allFalseFin n (fun i => bits i.succ) = true := by
+            cases hfield : allFalseFin n (fun i => bits i.succ) with
+            | true => exact hfield
+            | false => simp [decodeFinOneHot, hzero, hfield] at hDecode
+          have hall := (allFalseFin_eq_true_iff n _).1 htail
+          funext position
+          cases position using Fin.cases with
+          | zero => simpa [encodeFinOneHot] using hzero
+          | succ position => simp [encodeFinOneHot, hall position]
+      | succ index =>
+          have hzero : bits 0 = false := by
+            cases hbit : bits 0 with
+            | false => rfl
+            | true =>
+                cases hfield : allFalseFin n (fun i => bits i.succ) with
+                | false => simp [decodeFinOneHot, hbit, hfield] at hDecode
+                | true => simp [decodeFinOneHot, hbit, hfield] at hDecode
+          have htail : decodeFinOneHot n (fun i => bits i.succ) = some index := by
+            cases hdecoded : decodeFinOneHot n (fun i => bits i.succ) with
+            | none => simp [decodeFinOneHot, hzero, hdecoded] at hDecode
+            | some decoded =>
+                have hEq : Fin.succ decoded = Fin.succ index := by
+                  simpa [decodeFinOneHot, hzero, hdecoded] using hDecode
+                have hIndex : decoded = index := Fin.succ.inj hEq
+                subst decoded
+                exact hdecoded
+          have hfields :
+              (fun i : Fin n => bits i.succ) = encodeFinOneHot index :=
+            ih (fun i => bits i.succ) index htail
+          funext position
+          cases position using Fin.cases with
+          | zero => simpa [encodeFinOneHot] using hzero
+          | succ position =>
+              have hAt := congrFun hfields position
+              simpa [encodeFinOneHot] using hAt
+
 /-- Decode the three canonical movement indices. -/
 def decodeMoveIndex (index : Fin 3) : Move :=
   if index.val = 0 then .left
