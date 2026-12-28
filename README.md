@@ -34,7 +34,7 @@ The Lean development defines a deterministic one-tape Turing-machine model, boun
 
 The repository also defines a finitely branching nondeterministic Turing-machine model with exact-length computation paths, existential acceptance, and an all-path polynomial time bound. It proves that every deterministic polynomial-time language is in NP by embedding a DTM as a singleton-branch NTM.
 
-RFTPvsNP/PathCertificates.lean proves the correspondence between accepted NTM paths and finite transition certificates. RFTPvsNP/BitCertificates.lean adds an injective one-hot bit-block encoding, with exactly q + g + 4 bits per step and a polynomial bound on total witness bit length. RFTPvsNP/BitCertificateVerifier.lean adds a total decoder that rejects malformed blocks, canonical round-trip theorems, a sound verifier over encoded block sequences, equivalence with accepting NTM paths, and a polynomial-size accepted-witness theorem. The witness is still a structured `NTMBitPathCertificate` block list with Boolean fields, not a flattened `List Bool`; no deterministic one-tape parser or polynomial runtime has been proved. The full polynomial-time verifier characterization of NP remains open.
+RFTPvsNP/PathCertificates.lean proves the correspondence between accepted NTM paths and finite transition certificates. RFTPvsNP/BitCertificates.lean adds an injective one-hot encoding with exactly q + g + 4 bits per step and a polynomial bound on witness length. RFTPvsNP/BitCertificateVerifier.lean validates the fixed-width fields, flattens block sequences into `List Bool`, parses those strings back into blocks, and defines a flat Boolean verifier that checks the exact path length before replay. Lean proves parser round trips, verifier soundness, equivalence with accepting NTM paths, and a polynomial bound on accepted flat-witness length. The verifier is still a function receiving the instance and witness separately; it is not yet an execution of the selected one-tape DTM, and no polynomial runtime bound for that DTM has been proved.
 
 The exact Lean build and axiom record is in docs/VERIFICATION_SNAPSHOT.md.
 
@@ -44,10 +44,10 @@ Lean carries definitions and universal proof obligations. ARITHION is pinned as 
 
 ## Research programme
 
-The next R4 task is to implement a deterministic one-tape parser/verifier for the bit-block certificates and prove its polynomial runtime. After the verifier characterization is complete, formalize reductions and SAT / Cook-Levin, audit known barriers, and choose one proof-critical route.
+The next R4 task is to encode the instance and flat witness into one self-delimiting binary input, implement the corresponding deterministic one-tape parser/verifier, and prove its polynomial runtime with explicit tape-scan costs. After that characterization is complete, formalize reductions and SAT / Cook-Levin, audit known barriers, and choose one proof-critical route.
 
 See RESEARCH_PROGRAM.md, CHARTER.md, METHODOLOGY.md, and LITERATURE_MAP.md.
 
 ## Current status
 
-**R1-R3 — deterministic and nondeterministic machine foundations, and P subset NP — are formally built and passed CI. R4 now also includes a formally checked structured bit-block decoder/verifier, malformed-block rejection, verifier soundness and NTM-path equivalence, plus a polynomial accepted-witness size bound. R4 remains in progress because the flat-binary one-tape parser/verifier and its polynomial runtime are not yet proved. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.
+**R1-R3 — deterministic and nondeterministic machine foundations, and P subset NP — are formally built and passed CI. R4 now also includes a flat `List Bool` certificate parser and functional verifier, soundness and completeness against accepting NTM paths, and a polynomial accepted-witness size bound. R4 remains in progress because the instance and witness are not yet packaged as one machine input, and no deterministic one-tape verifier or polynomial runtime proof exists. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.
