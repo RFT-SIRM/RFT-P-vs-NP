@@ -104,9 +104,9 @@ theorem DTM.decidesWithin_asNTM (M : DTM q g) (L : Language)
   refine ⟨?_, ?_⟩
   · intro final hPath
     have hEq := hPathRun final hPath
-    change IsTerminalState M final.state
+    change M.asNTM.IsHaltingConfiguration final
     rw [hEq]
-    exact hDeterministic.1
+    exact Or.inl hDeterministic.1
   · constructor
     · intro hLanguage
       rcases NTM.exists_path M.asNTM (time input.length)
