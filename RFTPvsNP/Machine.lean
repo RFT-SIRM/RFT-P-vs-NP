@@ -230,10 +230,10 @@ theorem initialConfiguration_swapHaltingStates (M : DTM q g)
     (input : Input) :
     initialConfiguration (swapHaltingStates M) input =
       initialConfiguration M input := by
-  apply Configuration.ext
+  ext position
   · rfl
   · rfl
-  · funext position
+  · funext tapePosition
     simp [initialConfiguration, encodeBit, blankSymbol, zeroSymbol,
       oneSymbol, swapHaltingStates]
 
