@@ -179,7 +179,10 @@ theorem decodeFinBitsPrefix_encode_append (n : Nat)
       some (bits, suffix) := by
   induction n generalizing suffix with
   | zero =>
-      simp [encodeFinBits, decodeFinBitsPrefix]
+      have hBits : (Fin.elim0 : Fin 0 → Bool) = bits := by
+        funext i
+        exact Fin.elim0 i
+      simp [encodeFinBits, decodeFinBitsPrefix, hBits]
   | succ n ih =>
       simp only [encodeFinBits, List.cons_append, decodeFinBitsPrefix]
       rw [ih (fun i => bits i.succ) suffix]
@@ -317,8 +320,7 @@ theorem NTM.decodeFlatBitPathCertificateAux_flatten (M : NTM q g)
                 | some parsedRest => some (parsed :: parsedRest)) =
               some (block :: rest)
           rw [decodeFlatNTMActionBitBlockPrefix_flatten_append]
-          rw [ih fuel hRestBound]
-          rfl
+          simpa using ih fuel hRestBound
 
 /-- Flattening a block certificate and parsing it recovers every block. -/
 theorem NTM.decodeFlatBitPathCertificate_flatten (M : NTM q g)
