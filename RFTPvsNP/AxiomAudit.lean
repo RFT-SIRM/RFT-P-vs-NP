@@ -63,6 +63,15 @@ import RFTPvsNP
 #print axioms RFTPvsNP.one_le_pow_of_one_le
 #print axioms RFTPvsNP.le_pow_succ_of_one_le
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_encoded_input_witness
+#print axioms RFTPvsNP.VerifierTapeCell.hasMarker_setMarker_same
+#print axioms RFTPvsNP.VerifierTapeCell.hasMarker_setMarker_other
+#print axioms RFTPvsNP.VerifierControlState.get_setBlockBit_same
+#print axioms RFTPvsNP.VerifierControlState.get_setBlockBit_other
+#print axioms RFTPvsNP.VerifierControlState.consumeBlockBit_stores
+#print axioms RFTPvsNP.VerifierControlState.resetBlock_offset
+#print axioms RFTPvsNP.VerifierControlState.resetBlock_buffer
+#print axioms RFTPvsNP.decodeVerifierControlState_encode
+#print axioms RFTPvsNP.encodeVerifierControlState_injective
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
