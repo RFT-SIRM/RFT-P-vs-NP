@@ -1,0 +1,1 @@
+arithion-core @ git+https://github.com/RFT-SIRM/ARITHION.git@57f6454d4caecd32f795beae703561c881d8bdf8

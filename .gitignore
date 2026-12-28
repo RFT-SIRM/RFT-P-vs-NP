@@ -1,0 +1,11 @@
+/.lake/
+/.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.coverage
+.DS_Store

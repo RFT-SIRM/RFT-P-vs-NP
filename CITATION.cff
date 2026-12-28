@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this research framework, please cite this repository."
+title: "RFT-P-vs-NP"
+type: software
+authors:
+  - family-names: Zaprudnov
+    given-names: Evgeny
+    orcid: "https://orcid.org/0009-0007-8052-390X"
+version: "0.1.0"
+date-released: "2026-12-28"
+license: Apache-2.0
+repository-code: "https://github.com/RFT-SIRM/RFT-P-vs-NP"

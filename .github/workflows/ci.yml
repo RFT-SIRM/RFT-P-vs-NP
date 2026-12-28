@@ -1,0 +1,43 @@
+name: Research integrity
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Project integrity (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Validate project registry and local links
+        run: python scripts/check_project.py
+      - name: Run project tests
+        run: python -m unittest discover -s tests -v
+
+  lean:
+    name: Lean formal foundation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up pinned Lean toolchain
+        uses: leanprover/lean-action@v1
+      - name: Build formal library
+        run: lake build RFTPvsNP
+      - name: Audit foundation dependencies
+        run: lake env lean RFTPvsNP/AxiomAudit.lean

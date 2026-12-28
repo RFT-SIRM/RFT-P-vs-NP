@@ -1,0 +1,7 @@
+RFT-P-vs-NP research repository
+Copyright 2026 RFT-SIRM
+
+This repository is distributed under the Apache License, Version 2.0.
+The optional ARITHION dependency is not vendored; its source remains in the
+separately licensed RFT-SIRM/ARITHION repository at the commit pinned in
+requirements/arithion.txt and data/engine-pins.json.

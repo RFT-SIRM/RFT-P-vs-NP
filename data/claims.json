@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "project": "RFT-P-vs-NP",
+  "problem": "P versus NP",
+  "snapshot_date": "2026-12-28",
+  "overall_status": "OPEN_PROBLEM",
+  "claims": [
+    {"id":"PNP-001","statement":"Determine whether P equals NP.","status":"OPEN_PROBLEM","evidence":["https://www.claymath.org/millennium/p-vs-np/"],"boundary":"No proof of P=NP or P!=NP is claimed."},
+    {"id":"BASE-001","statement":"Binary input and language base types are defined in Lean.","status":"INITIALIZED","evidence":["RFTPvsNP/Basic.lean"],"boundary":"Does not define machines, time bounds, P, or NP."},
+    {"id":"SAT-001","statement":"SAT is NP-complete under the project encoding.","status":"NOT_STARTED","evidence":[],"boundary":"Cook-Levin formalization is not present."},
+    {"id":"ARITHION-001","statement":"ARITHION v0.2.1 is pinned as optional supporting tooling.","status":"PINNED_NOT_INTEGRATED","evidence":["requirements/arithion.txt","data/engine-pins.json"],"boundary":"No adapter or P/NP theorem is claimed."},
+    {"id":"BARRIER-001","statement":"Known proof barriers are source-audited.","status":"NOT_STARTED","evidence":["LITERATURE_MAP.md"],"boundary":"Bibliography exists; theorem-level analysis remains open."},
+    {"id":"CIRCUIT-001","statement":"An unrestricted circuit lower bound sufficient for P!=NP is proved.","status":"NOT_STARTED","evidence":[],"boundary":"No circuit lower bound is claimed."}
+  ]
+}
