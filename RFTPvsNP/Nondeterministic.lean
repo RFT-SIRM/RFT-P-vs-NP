@@ -27,9 +27,9 @@ def NTM.asDTM (M : NTM q g) : DTM q g where
   transition := fun state symbol => (M.transition state symbol).head?
 
 /-- Initial configuration for a nondeterministic machine. -/
-def NTM.initialConfiguration (M : NTM q g) (input : Input) :
+def NTM.initialConfig (M : NTM q g) (input : Input) :
     Configuration q g :=
-  initialConfiguration M.asDTM input
+  RFTPvsNP.initialConfiguration M.asDTM input
 
 /--
 Possible one-step successors. Terminal and stuck configurations have a
@@ -51,15 +51,16 @@ def NTM.nextConfigurations (M : NTM q g)
 /-- Every configuration has at least one successor, so finite paths can be padded. -/
 theorem NTM.nextConfigurations_nonempty (M : NTM q g)
     (cfg : Configuration q g) :
-    (M.nextConfigurations cfg).Nonempty := by
+    ∃ next, next ∈ M.nextConfigurations cfg := by
   by_cases hTerminal :
       cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
-  · simp [NTM.nextConfigurations, hTerminal]
+  · exact ⟨cfg, by simp [NTM.nextConfigurations, hTerminal]⟩
   · cases hChoices :
       M.transition cfg.state (cfg.tape cfg.head) with
     | nil =>
-        simp [NTM.nextConfigurations, hTerminal, hChoices]
+        exact ⟨cfg, by simp [NTM.nextConfigurations, hTerminal, hChoices]⟩
     | cons choice rest =>
+        refine ⟨applyAction cfg choice.1 choice.2.1 choice.2.2, ?_⟩
         simp [NTM.nextConfigurations, hTerminal, hChoices]
 
 /--
@@ -102,11 +103,11 @@ def NTMDecidesWithin (M : NTM q g) (L : Language)
     (time : Nat → Nat) : Prop :=
   ∀ input,
     (∀ final,
-      NTMPath M (time input.length) (M.initialConfiguration input) final →
+      NTMPath M (time input.length) (M.initialConfig input) final →
         IsTerminalState M.asDTM final.state) ∧
     (L input ↔
       ∃ final,
-        NTMPath M (time input.length) (M.initialConfiguration input) final ∧
+        NTMPath M (time input.length) (M.initialConfig input) final ∧
           final.state = M.acceptingState)
 
 /-- Nondeterministic polynomial-time languages in the selected machine model. -/
