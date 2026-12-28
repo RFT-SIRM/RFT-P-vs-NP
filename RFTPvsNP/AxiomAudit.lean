@@ -63,6 +63,8 @@ import RFTPvsNP
 #print axioms RFTPvsNP.one_le_pow_of_one_le
 #print axioms RFTPvsNP.le_pow_succ_of_one_le
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_encoded_input_witness
+#print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
+#print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
 #print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
 #print axioms RFTPvsNP.NTM.decodeBitPathCertificate_encode
