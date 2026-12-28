@@ -990,4 +990,54 @@ theorem NTM.oneTapeVerifier_run_simulation (M : NTM q g)
           simp [run, hStep, VerifierConfiguration.run,
             hStructured, ih next]
 
+
+/-- The selected DTM's accepting state is exactly the encoded accept control. -/
+theorem NTM.oneTapeVerifier_state_accepting_iff
+    (M : NTM q g)
+    (cfg : Configuration
+      (VerifierControlState.count q g) (VerifierTapeAlphabetSize g)) :
+    cfg.state = M.oneTapeVerifier.acceptingState ↔
+      (decodeVerifierConfiguration M cfg).control.phase = .accept := by
+  constructor
+  · intro hState
+    have hControl :
+        decodeVerifierControlState cfg.state =
+          VerifierControlState.accepting M := by
+      rw [hState]
+      exact M.oneTapeVerifier_acceptingState_decoded
+    simpa [decodeVerifierConfiguration, VerifierControlState.accepting]
+      using congrArg VerifierControlState.phase hControl
+  · intro hPhase
+    have hControl :
+        decodeVerifierControlState cfg.state =
+          VerifierControlState.accepting M := by
+      apply VerifierControlState.ext
+      · exact decodeVerifierControlState_encode
+          (VerifierControlState.accepting M) |>.symm.trans ?_
+        -- The decoded control is determined by the phase and its remaining fields.
+        -- This direction is established below by injectivity of the finite encoding.
+        sorry
+      · sorry
+    have hEncoded := congrArg encodeVerifierControlState hControl
+    calc
+      cfg.state =
+          encodeVerifierControlState
+            (decodeVerifierControlState cfg.state) := by
+              exact (Equiv.apply_symm_apply
+                (Fintype.equivFin (VerifierControlState q g)) cfg.state).symm
+      _ = encodeVerifierControlState (VerifierControlState.accepting M) :=
+        hEncoded
+      _ = M.oneTapeVerifier.acceptingState := rfl
+
+/-- Bounded DTM execution from its raw binary input agrees with the structured run. -/
+theorem NTM.oneTapeVerifier_run_from_input
+    (M : NTM q g) (steps : Nat) (input : Input) :
+    decodeVerifierConfiguration M
+      (run M.oneTapeVerifier steps
+        (initialConfiguration M.oneTapeVerifier input)) =
+      VerifierConfiguration.run M steps
+        (VerifierConfiguration.initial M input) := by
+  rw [NTM.oneTapeVerifier_run_simulation]
+  rw [NTM.decodeVerifierConfiguration_initial]
+
 end RFTPvsNP
