@@ -10,3 +10,6 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.nextConfigurations_nonempty
 #print axioms RFTPvsNP.NTM.exists_path
 #print axioms RFTPvsNP.mem_NP_iff
+#print axioms RFTPvsNP.NTMPath.final_eq_dtmRun
+#print axioms RFTPvsNP.DTM.decidesWithin_asNTM
+#print axioms RFTPvsNP.P_subset_NP
