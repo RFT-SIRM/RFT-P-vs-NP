@@ -172,7 +172,7 @@ theorem decodeVerifierTapeSymbol_encode (g : Nat)
   | inputOne =>
       simp [decodeVerifierTapeSymbol, encodeVerifierTapeSymbol]
   | data cell =>
-       have hOne :
+      have hOne :
           3 + (Fintype.equivFin (VerifierTapeCell g) cell).val ≠ 1 := by omega
       have hTwo :
           3 + (Fintype.equivFin (VerifierTapeCell g) cell).val ≠ 2 := by omega
