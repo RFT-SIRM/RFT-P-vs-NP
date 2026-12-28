@@ -860,7 +860,7 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
       rw [hControl]
       rfl
     simp [step, hAccept, VerifierConfiguration.step,
-      VerifierControlState.accepting, hPhase]
+      VerifierControlState.accepting, NTM.verifierControlProgram, hPhase]
   · by_cases hReject : cfg.state = M.oneTapeVerifier.rejectingState
     · have hControl :
           decodeVerifierControlState cfg.state =
@@ -872,7 +872,7 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
         rw [hControl]
         rfl
       simp [step, hAccept, hReject, VerifierConfiguration.step,
-        VerifierControlState.rejecting, hPhase]
+        VerifierControlState.rejecting, NTM.verifierControlProgram, hPhase]
     · have hTransition :=
         compileVerifierProgram_transition M M.verifierControlProgram
           cfg.state (cfg.tape cfg.head)
