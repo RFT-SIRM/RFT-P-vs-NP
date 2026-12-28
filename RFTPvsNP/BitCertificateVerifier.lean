@@ -783,7 +783,7 @@ theorem NTMPath.append
   | zero cfg =>
       simpa using hSecond
   | @succ steps cfg next middle hNext hRest ih =>
-      exact NTMPath.succ hNext (ih hSecond)
+      simpa [Nat.succ_add] using NTMPath.succ hNext (ih hSecond)
 
 /-- Split a path after a prescribed prefix length. -/
 theorem NTMPath.split
@@ -797,7 +797,9 @@ theorem NTMPath.split
   | zero =>
       exact ⟨start, NTMPath.zero start, by simpa using hPath⟩
   | succ first ih =>
-      cases hPath with
+      have hPath' : NTMPath M (Nat.succ (first + second)) start final := by
+        simpa [Nat.succ_add] using hPath
+      cases hPath' with
       | succ hNext hRest =>
           obtain ⟨middle, hPrefix, hSuffix⟩ := ih hRest
           exact ⟨middle, NTMPath.succ hNext hPrefix, hSuffix⟩
@@ -818,7 +820,7 @@ theorem NTMPath.final_eq_of_halting
           at hNext
         simpa using hNext
       subst next
-      exact ih
+      exact ih hHalting
 
 /--
 For an NTM decider, an accepting path of any finite length is equivalent
@@ -869,7 +871,7 @@ theorem NTMDecidesWithin.acceptingPath_anyLength_iff
         exact Or.inl hAccept
       have hTailEq :=
         NTMPath.final_eq_of_halting M final hFinalHalting hTail
-      have hPadded := NTMPath.append hPath hTail
+      have hPadded := NTMPath.append M hPath hTail
       have hBudgetPath : NTMPath M (time input.length)
           (M.initialConfig input) final := by
         simpa [hExtra, hTailEq] using hPadded
@@ -1019,7 +1021,7 @@ theorem NTMDecidesWithin.exists_polynomial_encoded_input_witness
       ∃ c k : Nat,
         0 < c ∧
         encoded.length ≤ c * (input.length + 1) ^ k ∧
-        M.verifyEncodedInputWitness time encoded = true := by
+        M.verifyEncodedInputWitness encoded = true := by
   obtain ⟨witness, c, k, hPositive, hWitnessBound, hVerify⟩ :=
     NTMDecidesWithin.exists_polynomial_flat_verified_bit_witness
       M L time hPolynomial hDecides input hMem
@@ -1061,8 +1063,14 @@ theorem NTMDecidesWithin.exists_polynomial_encoded_input_witness
               decide (blocks.length = time input.length) &&
                 M.verifyBitPathCertificate input blocks = true := by
             simpa [hDecode] using hVerify
-          have hReplay := (Bool.and_eq_true.mp hAnd).2
-          simp [hDecode, hReplay]
+          cases hCount : decide (blocks.length = time input.length) with
+          | false =>
+              simp [hCount] at hAnd
+          | true =>
+              have hReplay :
+                  M.verifyBitPathCertificate input blocks = true := by
+                simpa [hCount] using hAnd
+              simp [hDecode, hReplay]
     rw [NTM.verifyEncodedInputWitness_encode]
     exact hFlat
 
