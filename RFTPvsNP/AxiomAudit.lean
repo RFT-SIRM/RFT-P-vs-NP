@@ -23,3 +23,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_certificate
 
 #print axioms RFTPvsNP.NTM.stuck_is_halting
+
+#print axioms RFTPvsNP.encodeFinOneHot_injective
+#print axioms RFTPvsNP.encodeMoveIndex_injective
+#print axioms RFTPvsNP.encodeNTMActionBitBlock_injective
+#print axioms RFTPvsNP.NTM.encodePathCertificate_injective
+#print axioms RFTPvsNP.NTM.encodePathCertificate_bitLength
+#print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_bit_certificate
