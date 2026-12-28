@@ -60,6 +60,13 @@ def VerifierMarker.position : VerifierMarker → Fin 6
   | .origin => 4
   | .workHead => 5
 
+/-- Distinct marker names have distinct finite positions. -/
+theorem VerifierMarker.position_injective :
+    Function.Injective VerifierMarker.position := by
+  intro first second h
+  cases first <;> cases second <;>
+    simp [VerifierMarker.position] at h ⊢
+
 /--
 One physical tape cell for a one-tape verifier.
 
@@ -93,7 +100,10 @@ theorem VerifierTapeCell.hasMarker_setMarker_other
     (cell : VerifierTapeCell g) (marker other : VerifierMarker)
     (enabled : Bool) (hDifferent : other ≠ marker) :
     (cell.setMarker marker enabled).hasMarker other = cell.hasMarker other := by
-  simp [VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker, hDifferent]
+  have hPosition : other.position ≠ marker.position := by
+    intro h
+    exact hDifferent (VerifierMarker.position_injective h)
+  simp [VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker, hPosition]
 
 /-- The distinguished blank/zero/one symbols plus verifier track cells. -/
 inductive VerifierTapeSymbol (g : Nat) where
@@ -154,10 +164,12 @@ theorem decodeVerifierTapeSymbol_encode (g : Nat)
   | inputOne =>
       simp [decodeVerifierTapeSymbol, encodeVerifierTapeSymbol]
   | data cell =>
-      let index := Fintype.equivFin (VerifierTapeCell g) cell
-      have hZero : 3 + index.val ≠ 0 := by omega
-      have hOne : 3 + index.val ≠ 1 := by omega
-      have hTwo : 3 + index.val ≠ 2 := by omega
+      have hZero :
+          3 + (Fintype.equivFin (VerifierTapeCell g) cell).val ≠ 0 := by omega
+      have hOne :
+          3 + (Fintype.equivFin (VerifierTapeCell g) cell).val ≠ 1 := by omega
+      have hTwo :
+          3 + (Fintype.equivFin (VerifierTapeCell g) cell).val ≠ 2 := by omega
       simp [encodeVerifierTapeSymbol, decodeVerifierTapeSymbol,
         VerifierTapeAlphabetSize, hZero, hOne, hTwo]
 
