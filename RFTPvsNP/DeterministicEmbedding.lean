@@ -38,12 +38,26 @@ theorem DTM.asNTM_nextConfigurations (M : DTM q g)
         simp [NTM.nextConfigurations, DTM.asNTM, DTM.totalStep,
           step, hTerminal, hTransition, applyAction]
 
+/-- A configuration with no DTM successor remains fixed for every budget. -/
+theorem DTM.run_stays_stuck (M : DTM q g)
+    (cfg : Configuration q g) (hStep : step M cfg = none) :
+    ∀ steps, run M steps cfg = cfg := by
+  intro steps
+  induction steps with
+  | zero => rfl
+  | succ steps ih =>
+      simp [run, hStep, ih]
+
 /-- One bounded DTM step is the same as its totalized successor step. -/
 theorem DTM.run_succ_eq_totalStep (M : DTM q g)
     (steps : Nat) (cfg : Configuration q g) :
     run M (Nat.succ steps) cfg = run M steps (M.totalStep cfg) := by
-  cases hStep : step M cfg <;>
-    simp [run, DTM.totalStep, hStep]
+  cases hStep : step M cfg with
+  | none =>
+      simp [run, DTM.totalStep, hStep,
+        DTM.run_stays_stuck M cfg hStep steps]
+  | some next =>
+      simp [run, DTM.totalStep, hStep]
 
 /-- The NTM paths of a deterministic embedding have exactly the DTM endpoint. -/
 theorem NTMPath.final_eq_dtmRun (M : DTM q g)
@@ -63,7 +77,7 @@ theorem NTMPath.final_eq_dtmRun (M : DTM q g)
 /-- The initial tape encoding is unchanged by embedding a DTM as an NTM. -/
 theorem DTM.asNTM_initialConfig (M : DTM q g) (input : Input) :
     M.asNTM.initialConfig input = RFTPvsNP.initialConfiguration M input := by
-  simp [NTM.initialConfig, DTM.asNTM, NTM.asDTM]
+  rfl
 
 /--
 A deterministic polynomial-time decider is also an NP decider:

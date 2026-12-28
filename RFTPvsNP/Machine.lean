@@ -60,18 +60,33 @@ structure Configuration (q g : Nat) where
   head : Int
   tape : Tape g
 
-/-- The initial tape contains the input from position zero onward. -/
-def initialConfiguration (M : DTM q g) (input : Input) :
+/--
+Construct an initial configuration from only the initial state and the
+alphabet bound. This is shared by deterministic and nondeterministic
+machines so their input conventions are definitionally identical.
+-/
+def initialConfigurationFrom (alphabetLowerBound : 3 ≤ g)
+    (initialState : Fin q) (input : Input) :
     Configuration q g :=
-  { state := M.initialState
+  { state := initialState
     head := 0
     tape := fun position =>
       if 0 ≤ position then
         match input[position.toNat]? with
-        | some bit => encodeBit M bit
-        | none => blankSymbol M
+        | some bit =>
+            if bit then
+              ⟨2, Nat.lt_of_lt_of_le (by decide : 2 < 3) alphabetLowerBound⟩
+            else
+              ⟨1, Nat.lt_of_lt_of_le (by decide : 1 < 3) alphabetLowerBound⟩
+        | none =>
+            ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) alphabetLowerBound⟩
       else
-        blankSymbol M }
+        ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) alphabetLowerBound⟩
+
+/-- The initial tape contains the input from position zero onward. -/
+def initialConfiguration (M : DTM q g) (input : Input) :
+    Configuration q g :=
+  initialConfigurationFrom M.alphabetLowerBound M.initialState input
 
 @[simp]
 theorem initialConfiguration_state (M : DTM q g) (input : Input) :

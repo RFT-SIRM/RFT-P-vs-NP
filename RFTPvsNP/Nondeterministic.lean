@@ -29,7 +29,7 @@ def NTM.asDTM (M : NTM q g) : DTM q g where
 /-- Initial configuration for a nondeterministic machine. -/
 def NTM.initialConfig (M : NTM q g) (input : Input) :
     Configuration q g :=
-  RFTPvsNP.initialConfiguration M.asDTM input
+  initialConfigurationFrom M.alphabetLowerBound M.initialState input
 
 /--
 Possible one-step successors. Terminal and stuck configurations have a
