@@ -757,50 +757,230 @@ theorem encodeInputWitness_length (input witness : Input) :
   simp [encodeInputWitness, List.length_append]
   omega
 
-/-- Run the flat certificate verifier on a single encoded instance/witness string. -/
+/-- Every halting NTM configuration has only its self-loop successor. -/
+theorem NTM.nextConfigurations_eq_singleton_of_halting
+    (M : NTM q g) (cfg : Configuration q g)
+    (hHalting : M.IsHaltingConfiguration cfg) :
+    M.nextConfigurations cfg = [cfg] := by
+  rcases hHalting with hTerminal | hStuck
+  · change
+      cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
+      at hTerminal
+    simp [NTM.nextConfigurations, hTerminal]
+  · by_cases hTerminal :
+        cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
+    · simp [NTM.nextConfigurations, hTerminal]
+    · simp [NTM.nextConfigurations, hTerminal, hStuck]
+
+/-- Concatenate two exact-length NTM paths with a common endpoint. -/
+theorem NTMPath.append
+    (M : NTM q g) {first second : Nat}
+    {start middle final : Configuration q g}
+    (hFirst : NTMPath M first start middle)
+    (hSecond : NTMPath M second middle final) :
+    NTMPath M (first + second) start final := by
+  induction hFirst generalizing final with
+  | zero cfg =>
+      simpa using hSecond
+  | @succ steps cfg next middle hNext hRest ih =>
+      exact NTMPath.succ hNext (ih hSecond)
+
+/-- Split a path after a prescribed prefix length. -/
+theorem NTMPath.split
+    (M : NTM q g) (first second : Nat)
+    {start final : Configuration q g}
+    (hPath : NTMPath M (first + second) start final) :
+    ∃ middle,
+      NTMPath M first start middle ∧
+        NTMPath M second middle final := by
+  induction first generalizing start with
+  | zero =>
+      exact ⟨start, NTMPath.zero start, by simpa using hPath⟩
+  | succ first ih =>
+      cases hPath with
+      | succ hNext hRest =>
+          obtain ⟨middle, hPrefix, hSuffix⟩ := ih hRest
+          exact ⟨middle, NTMPath.succ hNext hPrefix, hSuffix⟩
+
+/-- A path cannot leave a halting configuration. -/
+theorem NTMPath.final_eq_of_halting
+    (M : NTM q g) (cfg : Configuration q g)
+    (hHalting : M.IsHaltingConfiguration cfg)
+    {steps : Nat} {final : Configuration q g}
+    (hPath : NTMPath M steps cfg final) :
+    final = cfg := by
+  induction hPath with
+  | zero cfg =>
+      rfl
+  | @succ steps cfg next final hNext hRest ih =>
+      have hNextEq : next = cfg := by
+        rw [M.nextConfigurations_eq_singleton_of_halting cfg hHalting]
+          at hNext
+        simpa using hNext
+      subst next
+      exact ih
+
+/--
+For an NTM decider, an accepting path of any finite length is equivalent
+to an accepting path at the machine's time bound. After that bound every
+path is already terminal or stuck, so no later accepting state can appear.
+-/
+theorem NTMDecidesWithin.acceptingPath_anyLength_iff
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hDecides : NTMDecidesWithin M L time) (input : Input) :
+    L input ↔
+      ∃ steps final,
+        NTMPath M steps (M.initialConfig input) final ∧
+          final.state = M.acceptingState := by
+  constructor
+  · intro hMem
+    obtain ⟨final, hPath, hAccept⟩ := (hDecides input).2.mp hMem
+    exact ⟨time input.length, final, hPath, hAccept⟩
+  · rintro ⟨steps, final, hPath, hAccept⟩
+    by_cases hLong : time input.length ≤ steps
+    · have hAdd :
+          time input.length + (steps - time input.length) = steps := by
+        omega
+      have hBudgetPath :
+          NTMPath M
+            (time input.length + (steps - time input.length))
+            (M.initialConfig input) final := by
+        simpa [hAdd] using hPath
+      obtain ⟨middle, hPrefix, hSuffix⟩ :=
+        NTMPath.split M (time input.length)
+          (steps - time input.length) hBudgetPath
+      have hMiddleHalting := (hDecides input).1 middle hPrefix
+      have hFinalEq :=
+        NTMPath.final_eq_of_halting M middle hMiddleHalting hSuffix
+      have hMiddleAccept : middle.state = M.acceptingState := by
+        rw [hFinalEq] at hAccept
+        exact hAccept
+      exact (hDecides input).2.mpr ⟨middle, hPrefix, hMiddleAccept⟩
+    · have hExtra : steps + (time input.length - steps) =
+          time input.length := by
+        omega
+      obtain ⟨tail, hTail⟩ :=
+        M.exists_path (time input.length - steps) final
+      have hFinalHalting : M.IsHaltingConfiguration final := by
+        apply Or.inl
+        change
+          final.state = M.acceptingState ∨
+            final.state = M.rejectingState
+        exact Or.inl hAccept
+      have hTailEq :=
+        NTMPath.final_eq_of_halting M final hFinalHalting hTail
+      have hPadded := NTMPath.append hPath hTail
+      have hBudgetPath : NTMPath M (time input.length)
+          (M.initialConfig input) final := by
+        simpa [hExtra, hTailEq] using hPadded
+      exact (hDecides input).2.mpr ⟨final, hBudgetPath, hAccept⟩
+
+/-- A flat Boolean path witness without an externally supplied step count. -/
+def NTM.verifyFlatBitPathWitness (M : NTM q g)
+    (input : Input) (flat : List Bool) : Bool :=
+  match M.decodeFlatBitPathCertificate flat with
+  | none => false
+  | some blocks => M.verifyBitPathCertificate input blocks
+
+/-- Soundness of flat-witness verification for a path of its decoded length. -/
+theorem NTM.verifyFlatBitPathWitness_sound (M : NTM q g)
+    (input : Input) (flat : List Bool)
+    (hVerify : M.verifyFlatBitPathWitness input flat = true) :
+    ∃ steps final,
+      NTMPath M steps (M.initialConfig input) final ∧
+        final.state = M.acceptingState := by
+  unfold NTM.verifyFlatBitPathWitness at hVerify
+  cases hDecode : M.decodeFlatBitPathCertificate flat with
+  | none =>
+      simp [hDecode] at hVerify
+  | some blocks =>
+      have hBlockVerify :
+          M.verifyBitPathCertificate input blocks = true := by
+        simpa [hDecode] using hVerify
+      obtain ⟨final, hPath, hAccept⟩ :=
+        M.verifyBitPathCertificate_sound input blocks hBlockVerify
+      exact ⟨blocks.length, final, hPath, hAccept⟩
+
+/--
+An accepting NTM path of any finite length exists iff a flat Boolean
+certificate is accepted by the functional flat-witness verifier.
+-/
+theorem NTM.acceptingPath_iff_verifyFlatBitPathWitness
+    (M : NTM q g) (input : Input) :
+    (∃ steps final,
+      NTMPath M steps (M.initialConfig input) final ∧
+        final.state = M.acceptingState) ↔
+    ∃ flat : List Bool,
+      M.verifyFlatBitPathWitness input flat = true := by
+  constructor
+  · rintro ⟨steps, final, hPath, hAccept⟩
+    obtain ⟨blocks, hLength, hVerify⟩ :=
+      (NTM.acceptingPath_iff_verifyBitPathCertificate
+        M input steps).mp ⟨final, hPath, hAccept⟩
+    refine ⟨M.flattenBitPathCertificate blocks, ?_⟩
+    unfold NTM.verifyFlatBitPathWitness
+    rw [NTM.decodeFlatBitPathCertificate_flatten]
+    exact hVerify
+  · rintro ⟨flat, hVerify⟩
+    exact M.verifyFlatBitPathWitness_sound input flat hVerify
+
+/-- For an NTM decider, flat-witness verification exactly characterizes membership. -/
+theorem NTMDecidesWithin.acceptingFlatBitPathWitness_iff
+    (M : NTM q g) (L : Language) (time : Nat → Nat)
+    (hDecides : NTMDecidesWithin M L time) (input : Input) :
+    L input ↔
+      ∃ flat : List Bool,
+        M.verifyFlatBitPathWitness input flat = true := by
+  exact
+    (NTMDecidesWithin.acceptingPath_anyLength_iff
+      M L time hDecides input).trans
+      (NTM.acceptingPath_iff_verifyFlatBitPathWitness M input)
+
+/--
+Run the flat path-witness verifier on one self-delimiting binary encoding
+of the original instance and its certificate.
+-/
 def NTM.verifyEncodedInputWitness (M : NTM q g)
-    (time : Nat → Nat) (encoded : List Bool) : Bool :=
+    (encoded : List Bool) : Bool :=
   match decodeInputWitness encoded with
   | none => false
   | some (input, witness) =>
-      M.verifyFlatBitPathCertificate input (time input.length) witness
+      M.verifyFlatBitPathWitness input witness
 
-/-- Canonical input/witness serialization preserves flat verification. -/
+/-- Canonical input/witness serialization preserves flat-witness verification. -/
 theorem NTM.verifyEncodedInputWitness_encode (M : NTM q g)
-    (time : Nat → Nat) (input witness : Input) :
-    M.verifyEncodedInputWitness time (encodeInputWitness input witness) =
-      M.verifyFlatBitPathCertificate input (time input.length) witness := by
+    (input witness : Input) :
+    M.verifyEncodedInputWitness (encodeInputWitness input witness) =
+      M.verifyFlatBitPathWitness input witness := by
   simp [NTM.verifyEncodedInputWitness, decodeInputWitness_encode]
 
 /--
-For a fixed instance, acceptance by the NTM decider is equivalent to the
-existence of a self-delimiting single-string input/witness encoding accepted
-by the functional verifier.
+For an NTM decider, language membership is equivalent to the existence of
+a single self-delimiting binary string accepted by the functional verifier.
 -/
 theorem NTMDecidesWithin.acceptingEncodedInputWitness_iff
     (M : NTM q g) (L : Language) (time : Nat → Nat)
     (hDecides : NTMDecidesWithin M L time) (input : Input) :
     L input ↔
       ∃ witness : List Bool,
-        M.verifyEncodedInputWitness time
+        M.verifyEncodedInputWitness
           (encodeInputWitness input witness) = true := by
   constructor
   · intro hMem
     obtain ⟨witness, hVerify⟩ :=
-      (NTMDecidesWithin.acceptingFlatBitCertificate_iff
+      (NTMDecidesWithin.acceptingFlatBitPathWitness_iff
         M L time hDecides input).mp hMem
     exact ⟨witness, by
       rw [NTM.verifyEncodedInputWitness_encode]
       exact hVerify⟩
   · rintro ⟨witness, hVerify⟩
     have hFlat :
-        M.verifyFlatBitPathCertificate input (time input.length) witness = true := by
+        M.verifyFlatBitPathWitness input witness = true := by
       rw [← NTM.verifyEncodedInputWitness_encode]
       exact hVerify
     exact
-      (NTMDecidesWithin.acceptingFlatBitCertificate_iff
+      (NTMDecidesWithin.acceptingFlatBitPathWitness_iff
         M L time hDecides input).mpr ⟨witness, hFlat⟩
-
 
 /-- Every natural power of a base at least one is at least one. -/
 theorem one_le_pow_of_one_le (base exponent : Nat)
@@ -870,7 +1050,20 @@ theorem NTMDecidesWithin.exists_polynomial_encoded_input_witness
           2 * base ^ (k + 1) + c * base ^ (k + 1) :=
         Nat.add_le_add hLinearBound hWitnessBound'
       _ = (2 + c) * base ^ (k + 1) := by ring
-  · rw [NTM.verifyEncodedInputWitness_encode]
-    exact hVerify
+  · have hFlat : M.verifyFlatBitPathWitness input witness = true := by
+      unfold NTM.verifyFlatBitPathWitness
+      unfold NTM.verifyFlatBitPathCertificate at hVerify
+      cases hDecode : M.decodeFlatBitPathCertificate witness with
+      | none =>
+          simp [hDecode] at hVerify
+      | some blocks =>
+          have hAnd :
+              decide (blocks.length = time input.length) &&
+                M.verifyBitPathCertificate input blocks = true := by
+            simpa [hDecode] using hVerify
+          have hReplay := (Bool.and_eq_true.mp hAnd).2
+          simp [hDecode, hReplay]
+    rw [NTM.verifyEncodedInputWitness_encode]
+    exact hFlat
 
 end RFTPvsNP
