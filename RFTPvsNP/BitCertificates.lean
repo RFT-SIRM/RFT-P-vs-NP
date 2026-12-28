@@ -154,8 +154,11 @@ theorem NTM.encodePathCertificate_bitLength (M : NTM q g)
   | nil =>
       simp [NTM.encodePathCertificate, NTMBitPathCertificate.bitLength]
   | cons choice rest ih =>
+      have hWidth : NTMActionBitBlock.width q g ≠ 0 := by
+        dsimp [NTMActionBitBlock.width]
+        omega
       simp [NTM.encodePathCertificate, NTMBitPathCertificate.bitLength,
-        ih, Nat.mul_succ]
+        ih, Nat.mul_succ, hWidth]
 
 /--
 Every accepted input of a polynomial-time NTM has an injectively encoded
