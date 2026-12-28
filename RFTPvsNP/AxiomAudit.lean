@@ -51,6 +51,14 @@ import RFTPvsNP
 #print axioms RFTPvsNP.decodeInputWitness_encode
 #print axioms RFTPvsNP.encodeInputWitness_length
 #print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_encode
+#print axioms RFTPvsNP.NTM.nextConfigurations_eq_singleton_of_halting
+#print axioms RFTPvsNP.NTMPath.append
+#print axioms RFTPvsNP.NTMPath.split
+#print axioms RFTPvsNP.NTMPath.final_eq_of_halting
+#print axioms RFTPvsNP.NTMDecidesWithin.acceptingPath_anyLength_iff
+#print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_sound
+#print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyFlatBitPathWitness
+#print axioms RFTPvsNP.NTMDecidesWithin.acceptingFlatBitPathWitness_iff
 #print axioms RFTPvsNP.NTMDecidesWithin.acceptingEncodedInputWitness_iff
 #print axioms RFTPvsNP.one_le_pow_of_one_le
 #print axioms RFTPvsNP.le_pow_succ_of_one_le
