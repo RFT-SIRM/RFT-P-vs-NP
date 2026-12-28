@@ -33,6 +33,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_bit_certificate
 
 #print axioms RFTPvsNP.decodeFinOneHot_encodeFinOneHot
+#print axioms RFTPvsNP.decodeFinOneHot_sound
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
 #print axioms RFTPvsNP.decodeNTMActionBitBlock_encode
 #print axioms RFTPvsNP.NTM.decodeBitPathCertificate_encode
