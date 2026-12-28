@@ -85,6 +85,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_oneInput
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_blankInput
 #print axioms RFTPvsNP.NTM.verifierControlProgram
+#print axioms RFTPvsNP.NTM.oneTapeVerifier
 #print axioms RFTPvsNP.compileVerifierProgram_transition
 #print axioms RFTPvsNP.compileVerifierProgram_initialState
 #print axioms RFTPvsNP.NTM.oneTapeVerifier_initialState
