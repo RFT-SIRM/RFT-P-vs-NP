@@ -42,7 +42,16 @@ theorem decodeFinOneHot_encodeFinOneHot {n : Nat} (index : Fin n) :
           simp [decodeFinOneHot, encodeFinOneHot,
             allFalseFin_const_false]
       | succ index =>
-          simp [decodeFinOneHot, encodeFinOneHot, ih]
+          have hNotZero : (0 : Fin (n + 1)) ≠ Fin.succ index := by
+            intro h
+            have hVal := congrArg Fin.val h
+            simp at hVal
+            omega
+          have hTail :
+              (fun i : Fin n => decide (i = index)) =
+                encodeFinOneHot index := rfl
+          simp [decodeFinOneHot, encodeFinOneHot, hNotZero,
+            hTail, ih index]
 
 /-- Decode the three canonical movement indices. -/
 def decodeMoveIndex (index : Fin 3) : Move :=
