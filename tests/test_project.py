@@ -40,9 +40,33 @@ class ProjectBaselineTests(unittest.TestCase):
             "def DecidesWithin",
             "def InP",
             "def P",
+            "theorem P_complement_closed",
         ):
             with self.subTest(declaration=declaration):
                 self.assertIn(declaration, source)
+        self.assertNotIn("sorry", source)
+        self.assertNotIn("admit", source)
+
+    def test_nondeterministic_model_and_np_contract_exist(self) -> None:
+        source = (ROOT / "RFTPvsNP" / "Nondeterministic.lean").read_text(encoding="utf-8")
+        for declaration in (
+            "structure NTM",
+            "def NTM.nextConfigurations",
+            "inductive NTMPath",
+            "theorem NTM.exists_path",
+            "def NTMDecidesWithin",
+            "def InNP",
+            "def NP",
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, source)
+        self.assertNotIn("sorry", source)
+        self.assertNotIn("admit", source)
+
+    def test_deterministic_class_embeds_into_np(self) -> None:
+        source = (ROOT / "RFTPvsNP" / "DeterministicEmbedding.lean").read_text(encoding="utf-8")
+        self.assertIn("theorem P_subset_NP", source)
+        self.assertIn("theorem DTM.decidesWithin_asNTM", source)
         self.assertNotIn("sorry", source)
         self.assertNotIn("admit", source)
 

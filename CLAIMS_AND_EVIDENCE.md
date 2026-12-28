@@ -27,8 +27,11 @@ For formal claims record the exact declaration, proposition or definition, hypot
 | BASE-001 | Binary input and language base types exist in Lean | FORMALIZED | Base types passed the pinned Lean build. |
 | TM-001 | Deterministic one-tape configuration, transition, and bounded-run semantics are defined in Lean | FORMALIZED | Machine definitions and local semantics compile on the pinned toolchain; no multi-tape equivalence theorem. |
 | P-001 | P is defined via the selected deterministic machine model and polynomial transition bounds | FORMALIZED | Definition and decider contract compile; no separation or completeness result. |
-| P-COMP-001 | The selected class P is closed under language complement | FORMALIZED | P_complement_closed is kernel-checked; accept/reject swapping preserves the transition run and time bound. |
-| AXIOM-001 | Selected formal declarations have recorded axiom dependencies | FORMALIZED | languageComplement: none; run_stays_terminal: propext; mem_P_iff: propext, Classical.choice; reject_iff_not_accept: none; complement-closure declarations: propext, Classical.choice. |
+| P-COMP-001 | The selected class P is closed under language complement | FORMALIZED | P_complement_closed is kernel-checked. |
+| NTM-001 | Finitely branching nondeterministic machine and exact-length path semantics are defined | FORMALIZED | NTMPath, successor existence, and all-path terminality contract compile; no verifier equivalence yet. |
+| NP-DEF-001 | NP is defined by polynomially bounded finite-branching NTM acceptance | FORMALIZED | Machine-based definition only; equivalence with polynomial-time verifiers is open. |
+| P-NP-001 | P is a subset of NP | FORMALIZED | P_subset_NP is kernel-checked by singleton-branch embedding of DTM into NTM. |
+| AXIOM-001 | Selected formal declarations have recorded axiom dependencies | FORMALIZED | languageComplement: none; run_stays_terminal: propext; mem_P_iff: propext, Classical.choice; reject_iff_not_accept: none; complement closure: propext, Classical.choice; NTM path/existence and P_subset_NP declarations: propext, Classical.choice, Quot.sound. |
 | SAT-001 | SAT is NP-complete under the project encoding | NOT_STARTED | Cook-Levin formalization is absent. |
 | ARITHION-001 | ARITHION v0.2.1 is pinned as optional tooling | PINNED_NOT_INTEGRATED | No adapter or P/NP theorem is claimed. |
 | BARRIER-001 | Known proof barriers are source-audited | NOT_STARTED | Bibliography exists; theorem-level analysis remains open. |

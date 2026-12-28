@@ -30,11 +30,11 @@ This repository is a rigorous, reproducible research programme. It does not clai
 
 ## Formal foundation
 
-The Lean development defines finite binary inputs and decision languages, a deterministic one-tape Turing-machine model with a two-sided tape, bounded execution, a polynomial time-bound predicate, a decider contract, and P relative to that model.
+The Lean development defines a deterministic one-tape Turing-machine model, bounded execution, polynomial time, and P. It proves closure of P under complement.
 
-It also proves that the defined class P is closed under language complement: swapping the accepting and rejecting states preserves the machine's transition run and polynomial time bound. The exact axiom and CI record is in docs/VERIFICATION_SNAPSHOT.md.
+The repository also defines a finitely branching nondeterministic Turing-machine model with exact-length computation paths, existential acceptance, and an all-path polynomial time bound. It proves that every deterministic polynomial-time language is in NP by embedding a DTM as a singleton-branch NTM.
 
-Nondeterministic computation, the NP verifier equivalence, polynomial reductions, SAT, and Cook-Levin remain the next formal foundations. See docs/FORMAL_MODEL.md and ROADMAP.md.
+The exact Lean build and axiom record is in docs/VERIFICATION_SNAPSHOT.md. The path-certificate/verifier characterization of NP is still open.
 
 ## Computational architecture
 
@@ -42,10 +42,10 @@ Lean carries definitions and universal proof obligations. ARITHION is pinned as 
 
 ## Research programme
 
-The sequence is: fix machine semantics; formalize P and NP; prove the verifier characterization; build SAT and Cook-Levin; audit known barriers; select one proof-critical route; use exact computation only where relevant; formalize the critical argument; and independently reproduce it.
+The next stage is to encode accepting NTM paths as finite certificates, prove a polynomial witness-length bound, build a deterministic verifier, and prove its polynomial runtime. After that, formalize reductions and SAT / Cook-Levin, audit known barriers, and choose one proof-critical route.
 
 See RESEARCH_PROGRAM.md, CHARTER.md, METHODOLOGY.md, and LITERATURE_MAP.md.
 
 ## Current status
 
-**R1 and R2 — deterministic machine semantics, the definition of P, and complement closure — are formally built and passed CI.** Nondeterministic computation and the NP verifier theorem are next. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.
+**R1-R3 — deterministic and nondeterministic machine foundations, and P subset NP — are formally built and passed CI.** The verifier characterization is the next formal target. No resolution of P versus NP is claimed. The live claim ledger is CLAIMS_AND_EVIDENCE.md.

@@ -28,9 +28,26 @@ The theorem P_complement_closed is kernel-checked. Given a machine deciding a la
 
 Therefore the swapped machine decides the complement with the same time bound. This proves closure of P under language complement for the selected machine model.
 
-## Nondeterministic polynomial time
+## Nondeterministic machine model and NP
 
-The next formal stage will define nondeterministic transitions and finite computation paths. Acceptance is intended to be existential over paths, while the polynomial time bound applies to every path. The equivalence with polynomial-time certificate verification will be proved in both directions.
+RFTPvsNP/Nondeterministic.lean defines a finitely branching one-tape nondeterministic machine. Each state/symbol pair has a finite list of possible transition actions. The tape, input encoding, state/alphabet conventions, and terminal states match the deterministic model.
+
+The successor relation chooses one element of the finite transition list. Terminal configurations self-loop so shorter halting computations can be padded to a common time budget. A stuck nonterminal configuration also self-loops, but it remains nonterminal; the decider contract therefore rejects a machine if any such path is still stuck at the time limit.
+
+NTMPath describes exact-length computation paths. Lean proves that every finite time budget admits at least one path. NTMDecidesWithin requires both:
+- every path of the full time-bound length ends in an accepting or rejecting state;
+- an input belongs to the language exactly when at least one path ends in the accepting state.
+
+InNP and NP are defined from this finite-branching machine model and polynomial bounds. This is the machine-based definition used by the project. The equivalence with polynomial-time certificate verifiers is **not yet proved**.
+
+## Deterministic machines embed into NP
+
+Deterministic machines are embedded as nondeterministic machines with zero or one successor for each state/symbol pair. Lean proves that every path in this embedding has exactly the same endpoint as the original deterministic run. It follows that
+[
+mathbf Psubseteqmathbf{NP}.
+]
+
+This is a kernel-checked inclusion theorem for the project’s selected machine definitions. It does not prove the reverse inclusion or decide whether P equals NP.
 
 ## Reductions and SAT
 
@@ -47,9 +64,10 @@ A Boolean circuit family is non-uniform; P/poly is distinct from uniform P. A pr
 1. Binary inputs and languages.
 2. Deterministic machine configurations and transitions.
 3. Bounded execution, deciders, polynomial bounds, P, and complement closure.
-4. Nondeterministic acceptance and verifier characterization.
-5. Polynomial-time reductions.
-6. SAT encoding and Cook-Levin.
-7. One proof-critical lower-bound or algorithmic route.
+4. Nondeterministic paths, all-path time bounds, NP, and P subset NP.
+5. Polynomial-time verifier characterization of NP.
+6. Polynomial-time reductions.
+7. SAT encoding and Cook-Levin.
+8. One proof-critical lower-bound or algorithmic route.
 
-Items 1-3 are currently represented in Lean. Nondeterministic computation and verifier equivalence remain open.
+Items 1-4 are represented in Lean. The verifier equivalence, reductions, and SAT foundation remain open.
