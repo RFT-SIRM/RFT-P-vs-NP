@@ -177,9 +177,9 @@ theorem decodeFinBitsPrefix_encode_append (n : Nat)
     (bits : Fin n → Bool) (suffix : List Bool) :
     decodeFinBitsPrefix n (encodeFinBits n bits ++ suffix) =
       some (bits, suffix) := by
-  induction n with
+  induction n generalizing suffix with
   | zero =>
-      rfl
+      simp [encodeFinBits, decodeFinBitsPrefix]
   | succ n ih =>
       simp only [encodeFinBits, List.cons_append, decodeFinBitsPrefix]
       rw [ih (fun i => bits i.succ) suffix]
@@ -280,6 +280,7 @@ theorem NTM.flattenBitPathCertificate_length (M : NTM q g)
       simp [NTM.flattenBitPathCertificate,
         flattenNTMActionBitBlock_length, ih,
         NTMActionBitBlock.width, Nat.mul_succ]
+      omega
 
 /-- The fuel parser decodes every flat encoding with sufficient block fuel. -/
 theorem NTM.decodeFlatBitPathCertificateAux_flatten (M : NTM q g)
@@ -305,10 +306,19 @@ theorem NTM.decodeFlatBitPathCertificateAux_flatten (M : NTM q g)
             rw [NTM.flattenBitPathCertificate_length M (block :: rest)] at hBound
             simp only [List.length_cons, Nat.mul_succ] at hBound
             omega
-          simp [NTM.decodeFlatBitPathCertificateAux,
-            NTM.flattenBitPathCertificate,
-            decodeFlatNTMActionBitBlockPrefix_flatten_append,
-            ih fuel hRestBound]
+          change
+            (match decodeFlatNTMActionBitBlockPrefix q g
+                (flattenNTMActionBitBlock q g block ++
+                  M.flattenBitPathCertificate rest) with
+            | none => none
+            | some (parsed, suffix) =>
+                match M.decodeFlatBitPathCertificateAux fuel suffix with
+                | none => none
+                | some parsedRest => some (parsed :: parsedRest)) =
+              some (block :: rest)
+          rw [decodeFlatNTMActionBitBlockPrefix_flatten_append]
+          rw [ih fuel hRestBound]
+          rfl
 
 /-- Flattening a block certificate and parsing it recovers every block. -/
 theorem NTM.decodeFlatBitPathCertificate_flatten (M : NTM q g)
