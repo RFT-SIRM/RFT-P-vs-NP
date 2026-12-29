@@ -3298,7 +3298,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
   let initialSteps := 2 * (suffix.length + 1) + 1
   let delimiterSteps := input.length + 1
   obtain ⟨atDelimiter, hInitialRun, hLocatePhase, hLocateHead,
-      hRaw, hInitialSteps⟩ :=
+      hRaw, hInitialSteps, hInitialCursor, hInitialNoCursor⟩ :=
     VerifierConfiguration.run_initial_reaches_locateDelimiter
       M first suffix
   have hInitialRunEncoded :
