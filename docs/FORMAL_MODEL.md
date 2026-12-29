@@ -85,6 +85,10 @@ Finally, `NTMDecidesWithin.exists_polynomial_encoded_input_witness` combines the
 
 The checked simulation results include `NTM.decodeVerifierConfiguration_initial`, `NTM.oneTapeVerifier_step_simulation`, and `NTM.oneTapeVerifier_run_simulation`. They show that the compiled DTM's initial tape and bounded transitions decode to the structured program's initial configuration and bounded execution. This is a local implementation/simulation result. It does **not** yet prove that the machine accepts exactly when `NTM.verifyEncodedInputWitness` accepts, nor does it provide a polynomial upper bound on DTM transitions or tape scans.
 
+A separate arithmetic result bounds the simulated NTM head and the abstract witness cursor. Every NTM transition changes the head by at most one cell, so after t steps from head position zero the head is at most t. Since accepting and rejecting states are distinct, q >= 2; the model also requires g >= 3. Therefore each action block has width q + g + 4 >= 9. For t > 0, the abstract cursor offset n + t(q + g + 4), where n is the instance length, is strictly greater than the final NTM head position. The declarations are `NTM.nextConfigurations_head_bounds`, `NTMPath.head_bounds`, `NTMActionBitBlock.width_ge_nine`, and `NTMPath.head_before_witness_cursor`.
+
+This proves the arithmetic separation needed by the intended rightward return scan, conditional on the cursor being at that abstract offset and the physical work-head marker matching the NTM head. It does **not** yet prove that the physical `origin`, `rawCursor`, and `workHead` markers maintain those positions through initialization and every control phase. That marker-position invariant, end-to-end acceptance equivalence, and a polynomial DTM transition bound remain open.
+
 
 ## Deterministic machines embed into NP
 

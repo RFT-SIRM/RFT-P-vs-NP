@@ -6,7 +6,7 @@
 | R1 | Binary language and deterministic machine semantics | COMPLETE | Deterministic machine, tape-update, transition, and terminal-run model built in Lean |
 | R2 | Polynomial time, deterministic P, and complement closure | COMPLETE | P definition and P-complement theorem passed Lean CI |
 | R3 | Nondeterministic model, exact paths, and P subset NP | COMPLETE | Finite-branch NTM, path existence, deterministic embedding, and P_subset_NP passed CI on a60dfd6 |
-| R4 | NP certificate/verifier characterization | IN_PROGRESS | Injective encoding, flat parser, arbitrary-length accepting-path verifier, one-string input/witness format, semantic NTM/functional-verifier equivalence, polynomial witness size, a one-tape DTM candidate, and local step/run simulation are formalized; end-to-end DTM acceptance equivalence and polynomial runtime remain |
+| R4 | NP certificate/verifier characterization | IN_PROGRESS | Injective encoding, flat parser, arbitrary-length accepting-path verifier, one-string input/witness format, semantic NTM/functional-verifier equivalence, polynomial witness size, a one-tape DTM candidate, local step/run simulation, and an arithmetic head/cursor separation lemma are formalized; physical marker-position correspondence, end-to-end DTM acceptance equivalence, and polynomial runtime remain |
 | R5 | Polynomial-time reductions, SAT encoding, Cook-Levin | NOT_STARTED | NP-completeness and P=NP iff SAT in P |
 | R6 | Relativization / natural proofs / algebrization audit | NOT_STARTED | Source-pinned barrier matrix |
 | R7 | Candidate route selection | NOT_STARTED | One proof-critical target and dependency graph |
@@ -21,7 +21,7 @@
 3. **COMPLETE:** Add a total decoder for structured fixed-width blocks, reject malformed encodings, and prove verifier soundness/equivalence with accepting NTM paths.
 4. **COMPLETE:** Flatten the block certificate into `List Bool`; parse fixed-width blocks with an exact-length prefix decoder; prove flat verifier soundness, accepting-path equivalence, and polynomial witness-size bounds.
 5. **COMPLETE:** Define and prove the round trip for the self-delimiting single-string encoding `1^|x| 0 x w`; prove that a time-independent functional verifier accepts exactly the instances with an accepting NTM path, and that accepted encoded witnesses have polynomial length.
-6. **COMPLETE:** Define the finite-control one-tape DTM candidate and prove its local step/run simulation against the structured verifier program.
+6. **COMPLETE:** Define the finite-control one-tape DTM candidate, prove its local step/run simulation against the structured verifier program, and formalize the arithmetic head/cursor separation bound. The physical marker-position correspondence remains part of the end-to-end proof.
 7. Prove that the compiled DTM accepts exactly the strings accepted by `NTM.verifyEncodedInputWitness`.
 8. Prove a polynomial transition-time bound, including input initialization, tape scans, block parsing, and path replay.
 9. Establish the polynomial-time deterministic-verifier / NTM characterization for the selected machine model.
