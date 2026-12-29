@@ -3849,8 +3849,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
   have hRawFuture₅ :
       (cfg₅.tape (dataPosition + 1)).rawValue =
         (cfg₄.tape (dataPosition + 1)).rawValue := by
-    rw [hHead₄Data]
-    exact hAdvanceRawHead
+    simpa [hHead₄Data] using hAdvanceRawHead
   have hRawFutureFinal :
       (final.tape (dataPosition + 1)).rawValue =
         (cfg.tape (dataPosition + 1)).rawValue := by
@@ -3867,14 +3866,15 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
   have hPrefixEndTrack₂ :
       ∀ position,
         (cfg₂.tape position).hasMarker M .prefixEnd =
+          (cfg₁.tape position).hasMarker M .prefixEnd := by
+    intro position
+    exact hOther₂ .prefixEnd (by decide) position
+  have hPrefixEndTrack₁ :
+      ∀ position,
+        (cfg₁.tape position).hasMarker M .prefixEnd =
           (cfg.tape position).hasMarker M .prefixEnd := by
     intro position
-    calc
-      (cfg₂.tape position).hasMarker M .prefixEnd =
-          (cfg₁.tape position).hasMarker M .prefixEnd :=
-        hOther₂ .prefixEnd (by decide) position
-      _ = (cfg.tape position).hasMarker M .prefixEnd :=
-        hOther₁ .prefixEnd (by decide) position
+    exact hOther₁ .prefixEnd (by decide) position
   have hPrefixEndTrack₃ :
       ∀ position,
         (cfg₃.tape position).hasMarker M .prefixEnd =
@@ -3910,8 +3910,8 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         hPrefixEndTrack₃ position
       _ = (cfg₁.tape position).hasMarker M .prefixEnd :=
         hPrefixEndTrack₂ position
-      _ = (cfg.tape position).hasMarker M .prefixEnd := by
-        rfl
+      _ = (cfg.tape position).hasMarker M .prefixEnd :=
+        hPrefixEndTrack₁ position
 
   have hWorkAt₄ :
       (cfg₄.tape dataPosition).workValue M = M.encodeBit bit := by
