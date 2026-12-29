@@ -4608,7 +4608,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     have hAppend := get_append_of_ge
       (List.replicate input.length true)
       (false :: (input ++ witness))
-      (input.length + 1 + i) (by simp)
+      (input.length + 1 + i) (by simp; omega)
     have hSub : input.length + 1 + i -
         (List.replicate input.length true).length = i + 1 := by
       simp
@@ -4821,8 +4821,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       (final.tape (position : Int)).rawValue = (input ++ witness)[i]?
     dsimp [final]
     calc
-      (VerifierConfiguration.run M delimiterSteps atDelimiter).tape
-          (position : Int) |>.rawValue =
+      ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape
+          (position : Int)).rawValue =
         (atDelimiter.tape (position : Int)).rawValue := by
           exact congrArg VerifierTapeSymbol.rawValue hTape
       _ = encoded[position]? := hRaw
