@@ -976,7 +976,7 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                     (encodeVerifierControlState nextControl)
                     (encodeVerifierTapeSymbol g writtenSymbol)
                     movement)) := by
-            unfold VerifierConfiguration.step
+            simp only [decodeVerifierConfiguration, VerifierConfiguration.step]
             rw [hProgram]
             apply Option.some.inj
             apply VerifierConfiguration.ext
