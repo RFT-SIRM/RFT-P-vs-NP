@@ -1127,7 +1127,7 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
   refine ⟨next, ?_, ?_, ?_, hUniqueRaw, hDataGone,
     hOriginPreserved, hWorkHeadPreserved⟩
   · simp [VerifierConfiguration.step, NTM.verifierControlProgram,
-      hPhase, hDataCursorCell, next, writtenCell, moveHead]
+      hPhase, hDataCursorCell, next, writtenCell, original, moveHead]
   · rfl
   · rfl
 
