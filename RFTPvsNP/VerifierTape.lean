@@ -1137,6 +1137,212 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
   · rfl
 
 /--
+The nonterminal copyInput microstep clears the current prefixCursor marker,
+moves one cell right, and enters .advancePrefixCursor. Uniqueness of the
+old prefix cursor implies that it is absent everywhere after the transition;
+all other marker tracks are unchanged.
+-/
+theorem VerifierConfiguration.step_copyInput_clearPrefixCursor
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .copyInput)
+    (hPrefixEnd :
+      (cfg.tape cfg.head).hasMarker M .prefixEnd = false)
+    (hPrefixCursor :
+      (cfg.tape cfg.head).hasMarker M .prefixCursor = true)
+    (hPrefixCursorUnique :
+      ∀ position, (cfg.tape position).hasMarker M .prefixCursor = true →
+        position = cfg.head) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .advancePrefixCursor ∧
+      next.head = moveHead cfg.head .right ∧
+      (∀ position,
+        (next.tape position).hasMarker M .prefixCursor = false) ∧
+      (∀ marker, marker ≠ .prefixCursor → ∀ position,
+        (next.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) := by
+  let original := cfg.tape cfg.head
+  let cleared := original.updateCell M
+    (fun current => current.markPrefixCursor false)
+  let nextControl := { cfg.control with phase := .advancePrefixCursor }
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := moveHead cfg.head .right
+      tape := fun position =>
+        if position = cfg.head then cleared else cfg.tape position }
+  have hPrefixCursorAtHead :
+      (original.toCell M).hasMarker .prefixCursor = true := by
+    simpa [original, VerifierTapeSymbol.hasMarker,
+      VerifierTapeSymbol.toCell] using hPrefixCursor
+  have hPrefixEndAtHead :
+      (original.toCell M).hasMarker .prefixEnd = false := by
+    simpa [original, VerifierTapeSymbol.hasMarker,
+      VerifierTapeSymbol.toCell] using hPrefixEnd
+  have hClearedAtHead :
+      cleared.hasMarker M .prefixCursor = false := by
+    simp [cleared, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+      VerifierTapeCell.markPrefixCursor, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
+  have hOtherAtHead :
+      ∀ marker, marker ≠ .prefixCursor →
+        cleared.hasMarker M marker = original.hasMarker M marker := by
+    intro marker hMarker
+    change
+      ((original.toCell M).setMarker .prefixCursor false).hasMarker marker =
+        (original.toCell M).hasMarker marker
+    simpa [VerifierTapeCell.markPrefixCursor,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      (VerifierTapeCell.hasMarker_setMarker_other
+        (original.toCell M) .prefixCursor marker false hMarker)
+  have hProgram :
+      M.verifierControlProgram cfg.control original =
+        some (nextControl, cleared, .right) := by
+    simp [NTM.verifierControlProgram, hPhase, hPrefixEndAtHead,
+      hPrefixCursorAtHead, nextControl, cleared, original]
+  have hTapeOther :
+      ∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position := by
+    intro position hPosition
+    simp [next, hPosition]
+  have hPrefixCursorGone :
+      ∀ position, (next.tape position).hasMarker M .prefixCursor = false := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hClearedAtHead
+    · cases hOld : (cfg.tape position).hasMarker M .prefixCursor with
+      | false =>
+          simp [next, hPosition, hOld]
+      | true =>
+          exact False.elim (hPosition (hPrefixCursorUnique position hOld))
+  have hOtherPreserved :
+      ∀ marker, marker ≠ .prefixCursor → ∀ position,
+        (next.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker := by
+    intro marker hMarker position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hOtherAtHead marker hMarker
+    · simp [next, hPosition]
+  have hProgramAtHead :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, cleared, .right) := by
+    simpa [original] using hProgram
+  refine ⟨next, ?_, ?_, rfl, hPrefixCursorGone, hOtherPreserved⟩
+  · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
+  · simp [next, nextControl]
+
+/--
+The advancePrefixCursor microstep installs a unique prefixCursor marker at
+the current cell, moves one cell right, and enters .seekDataCursor. All
+other marker tracks remain unchanged.
+-/
+theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .advancePrefixCursor)
+    (hPrefixCursorAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .prefixCursor = false) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .seekDataCursor ∧
+      next.head = moveHead cfg.head .right ∧
+      next.uniqueMarkerAt M .prefixCursor cfg.head ∧
+      (∀ marker, marker ≠ .prefixCursor → ∀ position,
+        (next.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) := by
+  let original := cfg.tape cfg.head
+  let written := original.updateCell M
+    (fun current => current.markPrefixCursor true)
+  let nextControl := { cfg.control with phase := .seekDataCursor }
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := moveHead cfg.head .right
+      tape := fun position =>
+        if position = cfg.head then written else cfg.tape position }
+  have hWrittenAtHead :
+      written.hasMarker M .prefixCursor = true := by
+    simp [written, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+      VerifierTapeCell.markPrefixCursor, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
+  have hOtherAtHead :
+      ∀ marker, marker ≠ .prefixCursor →
+        written.hasMarker M marker = original.hasMarker M marker := by
+    intro marker hMarker
+    change
+      ((original.toCell M).setMarker .prefixCursor true).hasMarker marker =
+        (original.toCell M).hasMarker marker
+    simpa [VerifierTapeCell.markPrefixCursor,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      (VerifierTapeCell.hasMarker_setMarker_other
+        (original.toCell M) .prefixCursor marker true hMarker)
+  have hUniquePrefixCursor :
+      next.uniqueMarkerAt M .prefixCursor cfg.head := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · simpa [next] using hWrittenAtHead
+    · intro position hMarker
+      by_cases hPosition : position = cfg.head
+      · exact hPosition
+      · have hTape : next.tape position = cfg.tape position := by
+          simp [next, hPosition]
+        rw [hTape] at hMarker
+        rw [hPrefixCursorAbsent position] at hMarker
+        contradiction
+  have hOtherPreserved :
+      ∀ marker, marker ≠ .prefixCursor → ∀ position,
+        (next.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker := by
+    intro marker hMarker position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hOtherAtHead marker hMarker
+    · simp [next, hPosition]
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, written, .right) := by
+    simp [NTM.verifierControlProgram, hPhase, nextControl,
+      written, original]
+  refine ⟨next, ?_, ?_, rfl, hUniquePrefixCursor, hOtherPreserved⟩
+  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
+  · simp [next, nextControl]
+
+/--
+At prefixEnd, .copyInput terminates the instance-copy phase and advances
+to the first witness cell, leaving the tape untouched.
+-/
+theorem VerifierConfiguration.step_copyInput_reaches_seekDataCursorForWitness
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .copyInput)
+    (hPrefixEnd :
+      (cfg.tape cfg.head).hasMarker M .prefixEnd = true) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .seekDataCursorForWitness ∧
+      next.head = moveHead cfg.head .right ∧
+      (∀ position, next.tape position = cfg.tape position) := by
+  let nextControl := { cfg.control with phase := .seekDataCursorForWitness }
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := moveHead cfg.head .right
+      tape := cfg.tape }
+  have hPrefixEndAtHead :
+      ((cfg.tape cfg.head).toCell M).hasMarker .prefixEnd = true := by
+    simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      hPrefixEnd
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, cfg.tape cfg.head, .right) := by
+    simp [NTM.verifierControlProgram, hPhase, hPrefixEndAtHead, nextControl]
+  refine ⟨next, ?_, ?_, rfl, ?_⟩
+  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
+  · simp [next, nextControl]
+  · intro position
+    rfl
+
+/--
 The copyDataBit microstep copies the raw bit under the data cursor to the
 work track, preserves the raw input track and every marker except dataCursor,
 and advances the control head to the right.
