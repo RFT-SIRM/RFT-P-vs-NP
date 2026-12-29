@@ -4423,16 +4423,13 @@ theorem VerifierConfiguration.run_copyInput_list
               omega
             refine ⟨currentBit, ?_, ?_⟩
             · simpa using hGet
-            · have hPositionCast :
-                  start + ((tailLength + 2 + (i + 1 : Nat)) : Int) =
-                    start + 1 + ((tailLength + 2 + i : Nat) : Int) := by
-                omega
-              have hTapeAtSamePosition :
+            · have hTapeAtSamePosition :
                   final.tape
                     (start + ((tailLength + 2 + (i + 1 : Nat)) : Int)) =
                   final.tape
-                    (start + 1 + ((tailLength + 2 + i : Nat) : Int)) :=
-                congrArg final.tape hPositionCast
+                    (start + 1 + ((tailLength + 2 + i : Nat) : Int)) := by
+                congr 1
+                omega
               rw [hTapeAtSamePosition]
               exact hWork
 
@@ -4545,7 +4542,7 @@ theorem VerifierConfiguration.run_copyInput_list
           final.head = start + ((bit :: tail).length : Int) := by
         calc
           final.head = start + 1 + (tail.length : Int) := hTailHead
-          _ = start + ((Nat.succ tail.length : Nat) : Int) := by ring_nf
+          _ = start + ((Nat.succ tail.length : Nat) : Int) := by omega
           _ = start + ((bit :: tail).length : Int) := by simp
 
       have hFinalPrefixCursor :
@@ -4553,21 +4550,24 @@ theorem VerifierConfiguration.run_copyInput_list
             (start + ((bit :: tail).length : Int)) := by
         have hIndex :
             start + 1 + (tail.length : Int) =
-              start + ((bit :: tail).length : Int) := by ring_nf
-        simpa [hIndex] using hTailPrefixCursorUnique
+              start + ((bit :: tail).length : Int) := by omega
+        rw [← hIndex]
+        exact hTailPrefixCursorUnique
 
       have hFinalPrefixEnd :
           final.uniqueMarkerAt M .prefixEnd
             (start + ((bit :: tail).length : Int)) := by
         have hIndex :
             start + 1 + (tail.length : Int) =
-              start + ((bit :: tail).length : Int) := by ring_nf
-        simpa [hIndex] using hTailPrefixEndUnique
+              start + ((bit :: tail).length : Int) := by omega
+        rw [← hIndex]
+        exact hTailPrefixEndUnique
 
       have hFinalDataCursor :
           final.uniqueMarkerAt M .dataCursor
             (start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int)) := by
-        simpa [hFinalDataIndex] using hTailDataUnique
+        rw [← hFinalDataIndex]
+        exact hTailDataUnique
 
       exact ⟨final, hRunFinal, hTailPhase, hFinalHead,
         hFinalPrefixCursor, hFinalPrefixEnd, hFinalDataCursor,
