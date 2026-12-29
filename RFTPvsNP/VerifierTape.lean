@@ -3964,7 +3964,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
     rw [hPosition]
     exact hCellBlank
   obtain ⟨cfg₂, hScanRun, hScanPhase, hScanHead,
-      hScanCells, hScanLeft, hScanSteps⟩ :=
+      hScanCells, hScanLeft, hScanEndCell, hScanRight, hScanSteps⟩ :=
     VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
       M cfg₁ 1 suffix (by simp [cfg₁, cfg₀, VerifierControlState.initial])
       (by rfl) hScanBits hBlank
