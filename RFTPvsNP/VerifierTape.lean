@@ -879,14 +879,19 @@ theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
   · rfl
   · intro position
     by_cases hPosition : 0 ≤ position
+    · cases hInput : input[position.toNat]? with
+      | none =>
+          simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
+            initialConfiguration, initialConfigurationFrom, hPosition,
+            decodeVerifierTapeSymbol]
+      | some bit =>
+          cases bit <;>
+            simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
+              initialConfiguration, initialConfigurationFrom, hPosition,
+              decodeVerifierTapeSymbol]
     · simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
         initialConfiguration, initialConfigurationFrom, hPosition,
-        decodeVerifierTapeSymbol_zeroInput,
-        decodeVerifierTapeSymbol_oneInput,
-        decodeVerifierTapeSymbol_blankInput]
-    · simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
-        initialConfiguration, initialConfigurationFrom, hPosition,
-        decodeVerifierTapeSymbol_blankInput]
+        decodeVerifierTapeSymbol]
 
 /--
 One physical DTM transition is exactly one application of the finite
@@ -911,7 +916,8 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
           (decodeVerifierTapeSymbol g (cfg.tape cfg.head)) = none := by
       rw [hControl]
       simp [NTM.verifierControlProgram, VerifierControlState.accepting]
-    simp [hStep, VerifierConfiguration.step, hProgram]
+    simp [decodeVerifierConfiguration, VerifierConfiguration.step,
+      hStep, hProgram]
   · by_cases hReject : cfg.state = M.oneTapeVerifier.rejectingState
     · have hControl :
           decodeVerifierControlState cfg.state =
@@ -926,20 +932,33 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
             (decodeVerifierTapeSymbol g (cfg.tape cfg.head)) = none := by
         rw [hControl]
         simp [NTM.verifierControlProgram, VerifierControlState.rejecting]
-      simp [hStep, VerifierConfiguration.step, hProgram]
+      simp [decodeVerifierConfiguration, VerifierConfiguration.step,
+        hStep, hProgram]
     · have hTransition :=
         compileVerifierProgram_transition M M.verifierControlProgram
           cfg.state (cfg.tape cfg.head)
+      have hMachineTransition :
+          M.oneTapeVerifier.transition cfg.state (cfg.tape cfg.head) =
+            Option.map
+              (fun action =>
+                (encodeVerifierControlState action.1,
+                  encodeVerifierTapeSymbol g action.2.1,
+                  action.2.2))
+              (M.verifierControlProgram
+                (decodeVerifierControlState cfg.state)
+                (decodeVerifierTapeSymbol g (cfg.tape cfg.head))) := by
+        exact hTransition
       cases hProgram :
           M.verifierControlProgram
             (decodeVerifierControlState cfg.state)
             (decodeVerifierTapeSymbol g (cfg.tape cfg.head)) with
       | none =>
           have hStep : step M.oneTapeVerifier cfg = none := by
-            simp [step, hAccept, hReject, hTransition, hProgram]
+            simp [step, hAccept, hReject, hMachineTransition, hProgram]
           have hStructured :
               (decodeVerifierConfiguration M cfg).step M = none := by
-            simp [VerifierConfiguration.step, hProgram]
+            simp [decodeVerifierConfiguration, VerifierConfiguration.step,
+              hProgram]
           simp [hStep, hStructured]
       | some action =>
           rcases action with ⟨nextControl, writtenSymbol, movement⟩
@@ -949,7 +968,7 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                   (encodeVerifierControlState nextControl)
                   (encodeVerifierTapeSymbol g writtenSymbol)
                   movement) := by
-            simp [step, hAccept, hReject, hTransition, hProgram]
+            simp [step, hAccept, hReject, hMachineTransition, hProgram]
           have hDecodedAction :
               decodeVerifierConfiguration M
                   (applyAction cfg
@@ -957,10 +976,11 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                     (encodeVerifierTapeSymbol g writtenSymbol)
                     movement) =
                 (decodeVerifierConfiguration M cfg).step M := by
-            unfold VerifierConfiguration.step
+            simp only [decodeVerifierConfiguration, VerifierConfiguration.step]
             rw [hProgram]
             apply VerifierConfiguration.ext
-            · exact decodeVerifierControlState_encode nextControl
+            · simpa [applyAction] using
+                decodeVerifierControlState_encode nextControl
             · rfl
             · intro position
               by_cases hPosition : position = cfg.head
