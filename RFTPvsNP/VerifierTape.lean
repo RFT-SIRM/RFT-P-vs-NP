@@ -4199,6 +4199,358 @@ marks that cell as the prefix cursor, scanInputEnd converts every remaining
 bit and turns left at the first blank, and returnToPrefix reaches the marked
 first cell. The raw track is unchanged at every input position.
 -/
+/--
+Repeat the one-bit .copyInput cycle over a finite raw input prefix.
+
+The data cursor stays a fixed distance ahead of the prefix cursor. At each
+iteration one raw bit is copied to the work track, the prefix and data
+cursors advance together, the raw suffix at and to the right of the new
+data cursor is preserved, and all work cells strictly left of the current
+data cursor retain their values. These two track invariants are what make
+the induction compositional.
+-/
+theorem VerifierConfiguration.run_copyInput_list
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (tailLength : Nat) (bits : List Bool)
+    (hPhase : cfg.control.phase = .copyInput)
+    (hHead : cfg.head = start)
+    (hPrefixCursor :
+      cfg.uniqueMarkerAt M .prefixCursor start)
+    (hPrefixEnd :
+      cfg.uniqueMarkerAt M .prefixEnd (start + (bits.length : Int)))
+    (hDataCursor :
+      cfg.uniqueMarkerAt M .dataCursor
+        (start + ((tailLength + 2 : Nat) : Int)))
+    (hRawBits : ∀ i, i < bits.length →
+      (cfg.tape (start + ((tailLength + 2 + i : Nat) : Int))).rawValue =
+        bits[i]?) :
+    ∃ final,
+      VerifierConfiguration.run M
+        (bits.length * (2 * tailLength + 7)) cfg = final ∧
+      final.control.phase = .copyInput ∧
+      final.head = start + (bits.length : Int) ∧
+      final.uniqueMarkerAt M .prefixCursor (start + (bits.length : Int)) ∧
+      final.uniqueMarkerAt M .prefixEnd (start + (bits.length : Int)) ∧
+      final.uniqueMarkerAt M .dataCursor
+        (start + ((tailLength + 2 + bits.length : Nat) : Int)) ∧
+      (∀ i, i < bits.length →
+        ∃ bit, bits[i]? = some bit ∧
+          (final.tape
+            (start + ((tailLength + 2 + i : Nat) : Int))).workValue M =
+              M.encodeBit bit) ∧
+      (∀ position,
+        position < start + ((tailLength + 2 : Nat) : Int) →
+          (final.tape position).workValue M =
+            (cfg.tape position).workValue M) ∧
+      (∀ position,
+        start + ((tailLength + 2 + bits.length : Nat) : Int) ≤ position →
+          (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .prefixEnd =
+          (cfg.tape position).hasMarker M .prefixEnd) ∧
+      (∀ i, i < bits.length * (2 * tailLength + 7) →
+        ∃ next, (VerifierConfiguration.run M i cfg).step M = some next) := by
+  induction bits generalizing cfg start with
+  | nil =>
+      rcases hPrefixEnd with ⟨hPrefixEndAt, hPrefixEndUnique⟩
+      rcases hDataCursor with ⟨hDataCursorAt, hDataCursorUnique⟩
+      have hPrefixEndAtStart :
+          cfg.markerAt M .prefixEnd start := by
+        simpa using hPrefixEndAt
+      have hDataCursorAtStart :
+          cfg.uniqueMarkerAt M .dataCursor
+            (start + ((tailLength + 2 : Nat) : Int)) := ⟨
+          hDataCursorAt, hDataCursorUnique⟩
+      refine ⟨cfg, ?_, hPhase, ?_, hPrefixCursor, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · simp [VerifierConfiguration.run]
+      · simpa using hHead
+      · simpa using hPrefixEnd
+      · simpa using hDataCursorAtStart
+      · intro i hi
+        omega
+      · intro position hPosition
+        rfl
+      · intro position hPosition
+        rfl
+      · intro position
+        rfl
+      · intro i hi
+        omega
+  | cons bit tail ih =>
+      rcases hPrefixCursor with ⟨hPrefixCursorAt, hPrefixCursorUnique⟩
+      rcases hPrefixEnd with ⟨hPrefixEndAt, hPrefixEndUnique⟩
+      rcases hDataCursor with ⟨hDataCursorAt, hDataCursorUnique⟩
+      let dataPosition : Int :=
+        start + ((tailLength + 2 : Nat) : Int)
+      have hStartNeEnd :
+          start ≠ start + ((Nat.succ tail.length : Nat) : Int) := by
+        omega
+      have hPrefixEndAtHeadFalse :
+          (cfg.tape start).hasMarker M .prefixEnd = false := by
+        by_cases hValue : (cfg.tape start).hasMarker M .prefixEnd = true
+        · have hPosition := hPrefixEndUnique start hValue
+          exact False.elim (hStartNeEnd hPosition.symm)
+        · cases hMarker : (cfg.tape start).hasMarker M .prefixEnd with
+          | false => rfl
+          | true => exact False.elim (hValue hMarker)
+      have hRawHead :
+          (cfg.tape dataPosition).rawValue = some bit := by
+        simpa [dataPosition] using hRawBits 0 (by simp)
+      obtain ⟨afterCycle, hCycleRun, hCyclePhase, hCycleHead,
+          hCyclePrefixUnique, hCycleDataUnique, hCycleRawAt,
+          hCycleWorkAt, hCycleRawSuffix, hCycleWorkPrefix,
+          hCyclePrefixEndTrack, hCycleSteps⟩ :=
+        VerifierConfiguration.run_copyInput_singleBit_cycle
+          M cfg start tailLength bit hPhase hHead
+          hPrefixEndAtHeadFalse hPrefixCursorAt hPrefixCursorUnique
+          hDataCursorAt hDataCursorUnique hRawHead
+
+      have hCyclePrefixEndUnique :
+          afterCycle.uniqueMarkerAt M .prefixEnd
+            (start + ((Nat.succ tail.length : Nat) : Int)) := by
+        unfold VerifierConfiguration.uniqueMarkerAt
+          VerifierConfiguration.markerAt
+        constructor
+        · have hEndpoint :
+              start + ((Nat.succ tail.length : Nat) : Int) =
+                start + (bits.length : Int) := by
+            simp [List.length]
+          rw [hCyclePrefixEndTrack]
+          simpa [hEndpoint] using hPrefixEndAt
+        · intro position hMarker
+          have hOriginalMarker :
+              (cfg.tape position).hasMarker M .prefixEnd = true := by
+            calc
+              (cfg.tape position).hasMarker M .prefixEnd =
+                  (afterCycle.tape position).hasMarker M .prefixEnd :=
+                (hCyclePrefixEndTrack position).symm
+              _ = true := hMarker
+          exact hPrefixEndUnique position hOriginalMarker
+
+      have hNextEndIndex :
+          start + 1 + (tail.length : Int) =
+            start + ((Nat.succ tail.length : Nat) : Int) := by
+        simp
+      have hNextPrefixEndUnique :
+          afterCycle.uniqueMarkerAt M .prefixEnd
+            (start + 1 + (tail.length : Int)) := by
+        simpa [hNextEndIndex] using hCyclePrefixEndUnique
+
+      have hNextDataIndex :
+          start + 1 + ((tailLength + 2 : Nat) : Int) =
+            start + ((tailLength + 3 : Nat) : Int) := by
+        omega
+      have hNextDataUnique :
+          afterCycle.uniqueMarkerAt M .dataCursor
+            (start + 1 + ((tailLength + 2 : Nat) : Int)) := by
+        simpa [hNextDataIndex] using hCycleDataUnique
+
+      have hTailRawBits :
+          ∀ i, i < tail.length →
+            (afterCycle.tape
+              (start + 1 + ((tailLength + 2 + i : Nat) : Int))).rawValue =
+                tail[i]? := by
+        intro i hi
+        let position :=
+          start + 1 + ((tailLength + 2 + i : Nat) : Int)
+        have hPositionFromCursor :
+            position = dataPosition + 1 + (i : Int) := by
+          dsimp [position, dataPosition]
+          omega
+        have hPositionOriginal :
+            position =
+              start + ((tailLength + 2 + (i + 1 : Nat) : Int)) := by
+          dsimp [position]
+          omega
+        have hPositionRight : dataPosition < position := by
+          rw [hPositionFromCursor]
+          omega
+        calc
+          (afterCycle.tape position).rawValue =
+              (cfg.tape position).rawValue :=
+            hCycleRawSuffix position hPositionRight
+          _ = (cfg.tape
+                (start + ((tailLength + 2 + (i + 1 : Nat)) : Int))).rawValue := by
+                  rw [hPositionOriginal]
+          _ = (bit :: tail)[i + 1]? :=
+            hRawBits (i + 1) (by simp [List.length]; omega)
+          _ = tail[i]? := by rfl
+
+      obtain ⟨final, hTailRun, hTailPhase, hTailHead,
+          hTailPrefixCursorUnique, hTailPrefixEndUnique,
+          hTailDataUnique, hTailCopiedBits, hTailWorkPrefix,
+          hTailRawSuffix, hTailPrefixEndTrack, hTailSteps⟩ :=
+        ih afterCycle (start + 1) hCyclePhase hCycleHead
+          hCyclePrefixUnique hNextPrefixEndUnique hNextDataUnique
+          hTailRawBits
+
+      have hNextDataPosition :
+          dataPosition <
+            start + 1 + ((tailLength + 2 : Nat) : Int) := by
+        dsimp [dataPosition]
+        omega
+      have hCopiedBits :
+          ∀ i, i < (bit :: tail).length →
+            ∃ currentBit, (bit :: tail)[i]? = some currentBit ∧
+              (final.tape
+                (start + ((tailLength + 2 + i : Nat) : Int))).workValue M =
+                  M.encodeBit currentBit := by
+        intro i hi
+        cases i with
+        | zero =>
+            refine ⟨bit, by rfl, ?_⟩
+            calc
+              (final.tape dataPosition).workValue M =
+                  (afterCycle.tape dataPosition).workValue M :=
+                hTailWorkPrefix dataPosition hNextDataPosition
+              _ = M.encodeBit bit := by
+                simpa [dataPosition] using hCycleWorkAt
+        | succ i =>
+            have hiTail : i < tail.length := by
+              simpa [List.length] using hi
+            obtain ⟨currentBit, hGet, hWork⟩ := hTailCopiedBits i hiTail
+            have hPosition :
+                start + ((tailLength + 2 + (i + 1 : Nat)) : Int) =
+                  start + 1 + ((tailLength + 2 + i : Nat) : Int) := by
+              omega
+            refine ⟨currentBit, ?_, ?_⟩
+            · simpa using hGet
+            · rw [hPosition]
+              exact hWork
+
+      have hWorkPrefix :
+          ∀ position,
+            position < dataPosition →
+              (final.tape position).workValue M =
+                (cfg.tape position).workValue M := by
+        intro position hPosition
+        calc
+          (final.tape position).workValue M =
+              (afterCycle.tape position).workValue M :=
+            hTailWorkPrefix position
+              (lt_trans hPosition hNextDataPosition)
+          _ = (cfg.tape position).workValue M :=
+            hCycleWorkPrefix position hPosition
+
+      have hFinalDataIndex :
+          start + 1 + ((tailLength + 2 + tail.length : Nat) : Int) =
+            start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) := by
+        simp [List.length]
+        omega
+      have hFinalDataPositionGt :
+          dataPosition <
+            start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) := by
+        dsimp [dataPosition]
+        omega
+      have hRawTail :
+          ∀ position,
+            start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) ≤
+                position →
+              (final.tape position).rawValue = (cfg.tape position).rawValue := by
+        intro position hPosition
+        have hTailBound :
+            start + 1 + ((tailLength + 2 + tail.length : Nat) : Int) ≤
+              position := by
+          rw [hFinalDataIndex]
+          exact hPosition
+        calc
+          (final.tape position).rawValue =
+              (afterCycle.tape position).rawValue :=
+            hTailRawSuffix position hTailBound
+          _ = (cfg.tape position).rawValue :=
+            hCycleRawSuffix position
+              (lt_of_lt_of_le hFinalDataPositionGt hPosition)
+
+      have hPrefixEndTrack :
+          ∀ position,
+            (final.tape position).hasMarker M .prefixEnd =
+              (cfg.tape position).hasMarker M .prefixEnd := by
+        intro position
+        calc
+          (final.tape position).hasMarker M .prefixEnd =
+              (afterCycle.tape position).hasMarker M .prefixEnd :=
+            hTailPrefixEndTrack position
+          _ = (cfg.tape position).hasMarker M .prefixEnd :=
+            hCyclePrefixEndTrack position
+
+      have cycleSteps : Nat := 2 * tailLength + 7
+      have tailSteps : Nat := tail.length * cycleSteps
+      have hCycleAllSteps :
+          ∀ i, i < cycleSteps →
+            ∃ next, (VerifierConfiguration.run M i cfg).step M = some next := by
+        intro i hi
+        exact hCycleSteps i (by simpa [cycleSteps] using hi)
+      have hCount :
+          (bit :: tail).length * cycleSteps =
+            cycleSteps + tail.length * cycleSteps := by
+        calc
+          (bit :: tail).length * cycleSteps =
+              Nat.succ tail.length * cycleSteps := by simp
+          _ = cycleSteps + tail.length * cycleSteps := by
+            rw [Nat.succ_mul]
+      have hRunCycle :
+          VerifierConfiguration.run M cycleSteps cfg = afterCycle := by
+        simpa [cycleSteps] using hCycleRun
+      have hRunTailConcat :=
+        VerifierConfiguration.run_add_of_all_prefix_steps
+          M cycleSteps tailSteps cfg hCycleAllSteps
+      have hRunFinal :
+          VerifierConfiguration.run M
+              ((bit :: tail).length * cycleSteps) cfg = final := by
+        rw [hCount]
+        calc
+          VerifierConfiguration.run M (cycleSteps + tailSteps) cfg =
+              VerifierConfiguration.run M tailSteps
+                (VerifierConfiguration.run M cycleSteps cfg) :=
+            hRunTailConcat
+          _ = VerifierConfiguration.run M tailSteps afterCycle := by
+            rw [hRunCycle]
+          _ = final := hTailRun
+
+      have hAllStepsConcat :=
+        VerifierConfiguration.run_all_steps_of_concat
+          M cfg afterCycle cycleSteps tailSteps hRunCycle
+          hCycleAllSteps hTailSteps
+      have hAllSteps :
+          ∀ i, i < (bit :: tail).length * cycleSteps →
+            ∃ next, (VerifierConfiguration.run M i cfg).step M = some next := by
+        intro i hi
+        exact hAllStepsConcat i (by
+          rw [← hCount]
+          exact hi)
+
+      have hFinalHead :
+          final.head = start + ((bit :: tail).length : Int) := by
+        calc
+          final.head = start + 1 + (tail.length : Int) := hTailHead
+          _ = start + ((Nat.succ tail.length : Nat) : Int) := by omega
+          _ = start + ((bit :: tail).length : Int) := by simp
+
+      have hFinalPrefixCursor :
+          final.uniqueMarkerAt M .prefixCursor
+            (start + ((bit :: tail).length : Int)) := by
+        have hIndex :
+            start + 1 + (tail.length : Int) =
+              start + ((bit :: tail).length : Int) := by simp
+        simpa [hIndex] using hTailPrefixCursorUnique
+
+      have hFinalPrefixEnd :
+          final.uniqueMarkerAt M .prefixEnd
+            (start + ((bit :: tail).length : Int)) := by
+        have hIndex :
+            start + 1 + (tail.length : Int) =
+              start + ((bit :: tail).length : Int) := by simp
+        simpa [hIndex] using hTailPrefixEndUnique
+
+      have hFinalDataCursor :
+          final.uniqueMarkerAt M .dataCursor
+            (start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int)) := by
+        simpa [hFinalDataIndex] using hTailDataUnique
+
+      exact ⟨final, hRunFinal, hTailPhase, hFinalHead,
+        hFinalPrefixCursor, hFinalPrefixEnd, hFinalDataCursor,
+        hCopiedBits, hWorkPrefix, hRawTail, hPrefixEndTrack, hAllSteps⟩
+
 theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
     (M : NTM q g) (first : Bool) (suffix : List Bool) :
     ∃ final,
