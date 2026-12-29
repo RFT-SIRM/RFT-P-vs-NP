@@ -4311,7 +4311,7 @@ theorem VerifierConfiguration.run_copyInput_list
         constructor
         · have hEndpoint :
               start + ((Nat.succ tail.length : Nat) : Int) =
-                start + (bits.length : Int) := by
+                start + ((bit :: tail).length : Int) := by
             simp [List.length]
           have hPrefixEndAtValue :
               (cfg.tape (start + ((bit :: tail).length : Int))).hasMarker
