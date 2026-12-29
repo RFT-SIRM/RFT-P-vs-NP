@@ -1,8 +1,8 @@
 # Verification snapshot — single-string verifier and one-tape DTM simulation
 
-**Verified source commit:** `7b4072707b75dec3cbbd3d06cbba6762e88e01dc`
+**Verified source commit:** `9d0773fa26dccb2f8c6be76a27d2bd8102a45a58`
 
-**GitHub Actions:** [push run 52545517278](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52545517278)
+**GitHub Actions:** [post-merge push run 52583386879](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52583386879)
 
 ## CI result
 
