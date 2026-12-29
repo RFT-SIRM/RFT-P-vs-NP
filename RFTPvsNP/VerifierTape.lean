@@ -4074,7 +4074,8 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
     hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal,
-    hRawFutureFinal, hPrefixEndTrackFinal, hAllCycleSteps⟩
+    (by simpa [dataPosition] using hRawFutureFinal),
+    hPrefixEndTrackFinal, hAllCycleSteps⟩
 
 /--
 Starting on the first bit of any nonempty raw input string, initialization
