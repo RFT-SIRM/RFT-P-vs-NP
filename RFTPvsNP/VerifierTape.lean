@@ -5131,14 +5131,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
           .prefixCursor = false) ∧
       (∀ i, i < input.length + witness.length →
         (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
-          (input ++ witness)[i]?) := by
+          (input ++ witness)[i]?) ∧
+      next.uniqueMarkerAt M .prefixCursor 0 ∧
+      next.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
   obtain ⟨reached, hReach⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
   rcases hReach with ⟨hRun, hPhase, hHead, hRest⟩
   rcases hRest with ⟨hAbsent, hRest⟩
   rcases hRest with ⟨hPrefixEndReached, hRest⟩
-  rcases hRest with ⟨hCursorReached, hNoCursorReached, hRawSuffixReached⟩
+  rcases hRest with ⟨hCursorReached, hNoCursorReached, hRawSuffixReached,
+    hPrefixCursorUniqueReached, hPrefixEndUniqueReached⟩
+  rcases hPrefixCursorUniqueReached with ⟨_, hPrefixCursorUniqueAtReached⟩
+  rcases hPrefixEndUniqueReached with ⟨_, hPrefixEndUniqueAtReached⟩
   change
     (∀ position, (reached.tape position).hasMarker M .origin = false) ∧
     (∀ position, (reached.tape position).hasMarker M .dataCursor = false) ∧
@@ -5146,7 +5151,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       at hAbsent
   rcases hAbsent with ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent⟩
   obtain ⟨next, hStep, hNextPhase, hNextHead, hTapeOther,
-      hOriginUnique, hDataCursorUnique, hWorkHeadUnique, hRawAtHead⟩ :=
+      hOriginUnique, hDataCursorUnique, hWorkHeadUnique, hRawAtHead,
+      hPrefixCursorTrack, hPrefixEndTrack⟩ :=
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
   have hNextHeadInput : next.head = (input.length : Int) := by
@@ -5205,9 +5211,40 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       omega
     rw [hTapeOther (i : Int) hPosition]
     exact hNoCursorReached i hiPositive hiBound
+  have hNextCursorUnique :
+      next.uniqueMarkerAt M .prefixCursor 0 := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · exact hCursorNext
+    · intro position hMarker
+      have hReachedMarker :
+          (reached.tape position).hasMarker M .prefixCursor = true := by
+        calc
+          (reached.tape position).hasMarker M .prefixCursor =
+              (next.tape position).hasMarker M .prefixCursor :=
+            (hPrefixCursorTrack position).symm
+          _ = true := hMarker
+      exact hPrefixCursorUniqueAtReached position hReachedMarker
+  have hNextPrefixEndUnique :
+      next.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · exact hPrefixEndNext
+    · intro position hMarker
+      have hReachedMarker :
+          (reached.tape position).hasMarker M .prefixEnd = true := by
+        calc
+          (reached.tape position).hasMarker M .prefixEnd =
+              (next.tape position).hasMarker M .prefixEnd :=
+            (hPrefixEndTrack position).symm
+          _ = true := hMarker
+      exact hPrefixEndUniqueAtReached position hReachedMarker
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
     hNextPhase, hNextHeadInput, ?_, ?_, ?_, hPrefixEndNext,
-    hCursorNext, hNoCursorNext, ?_⟩
+    hCursorNext, hNoCursorNext, ?_, hNextCursorUnique,
+    hNextPrefixEndUnique⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
