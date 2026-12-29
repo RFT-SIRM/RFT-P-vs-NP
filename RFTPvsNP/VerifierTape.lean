@@ -1658,6 +1658,68 @@ def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
       else
         .blank }
 
+/--
+The three core marker types have no physical occurrence on the raw input
+tape before the verifier starts initialization.
+-/
+def VerifierConfiguration.coreMarkersAbsent (M : NTM q g)
+    (cfg : VerifierConfiguration q g) : Prop :=
+  (∀ position, (cfg.tape position).hasMarker M .origin = false) ∧
+  (∀ position, (cfg.tape position).hasMarker M .dataCursor = false) ∧
+  (∀ position, (cfg.tape position).hasMarker M .workHead = false)
+
+/-- The raw input configuration starts with every core marker absent. -/
+theorem VerifierConfiguration.initial_coreMarkersAbsent
+    (M : NTM q g) (input : Input) :
+    (VerifierConfiguration.initial M input).coreMarkersAbsent M := by
+  constructor
+  · intro position
+    by_cases hPosition : 0 ≤ position
+    · cases hInput : input[position.toNat]? with
+      | none =>
+          simp [VerifierConfiguration.initial, hPosition, hInput,
+            VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+      | some bit =>
+          cases bit <;>
+            simp [VerifierConfiguration.initial, hPosition, hInput,
+              VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+              VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+    · simp [VerifierConfiguration.initial, hPosition,
+        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+        VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+  · constructor
+    · intro position
+      by_cases hPosition : 0 ≤ position
+      · cases hInput : input[position.toNat]? with
+        | none =>
+            simp [VerifierConfiguration.initial, hPosition, hInput,
+              VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+              VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+        | some bit =>
+            cases bit <;>
+              simp [VerifierConfiguration.initial, hPosition, hInput,
+                VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+      · simp [VerifierConfiguration.initial, hPosition,
+          VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+    · intro position
+      by_cases hPosition : 0 ≤ position
+      · cases hInput : input[position.toNat]? with
+        | none =>
+            simp [VerifierConfiguration.initial, hPosition, hInput,
+              VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+              VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+        | some bit =>
+            cases bit <;>
+              simp [VerifierConfiguration.initial, hPosition, hInput,
+                VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+      · simp [VerifierConfiguration.initial, hPosition,
+          VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+
 /-- The DTM input convention decodes exactly to the structured raw tape. -/
 theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
     (input : Input) :
