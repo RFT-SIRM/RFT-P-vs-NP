@@ -4424,7 +4424,12 @@ theorem VerifierConfiguration.run_copyInput_list
             refine ⟨currentBit, ?_, ?_⟩
             · simpa using hGet
             ·
-              convert hWork using 1 <;> omega
+              have hPositionCast :
+                  start + Int.ofNat (tailLength + 2 + (i + 1)) =
+                    start + 1 + Int.ofNat (tailLength + 2 + i) := by
+                omega
+              rw [hPositionCast]
+              exact hWork
 
       have hWorkPrefix :
           ∀ position,
