@@ -1310,48 +1310,6 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
   · simp [next, nextControl]
 
 /--
-At prefixEnd, .copyInput terminates the instance-copy phase and advances
-to the first witness cell, leaving the tape untouched.
--/
-theorem VerifierConfiguration.step_copyInput_reaches_seekDataCursorForWitness
-    (M : NTM q g) (cfg : VerifierConfiguration q g)
-    (hPhase : cfg.control.phase = .copyInput)
-    (hPrefixEnd :
-      (cfg.tape cfg.head).hasMarker M .prefixEnd = true) :
-    ∃ next,
-      cfg.step M = some next ∧
-      next.control.phase = .seekDataCursorForWitness ∧
-      next.head = moveHead cfg.head .right ∧
-      (∀ position, next.tape position = cfg.tape position) := by
-  let nextControl := { cfg.control with phase := .seekDataCursorForWitness }
-  let next : VerifierConfiguration q g :=
-    { control := nextControl
-      head := moveHead cfg.head .right
-      tape := cfg.tape }
-  have hPrefixEndAtHead :
-      ((cfg.tape cfg.head).toCell M).hasMarker .prefixEnd = true := by
-    simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
-      hPrefixEnd
-  have hProgram :
-      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
-        some (nextControl, cfg.tape cfg.head, .right) := by
-    simp [NTM.verifierControlProgram, hPhase, hPrefixEndAtHead, nextControl]
-  refine ⟨next, ?_, ?_, rfl, ?_⟩
-  · simp only [VerifierConfiguration.step, hProgram]
-    apply congrArg some
-    apply VerifierConfiguration.ext
-    · rfl
-    · rfl
-    · intro position
-      by_cases hPosition : position = cfg.head
-      · subst position
-        simp [next]
-      · simp [next, hPosition]
-  · simp [next, nextControl]
-  · intro position
-    rfl
-
-/--
 The copyDataBit microstep copies the raw bit under the data cursor to the
 work track, preserves the raw input track and every marker except dataCursor,
 and advances the control head to the right.
@@ -2075,6 +2033,48 @@ theorem VerifierConfiguration.ext
     | mk secondControl secondHead secondTape =>
       simp only [VerifierConfiguration.mk.injEq]
       exact ⟨hControl, hHead, funext hTape⟩
+
+/--
+At prefixEnd, .copyInput terminates the instance-copy phase and advances
+to the first witness cell, leaving the tape untouched.
+-/
+theorem VerifierConfiguration.step_copyInput_reaches_seekDataCursorForWitness
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .copyInput)
+    (hPrefixEnd :
+      (cfg.tape cfg.head).hasMarker M .prefixEnd = true) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .seekDataCursorForWitness ∧
+      next.head = moveHead cfg.head .right ∧
+      (∀ position, next.tape position = cfg.tape position) := by
+  let nextControl := { cfg.control with phase := .seekDataCursorForWitness }
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := moveHead cfg.head .right
+      tape := cfg.tape }
+  have hPrefixEndAtHead :
+      ((cfg.tape cfg.head).toCell M).hasMarker .prefixEnd = true := by
+    simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      hPrefixEnd
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, cfg.tape cfg.head, .right) := by
+    simp [NTM.verifierControlProgram, hPhase, hPrefixEndAtHead, nextControl]
+  refine ⟨next, ?_, ?_, rfl, ?_⟩
+  · simp only [VerifierConfiguration.step, hProgram]
+    apply congrArg some
+    apply VerifierConfiguration.ext
+    · rfl
+    · rfl
+    · intro position
+      by_cases hPosition : position = cfg.head
+      · subst position
+        simp [next]
+      · simp [next, hPosition]
+  · simp [next, nextControl]
+  · intro position
+    rfl
 
 /-- Structured view of the machine's initial raw binary input tape. -/
 def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
