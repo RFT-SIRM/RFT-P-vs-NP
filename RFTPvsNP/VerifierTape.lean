@@ -1156,6 +1156,8 @@ theorem VerifierConfiguration.step_copyInput_clearPrefixCursor
       cfg.step M = some next ∧
       next.control.phase = .advancePrefixCursor ∧
       next.head = moveHead cfg.head .right ∧
+      (∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position) ∧
       (∀ position,
         (next.tape position).hasMarker M .prefixCursor = false) ∧
       (∀ marker, marker ≠ .prefixCursor → ∀ position,
@@ -1229,7 +1231,8 @@ theorem VerifierConfiguration.step_copyInput_clearPrefixCursor
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, cleared, .right) := by
     simpa [original] using hProgram
-  refine ⟨next, ?_, ?_, rfl, hPrefixCursorGone, hOtherPreserved⟩
+  refine ⟨next, ?_, ?_, rfl, hTapeOther, hPrefixCursorGone,
+    hOtherPreserved⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · simp [next, nextControl]
 
@@ -1248,6 +1251,8 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
       next.control.phase = .seekDataCursor ∧
       next.head = moveHead cfg.head .right ∧
       next.uniqueMarkerAt M .prefixCursor cfg.head ∧
+      (∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position) ∧
       (∀ marker, marker ≠ .prefixCursor → ∀ position,
         (next.tape position).hasMarker M marker =
           (cfg.tape position).hasMarker M marker) := by
@@ -1300,12 +1305,18 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hTapeOther :
+      ∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position := by
+    intro position hPosition
+    simp [next, hPosition]
   have hProgram :
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, written, .right) := by
     simp [NTM.verifierControlProgram, hPhase, nextControl,
       written, original]
-  refine ⟨next, ?_, ?_, rfl, hUniquePrefixCursor, hOtherPreserved⟩
+  refine ⟨next, ?_, ?_, rfl, hUniquePrefixCursor, hTapeOther,
+    hOtherPreserved⟩
   · simp [VerifierConfiguration.step, hProgram, next, moveHead]
   · simp [next, nextControl]
 
