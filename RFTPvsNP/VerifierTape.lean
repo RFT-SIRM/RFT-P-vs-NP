@@ -1848,6 +1848,151 @@ theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
                   M symbol .workHead (by decide)]
                 exact hWorkHead
 
+/--
+A successful pre-origin configuration step preserves global absence of
+origin, dataCursor, and workHead. Only the scanned cell can change, and the
+control program's pre-origin write lemma covers that cell.
+-/
+theorem VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hPhase : VerifierPhase.beforeCoreMarkerCreation cfg.control.phase)
+    (hAbsent : cfg.coreMarkersAbsent M)
+    (hStep : cfg.step M = some next) :
+    next.coreMarkersAbsent M := by
+  unfold VerifierConfiguration.step at hStep
+  cases hProgram : M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none =>
+      simp [hProgram] at hStep
+  | some action =>
+      rcases action with ⟨nextControl, writtenSymbol, movement⟩
+      simp only [hProgram] at hStep
+      have hStepConfig :
+          ({ control := nextControl
+             head := moveHead cfg.head movement
+             tape := fun position =>
+               if position = cfg.head then writtenSymbol else cfg.tape position } :
+              VerifierConfiguration q g) = next := by
+        exact Option.some.inj hStep
+      have hNextTape :
+          ∀ position,
+            next.tape position =
+              (if position = cfg.head then writtenSymbol else cfg.tape position) := by
+        intro position
+        have h := congrArg
+          (fun configuration : VerifierConfiguration q g =>
+            configuration.tape position) hStepConfig.symm
+        simpa using h
+      have hWritten :=
+        M.verifierControlProgram_beforeOrigin_coreMarkersAbsent
+          cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
+          hPhase (hAbsent.1 cfg.head) (hAbsent.2.1 cfg.head)
+          (hAbsent.2.2 cfg.head) hProgram
+      refine ⟨?_, ?_, ?_⟩
+      · intro position
+        rw [hNextTape]
+        by_cases hPosition : position = cfg.head
+        · simp [hPosition, hWritten.1]
+        · simp [hPosition, hAbsent.1 position]
+      · intro position
+        rw [hNextTape]
+        by_cases hPosition : position = cfg.head
+        · simp [hPosition, hWritten.2.1]
+        · simp [hPosition, hAbsent.2.1 position]
+      · intro position
+        rw [hNextTape]
+        by_cases hPosition : position = cfg.head
+        · simp [hPosition, hWritten.2.2]
+        · simp [hPosition, hAbsent.2.2 position]
+
+/--
+Once the verifier has left the pre-origin phases, no successful finite
+control transition can return to one of them.
+-/
+theorem NTM.verifierControlProgram_postOrigin_neverPreOrigin
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (nextControl : VerifierControlState q g)
+    (writtenSymbol : VerifierTapeSymbol g) (movement : Move)
+    (hAfter : ¬ VerifierPhase.preOrigin control.phase)
+    (hProgram :
+      M.verifierControlProgram control symbol =
+        some (nextControl, writtenSymbol, movement)) :
+    ¬ VerifierPhase.preOrigin nextControl.phase := by
+  cases hPhase : control.phase <;>
+    simp_all [VerifierPhase.preOrigin,
+      VerifierPhase.beforeCoreMarkerCreation]
+  all_goals
+    simp only [NTM.verifierControlProgram, hPhase] at hProgram
+    repeat' first
+      | split at hProgram
+    all_goals
+      first
+      | have hNextControl := congrArg Prod.fst (Option.some.inj hProgram)
+        have hNextPhase :=
+          congrArg VerifierControlState.phase hNextControl
+        rw [← hNextPhase]
+        simp [hPhase, VerifierPhase.preOrigin,
+          VerifierPhase.beforeCoreMarkerCreation,
+          VerifierControlState.rejecting,
+          VerifierControlState.accepting,
+          VerifierControlState.initial]
+      | simp at hProgram
+
+/-- A pre-origin marker-absence condition is preserved by every step. -/
+def VerifierConfiguration.preOriginMarkerInvariant
+    (M : NTM q g) (cfg : VerifierConfiguration q g) : Prop :=
+  VerifierPhase.preOrigin cfg.control.phase → cfg.coreMarkersAbsent M
+
+/-- The raw input configuration satisfies the pre-origin marker invariant. -/
+theorem VerifierConfiguration.initial_preOriginMarkerInvariant
+    (M : NTM q g) (input : Input) :
+    VerifierConfiguration.preOriginMarkerInvariant M
+      (VerifierConfiguration.initial M input) := by
+  intro _
+  exact VerifierConfiguration.initial_coreMarkersAbsent M input
+
+/-- The pre-origin marker invariant is preserved by one structured step. -/
+theorem VerifierConfiguration.step_preserves_preOriginMarkerInvariant
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hInvariant :
+      VerifierConfiguration.preOriginMarkerInvariant M cfg)
+    (hStep : cfg.step M = some next) :
+    VerifierConfiguration.preOriginMarkerInvariant M next := by
+  intro hNextPreOrigin
+  by_cases hCurrentPreOrigin : VerifierPhase.preOrigin cfg.control.phase
+  · have hAbsent := hInvariant hCurrentPreOrigin
+    by_cases hSetDataOrigin :
+        cfg.control.phase = .setDataOrigin
+    · unfold VerifierConfiguration.step at hStep
+      simp [NTM.verifierControlProgram, hSetDataOrigin] at hStep
+      cases hStep
+      simp [VerifierPhase.preOrigin,
+        VerifierPhase.beforeCoreMarkerCreation] at hNextPreOrigin
+    · have hBefore :
+          VerifierPhase.beforeCoreMarkerCreation cfg.control.phase := by
+        rcases hCurrentPreOrigin with hBefore | hSet
+        · exact hBefore
+        · exact False.elim (hSetDataOrigin hSet)
+      exact cfg.step_preserves_coreMarkersAbsent_beforeOrigin
+        M next hBefore hAbsent hStep
+  · unfold VerifierConfiguration.step at hStep
+    cases hProgram :
+        M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+    | none =>
+        simp [hProgram] at hStep
+    | some action =>
+        rcases action with ⟨nextControl, writtenSymbol, movement⟩
+        have hProgramEq :
+            M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+              some (nextControl, writtenSymbol, movement) := hProgram
+        simp only [hProgram] at hStep
+        cases hStep
+        have hAfter :=
+          M.verifierControlProgram_postOrigin_neverPreOrigin
+            cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
+            hCurrentPreOrigin hProgramEq
+        exact (hAfter hNextPreOrigin).elim
+
 /-- The DTM input convention decodes exactly to the structured raw tape. -/
 theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
     (input : Input) :
@@ -1991,6 +2136,44 @@ def VerifierConfiguration.run (M : NTM q g) :
       match cfg.step M with
       | none => cfg
       | some next => VerifierConfiguration.run M steps next
+
+/-- The pre-origin marker invariant is preserved by every bounded run. -/
+theorem VerifierConfiguration.run_preserves_preOriginMarkerInvariant
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hInvariant :
+      VerifierConfiguration.preOriginMarkerInvariant M cfg) :
+    VerifierConfiguration.preOriginMarkerInvariant M
+      (VerifierConfiguration.run M steps cfg) := by
+  induction steps generalizing cfg with
+  | zero =>
+      exact hInvariant
+  | succ steps ih =>
+      cases hStep : cfg.step M with
+      | none =>
+          simpa [VerifierConfiguration.run, hStep] using hInvariant
+      | some next =>
+          simpa [VerifierConfiguration.run, hStep] using
+            ih next
+              (VerifierConfiguration.step_preserves_preOriginMarkerInvariant
+                M cfg next hInvariant hStep)
+
+/--
+Every bounded run from a raw input tape has all three core markers absent
+whenever its control reaches .setDataOrigin. This supplies the global
+preconditions of step_setDataOrigin for every such reachable configuration.
+-/
+theorem VerifierConfiguration.run_fromInitial_setDataOrigin_coreMarkersAbsent
+    (M : NTM q g) (steps : Nat) (input : Input)
+    (hPhase :
+      (VerifierConfiguration.run M steps
+        (VerifierConfiguration.initial M input)).control.phase = VerifierPhase.setDataOrigin) :
+    (VerifierConfiguration.run M steps
+      (VerifierConfiguration.initial M input)).coreMarkersAbsent M := by
+  have hInvariant :=
+    VerifierConfiguration.run_preserves_preOriginMarkerInvariant
+      M steps (VerifierConfiguration.initial M input)
+      (VerifierConfiguration.initial_preOriginMarkerInvariant M input)
+  exact hInvariant (by simp [VerifierPhase.preOrigin, hPhase])
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
