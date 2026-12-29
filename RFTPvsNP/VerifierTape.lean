@@ -3337,6 +3337,439 @@ theorem VerifierConfiguration.run_seekDataCursor_reaches_copyDataBit
           _ = cfg.tape position := rfl
 
 /--
+One complete nonterminal .copyInput cycle copies one raw instance bit to the
+work track, advances prefixCursor and dataCursor by one cell, and returns to
+.copyInput. If N = tailLength + 1 is the instance length, the cycle takes
+exactly 2N + 5 = 2 * tailLength + 7 transitions.
+-/
+theorem VerifierConfiguration.run_copyInput_singleBit_cycle
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (tailLength : Nat) (bit : Bool)
+    (hPhase : cfg.control.phase = .copyInput)
+    (hHead : cfg.head = start)
+    (hPrefixEnd :
+      (cfg.tape start).hasMarker M .prefixEnd = false)
+    (hPrefixCursor :
+      (cfg.tape start).hasMarker M .prefixCursor = true)
+    (hPrefixCursorUnique :
+      ∀ position, (cfg.tape position).hasMarker M .prefixCursor = true →
+        position = start)
+    (hDataCursor :
+      (cfg.tape (start + ((tailLength + 2 : Nat) : Int))).hasMarker
+        M .dataCursor = true)
+    (hDataCursorUnique :
+      ∀ position, (cfg.tape position).hasMarker M .dataCursor = true →
+        position = start + ((tailLength + 2 : Nat) : Int))
+    (hRawBit :
+      (cfg.tape (start + ((tailLength + 2 : Nat) : Int))).rawValue =
+        some bit) :
+    ∃ final,
+      VerifierConfiguration.run M (2 * tailLength + 7) cfg = final ∧
+      final.control.phase = .copyInput ∧
+      final.head = start + 1 ∧
+      final.uniqueMarkerAt M .prefixCursor (start + 1) ∧
+      final.uniqueMarkerAt M .dataCursor
+        (start + ((tailLength + 3 : Nat) : Int)) ∧
+      (final.tape (start + ((tailLength + 2 : Nat) : Int))).rawValue =
+        some bit ∧
+      (final.tape (start + ((tailLength + 2 : Nat) : Int))).workValue M =
+        M.encodeBit bit := by
+  let dataPosition : Int :=
+    start + ((tailLength + 2 : Nat) : Int)
+
+  -- Move prefixCursor one cell right.
+  obtain ⟨cfg₁, hStep₁, hPhase₁, hHead₁, hPrefixAbsent₁,
+      hOther₁⟩ :=
+    VerifierConfiguration.step_copyInput_clearPrefixCursor
+      M cfg hPhase hPrefixEnd hPrefixCursor hPrefixCursorUnique
+  have hHead₁' : cfg₁.head = start + 1 := by
+    calc
+      cfg₁.head = moveHead cfg.head .right := hHead₁
+      _ = start + 1 := by rw [hHead]; simp [moveHead]
+
+  obtain ⟨cfg₂, hStep₂, hPhase₂, hHead₂, hPrefixUnique₂,
+      hOther₂⟩ :=
+    VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
+      M cfg₁ hPhase₁ hPrefixAbsent₁
+  have hHead₂' : cfg₂.head = start + 2 := by
+    calc
+      cfg₂.head = moveHead cfg₁.head .right := hHead₂
+      _ = start + 2 := by rw [hHead₁']; simp [moveHead]
+
+  rcases hPrefixUnique₂ with ⟨hPrefixAt₂, hPrefixUniqueAt₂⟩
+  have hPrefixAtNew :
+      (cfg₂.tape (start + 1)).hasMarker M .prefixCursor = true := by
+    simpa [VerifierConfiguration.markerAt, hHead₁'] using hPrefixAt₂
+  have hPrefixUniqueNew :
+      ∀ position,
+        (cfg₂.tape position).hasMarker M .prefixCursor = true →
+          position = start + 1 := by
+    intro position hMarker
+    have hMarkerAt : cfg₂.markerAt M .prefixCursor position := by
+      simpa [VerifierConfiguration.markerAt] using hMarker
+    have hPosition := hPrefixUniqueAt₂ position hMarkerAt
+    simpa [hHead₁'] using hPosition
+
+  -- The prefix-cursor writes preserve the unique data cursor.
+  have hDataAt₂ :
+      (cfg₂.tape dataPosition).hasMarker M .dataCursor = true := by
+    calc
+      (cfg₂.tape dataPosition).hasMarker M .dataCursor =
+          (cfg₁.tape dataPosition).hasMarker M .dataCursor :=
+        hOther₂ .dataCursor (by decide) dataPosition
+      _ = (cfg.tape dataPosition).hasMarker M .dataCursor :=
+        hOther₁ .dataCursor (by decide) dataPosition
+      _ = true := hDataCursor
+  have hDataUnique₂ :
+      ∀ position, (cfg₂.tape position).hasMarker M .dataCursor = true →
+        position = dataPosition := by
+    intro position hMarker
+    have hOriginal :
+        (cfg.tape position).hasMarker M .dataCursor = true := by
+      calc
+        (cfg.tape position).hasMarker M .dataCursor =
+            (cfg₁.tape position).hasMarker M .dataCursor :=
+          (hOther₁ .dataCursor (by decide) position).symm
+        _ = (cfg₂.tape position).hasMarker M .dataCursor :=
+          (hOther₂ .dataCursor (by decide) position).symm
+        _ = true := hMarker
+    exact hDataCursorUnique position hOriginal
+
+  -- Search right from start + 2 to the unique data cursor.
+  have hSeekHead : cfg₂.head = start + 2 := hHead₂'
+  have hNoDataCursor :
+      ∀ i, i < tailLength →
+        (cfg₂.tape (start + 2 + (i : Int))).hasMarker
+          M .dataCursor = false := by
+    intro i hi
+    have hPositionNe :
+        start + 2 + (i : Int) ≠ dataPosition := by
+      dsimp [dataPosition]
+      omega
+    by_cases hMarker :
+        (cfg₂.tape (start + 2 + (i : Int))).hasMarker M .dataCursor = true
+    · have hPosition :=
+        hDataUnique₂ (start + 2 + (i : Int)) hMarker
+      exact False.elim (hPositionNe hPosition)
+    · cases hValue :
+        (cfg₂.tape (start + 2 + (i : Int))).hasMarker M .dataCursor with
+      | false => exact hValue
+      | true => exact False.elim (hMarker hValue)
+
+  obtain ⟨cfg₃, hSeekRun, hCopyDataPhase, hSeekHead,
+      hSeekTape, hSeekSteps⟩ :=
+    VerifierConfiguration.run_seekDataCursor_reaches_copyDataBit
+      M cfg₂ (start + 2) tailLength hPhase₂ hSeekHead
+      (by
+        have hIndex :
+            start + 2 + (tailLength : Int) = dataPosition := by
+          dsimp [dataPosition]
+          omega
+        simpa [hIndex] using hDataAt₂)
+      hNoDataCursor
+  have hDataPositionAtHead₃ : cfg₃.head = dataPosition := by
+    calc
+      cfg₃.head = start + 2 + (tailLength : Int) := hSeekHead
+      _ = dataPosition := by
+        dsimp [dataPosition]
+        omega
+  have hDataAtHead₃ :
+      (cfg₃.tape cfg₃.head).hasMarker M .dataCursor = true := by
+    rw [hDataPositionAtHead₃]
+    calc
+      (cfg₃.tape dataPosition).hasMarker M .dataCursor =
+          (cfg₂.tape dataPosition).hasMarker M .dataCursor := by
+            rw [hSeekTape]
+      _ = true := hDataAt₂
+  have hDataUnique₃ :
+      ∀ position, (cfg₃.tape position).hasMarker M .dataCursor = true →
+        position = cfg₃.head := by
+    intro position hMarker
+    have hOriginal :
+        (cfg₂.tape position).hasMarker M .dataCursor = true := by
+      rw [← hSeekTape position]
+      exact hMarker
+    have hPosition := hDataUnique₂ position hOriginal
+    rw [hDataPositionAtHead₃]
+    exact hPosition
+
+  -- Copy the selected raw bit onto the work track and clear dataCursor.
+  have hRawAtHead₃ :
+      (cfg₃.tape cfg₃.head).rawValue = some bit := by
+    rw [hDataPositionAtHead₃]
+    calc
+      (cfg₃.tape dataPosition).rawValue =
+          (cfg₂.tape dataPosition).rawValue := by rw [hSeekTape]
+      _ = some bit := hRawBit
+  obtain ⟨cfg₄, hCopyStep, hAdvanceDataPhase, hCopyHead,
+      hRawCopied, hWorkCopied, hDataCursorCleared,
+      hDataCursorAbsent₄, hCopyOther⟩ :=
+    VerifierConfiguration.step_copyDataBit_advanceDataCursor
+      M cfg₃ bit hCopyDataPhase hRawAtHead₃
+      hDataAtHead₃ hDataUnique₃
+  have hHead₄Data : cfg₄.head = dataPosition + 1 := by
+    calc
+      cfg₄.head = moveHead cfg₃.head .right := hCopyHead
+      _ = moveHead dataPosition .right := by rw [hDataPositionAtHead₃]
+      _ = dataPosition + 1 := by simp [moveHead]
+
+  -- Restore dataCursor one cell to the right of the copied bit.
+  obtain ⟨cfg₅, hAdvanceStep, hReturnPhase, hAdvanceHead,
+      hDataUnique₅, hAdvanceTapeOther, hAdvanceOther⟩ :=
+    VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
+      M cfg₄ hAdvanceDataPhase hDataCursorAbsent₄
+  have hHead₅Data : cfg₅.head = dataPosition := by
+    calc
+      cfg₅.head = moveHead cfg₄.head .left := hAdvanceHead
+      _ = moveHead (dataPosition + 1) .left := by rw [hHead₄Data]
+      _ = dataPosition := by simp [moveHead]
+
+  -- The new prefixCursor is still unique after both data-cursor writes.
+  have hPrefixTrack₅ :
+      ∀ position,
+        (cfg₅.tape position).hasMarker M .prefixCursor =
+          (cfg₂.tape position).hasMarker M .prefixCursor := by
+    intro position
+    calc
+      (cfg₅.tape position).hasMarker M .prefixCursor =
+          (cfg₄.tape position).hasMarker M .prefixCursor :=
+        hAdvanceOther .prefixCursor (by decide) position
+      _ = (cfg₃.tape position).hasMarker M .prefixCursor :=
+        hCopyOther .prefixCursor (by decide) position
+      _ = (cfg₂.tape position).hasMarker M .prefixCursor := by
+        rw [hSeekTape position]
+  have hPrefixAt₅ :
+      (cfg₅.tape (start + 1)).hasMarker M .prefixCursor = true := by
+    rw [hPrefixTrack₅]
+    exact hPrefixAtNew
+  have hPrefixUnique₅ :
+      ∀ position,
+        (cfg₅.tape position).hasMarker M .prefixCursor = true →
+          position = start + 1 := by
+    intro position hMarker
+    have hMarker₂ :
+        (cfg₂.tape position).hasMarker M .prefixCursor = true := by
+      rw [← hPrefixTrack₅ position]
+      exact hMarker
+    exact hPrefixUniqueNew position hMarker₂
+  have hNoPrefixCursor₅ :
+      ∀ i, 0 < i → i ≤ tailLength + 1 →
+        (cfg₅.tape (start + 1 + (i : Int))).hasMarker
+          M .prefixCursor = false := by
+    intro i hiPositive hiBound
+    have hPositionNe : start + 1 + (i : Int) ≠ start + 1 := by
+      omega
+    have hNo₂ :
+        (cfg₂.tape (start + 1 + (i : Int))).hasMarker
+          M .prefixCursor = false := by
+      by_cases hMarker :
+          (cfg₂.tape (start + 1 + (i : Int))).hasMarker
+            M .prefixCursor = true
+      · have hPosition :=
+          hPrefixUniqueNew (start + 1 + (i : Int)) hMarker
+        exact False.elim (hPositionNe hPosition)
+      · cases hValue :
+          (cfg₂.tape (start + 1 + (i : Int))).hasMarker
+            M .prefixCursor with
+        | false => exact hValue
+        | true => exact False.elim (hMarker hValue)
+    calc
+      (cfg₅.tape (start + 1 + (i : Int))).hasMarker
+          M .prefixCursor =
+        (cfg₂.tape (start + 1 + (i : Int))).hasMarker
+          M .prefixCursor := hPrefixTrack₅ (start + 1 + (i : Int))
+      _ = false := hNo₂
+
+  -- Return left to the newly advanced prefixCursor.
+  have hReturnHead :
+      cfg₅.head = start + 1 + ((tailLength + 1 : Nat) : Int) := by
+    rw [hHead₅Data]
+    dsimp [dataPosition]
+    omega
+  obtain ⟨final, hReturnRun, hFinalPhase, hFinalHead,
+      hReturnTape, hReturnSteps⟩ :=
+    VerifierConfiguration.run_returnToPrefixCursor_reaches_copyInput
+      M cfg₅ (start + 1) (tailLength + 1)
+      hReturnPhase hReturnHead hPrefixAt₅ hNoPrefixCursor₅
+
+  have hFinalPrefixUnique :
+      final.uniqueMarkerAt M .prefixCursor (start + 1) := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · rw [hReturnTape (start + 1)]
+      exact hPrefixAt₅
+    · intro position hMarker
+      rw [hReturnTape position] at hMarker
+      exact hPrefixUnique₅ position hMarker
+
+  rcases hDataUnique₅ with ⟨hDataAt₅, hDataUniqueAt₅⟩
+  have hFinalDataUnique :
+      final.uniqueMarkerAt M .dataCursor
+        (start + ((tailLength + 3 : Nat) : Int)) := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · have hAt :
+          (cfg₅.tape (start + ((tailLength + 3 : Nat) : Int))).hasMarker
+            M .dataCursor = true := by
+        simpa [hHead₄Data, dataPosition] using hDataAt₅
+      rw [hReturnTape]
+      exact hAt
+    · intro position hMarker
+      rw [hReturnTape position] at hMarker
+      have hPosition := hDataUniqueAt₅ position (by
+        simpa [VerifierConfiguration.markerAt] using hMarker)
+      simpa [hHead₄Data, dataPosition] using hPosition
+
+  -- The next data cursor is written one cell to the right, so the copied
+  -- work bit at dataPosition is not overwritten by that transition.
+  have hDataPositionNeHead₄ : dataPosition ≠ cfg₄.head := by
+    rw [hHead₄Data]
+    omega
+  have hWorkAt₄ :
+      (cfg₄.tape dataPosition).workValue M = M.encodeBit bit := by
+    simpa [hDataPositionAtHead₃] using hWorkCopied
+  have hWorkAt₅ :
+      (cfg₅.tape dataPosition).workValue M = M.encodeBit bit := by
+    calc
+      (cfg₅.tape dataPosition).workValue M =
+          (cfg₄.tape dataPosition).workValue M := by
+            rw [hAdvanceTapeOther dataPosition hDataPositionNeHead₄]
+      _ = M.encodeBit bit := hWorkAt₄
+  have hRawAt₅ :
+      (cfg₅.tape dataPosition).rawValue = some bit := by
+    have hRawAt₄ :
+        (cfg₄.tape dataPosition).rawValue = some bit := by
+      simpa [hDataPositionAtHead₃] using hRawCopied
+    calc
+      (cfg₅.tape dataPosition).rawValue =
+          (cfg₄.tape dataPosition).rawValue := by
+            rw [hAdvanceTapeOther dataPosition hDataPositionNeHead₄]
+      _ = some bit := hRawAt₄
+  have hWorkAtFinal :
+      (final.tape dataPosition).workValue M = M.encodeBit bit := by
+    rw [hReturnTape dataPosition]
+    exact hWorkAt₅
+  have hRawAtFinal :
+      (final.tape dataPosition).rawValue = some bit := by
+    rw [hReturnTape dataPosition]
+    exact hRawAt₅
+
+  -- Compose the six execution segments into one exact bounded run.
+  have hSingleSteps :
+      ∀ (initial next : VerifierConfiguration q g),
+        initial.step M = some next →
+        ∀ i, i < 1 →
+          ∃ later,
+            (VerifierConfiguration.run M i initial).step M = some later := by
+    intro initial next hStep i hi
+    have hZero : i = 0 := by omega
+    subst i
+    exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+  have hRun₁ :
+      VerifierConfiguration.run M 1 cfg = cfg₁ := by
+    simp [VerifierConfiguration.run, hStep₁]
+  have hRun₂Single :
+      VerifierConfiguration.run M 1 cfg₁ = cfg₂ := by
+    simp [VerifierConfiguration.run, hStep₂]
+  have hSteps₁ := hSingleSteps cfg cfg₁ hStep₁
+  have hSteps₂Single := hSingleSteps cfg₁ cfg₂ hStep₂
+  have hSteps₂ :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M cfg cfg₁ 1 1 hRun₁ hSteps₁ hSteps₂Single
+  have hRun₂ :
+      VerifierConfiguration.run M 2 cfg = cfg₂ := by
+    have hConcat :=
+      VerifierConfiguration.run_add_of_all_prefix_steps M 1 1 cfg hSteps₁
+    calc
+      VerifierConfiguration.run M 2 cfg =
+          VerifierConfiguration.run M (1 + 1) cfg := by omega
+      _ = VerifierConfiguration.run M 1
+            (VerifierConfiguration.run M 1 cfg) := hConcat
+      _ = VerifierConfiguration.run M 1 cfg₁ := by rw [hRun₁]
+      _ = cfg₂ := hRun₂Single
+
+  let seekSteps := tailLength + 1
+  have hStepsThroughSeek :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M cfg cfg₂ 2 seekSteps hRun₂ hSteps₂ hSeekSteps
+  have hRunThroughSeek :
+      VerifierConfiguration.run M (2 + seekSteps) cfg = cfg₃ := by
+    have hConcat :=
+      VerifierConfiguration.run_add_of_all_prefix_steps
+        M 2 seekSteps cfg hSteps₂
+    calc
+      VerifierConfiguration.run M (2 + seekSteps) cfg =
+          VerifierConfiguration.run M seekSteps
+            (VerifierConfiguration.run M 2 cfg) := hConcat
+      _ = VerifierConfiguration.run M seekSteps cfg₂ := by rw [hRun₂]
+      _ = cfg₃ := hSeekRun
+
+  have hCopySteps := hSingleSteps cfg₃ cfg₄ hCopyStep
+  let beforeCopy := 2 + seekSteps
+  have hStepsThroughCopy :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M cfg cfg₃ beforeCopy 1 hRunThroughSeek
+      hStepsThroughSeek hCopySteps
+  have hRunThroughCopy :
+      VerifierConfiguration.run M (beforeCopy + 1) cfg = cfg₄ := by
+    have hConcat :=
+      VerifierConfiguration.run_add_of_all_prefix_steps
+        M beforeCopy 1 cfg hStepsThroughSeek
+    calc
+      VerifierConfiguration.run M (beforeCopy + 1) cfg =
+          VerifierConfiguration.run M 1
+            (VerifierConfiguration.run M beforeCopy cfg) := hConcat
+      _ = VerifierConfiguration.run M 1 cfg₃ := by
+        rw [hRunThroughSeek]
+      _ = cfg₄ := by
+        simpa [VerifierConfiguration.run] using hCopyStep
+
+  have hAdvanceSteps := hSingleSteps cfg₄ cfg₅ hAdvanceStep
+  let beforeAdvance := beforeCopy + 1
+  have hStepsThroughAdvance :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M cfg cfg₄ beforeAdvance 1 hRunThroughCopy
+      hStepsThroughCopy hAdvanceSteps
+  have hRunThroughAdvance :
+      VerifierConfiguration.run M (beforeAdvance + 1) cfg = cfg₅ := by
+    have hConcat :=
+      VerifierConfiguration.run_add_of_all_prefix_steps
+        M beforeAdvance 1 cfg hStepsThroughCopy
+    calc
+      VerifierConfiguration.run M (beforeAdvance + 1) cfg =
+          VerifierConfiguration.run M 1
+            (VerifierConfiguration.run M beforeAdvance cfg) := hConcat
+      _ = VerifierConfiguration.run M 1 cfg₄ := by
+        rw [hRunThroughCopy]
+      _ = cfg₅ := by
+        simpa [VerifierConfiguration.run] using hAdvanceStep
+
+  let returnSteps := tailLength + 2
+  have hCount : beforeAdvance + returnSteps = 2 * tailLength + 7 := by
+    dsimp [beforeAdvance, beforeCopy, seekSteps, returnSteps]
+    omega
+  have hFinalRun :
+      VerifierConfiguration.run M (2 * tailLength + 7) cfg = final := by
+    have hConcat :=
+      VerifierConfiguration.run_add_of_all_prefix_steps
+        M beforeAdvance returnSteps cfg hStepsThroughAdvance
+    calc
+      VerifierConfiguration.run M (2 * tailLength + 7) cfg =
+          VerifierConfiguration.run M (beforeAdvance + returnSteps) cfg := by
+            rw [← hCount]
+      _ = VerifierConfiguration.run M returnSteps
+            (VerifierConfiguration.run M beforeAdvance cfg) := hConcat
+      _ = VerifierConfiguration.run M returnSteps cfg₅ := by
+            rw [hRunThroughAdvance]
+      _ = final := by
+            simpa [returnSteps] using hReturnRun
+
+  exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
+    hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal⟩
+
+/--
 Starting on the first bit of any nonempty raw input string, initialization
 marks that cell as the prefix cursor, scanInputEnd converts every remaining
 bit and turns left at the first blank, and returnToPrefix reaches the marked
