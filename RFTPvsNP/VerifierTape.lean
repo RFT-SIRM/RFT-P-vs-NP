@@ -4284,6 +4284,10 @@ theorem VerifierConfiguration.run_copyInput_list
       rcases hDataCursor with ⟨hDataCursorAt, hDataCursorUnique⟩
       let dataPosition : Int :=
         start + ((tailLength + 2 : Nat) : Int)
+      have hEndIndex :
+          start + (bits.length : Int) =
+            start + ((Nat.succ tail.length : Nat) : Int) := by
+        simp [List.length]
       have hStartNeEnd :
           start ≠ start + ((Nat.succ tail.length : Nat) : Int) := by
         omega
@@ -4291,7 +4295,13 @@ theorem VerifierConfiguration.run_copyInput_list
           (cfg.tape start).hasMarker M .prefixEnd = false := by
         by_cases hValue : (cfg.tape start).hasMarker M .prefixEnd = true
         · have hPosition := hPrefixEndUnique start hValue
-          exact False.elim (hStartNeEnd hPosition)
+          have hContradiction :
+              start = start + ((Nat.succ tail.length : Nat) : Int) := by
+            calc
+              start = start + (bits.length : Int) := hPosition
+              _ = start + ((Nat.succ tail.length : Nat) : Int) :=
+                hEndIndex
+          exact False.elim (hStartNeEnd hContradiction)
         · cases hMarker : (cfg.tape start).hasMarker M .prefixEnd with
           | false => rfl
           | true => exact False.elim (hValue hMarker)
