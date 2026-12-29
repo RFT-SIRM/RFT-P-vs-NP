@@ -3204,7 +3204,7 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
             rw [← hNatCast]
       · rw [hRun]
         have hMarkerPosition :
-            start + Int.ofNat (Nat.succ prefixLength) =
+            start + ((prefixLength + 1 : Nat) : Int) =
               (start + 1) + Int.ofNat prefixLength := by omega
         rw [hMarkerPosition]
         exact hResult.2.2
@@ -3431,7 +3431,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     exact hDelimiterRun.1
   have hFinalHead : final.head = (input.length : Int) + 1 := by
     dsimp [final]
-    simpa using hDelimiterRun.2
+    simpa using hDelimiterRun.2.1
   have hFinalAbsent : final.coreMarkersAbsent M := by
     have hAbsentRun :=
       VerifierConfiguration.run_fromInitial_setDataOrigin_coreMarkersAbsent
@@ -3488,12 +3488,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       next.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       next.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
       next.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
+      VerifierTapeSymbol.hasMarker M (next.tape (input.length : Int))
+        .prefixEnd = true ∧
       VerifierTapeSymbol.hasMarker M (next.tape 0) .prefixCursor = true ∧
       (∀ i, 0 < i → i ≤ input.length →
         VerifierTapeSymbol.hasMarker M (next.tape (i : Int))
           .prefixCursor = false) := by
   obtain ⟨reached, hRun, hPhase, hHead, hAbsent,
-      hCursorReached, hNoCursorReached⟩ :=
+      hPrefixEndReached, hCursorReached, hNoCursorReached⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
   change
@@ -3511,6 +3513,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       next.head = moveHead reached.head .left := hNextHead
       _ = moveHead ((input.length : Int) + 1) .left := by rw [hHead]
       _ = (input.length : Int) := by simp [moveHead]
+  have hPrefixEndNext :
+      VerifierTapeSymbol.hasMarker M (next.tape (input.length : Int))
+        .prefixEnd = true := by
+    have hPosition : (input.length : Int) ≠ reached.head := by
+      rw [hHead]
+      omega
+    rw [hTapeOther (input.length : Int) hPosition]
+    exact hPrefixEndReached
   have hCursorNext :
       VerifierTapeSymbol.hasMarker M (next.tape 0) .prefixCursor = true := by
     have hPosition : (0 : Int) ≠ reached.head := by
@@ -3529,7 +3539,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
     rw [hTapeOther (i : Int) hPosition]
     exact hNoCursorReached i hiPositive hiBound
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
-    hNextPhase, hNextHeadInput, ?_, ?_, ?_, hCursorNext, hNoCursorNext⟩
+    hNextPhase, hNextHeadInput, ?_, ?_, ?_, hPrefixEndNext,
+    hCursorNext, hNoCursorNext⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
@@ -3557,10 +3568,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
       copied.control.phase = VerifierPhase.copyInput ∧
       copied.head = 0 ∧
+      VerifierTapeSymbol.hasMarker M
+        (copied.tape (input.length : Int)) .prefixEnd = true ∧
       (∀ position, copied.tape position = initialized.tape position) := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
       hSetStep, hReturnPhase, hReturnHead, hOriginUnique,
-      hDataCursorUnique, hWorkHeadUnique, hCursorAtZero, hNoCursor⟩ :=
+      hDataCursorUnique, hWorkHeadUnique, hPrefixEndInitialized,
+      hCursorAtZero, hNoCursor⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
@@ -3571,9 +3585,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       (by
         intro i hiPositive hiBound
         simpa [Int.zero_add] using hNoCursor i hiPositive hiBound)
+  have hPrefixEndCopied :
+      VerifierTapeSymbol.hasMarker M
+        (copied.tape (input.length : Int)) .prefixEnd = true := by
+    rw [hTapePreserved (input.length : Int)]
+    exact hPrefixEndInitialized
   refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
     hReturnPhase, hReturnHead, hOriginUnique, hDataCursorUnique,
-    hWorkHeadUnique, hReturnRun, hCopyPhase, ?_, hTapePreserved⟩
+    hWorkHeadUnique, hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
+    hTapePreserved⟩
   simpa using hCopyHead
 
 /--
