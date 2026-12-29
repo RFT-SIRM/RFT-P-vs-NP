@@ -1871,7 +1871,8 @@ theorem VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
              head := moveHead cfg.head movement
              tape := fun position =>
                if position = cfg.head then writtenSymbol else cfg.tape position } :
-              VerifierConfiguration q g) = next := hStep
+              VerifierConfiguration q g) = next := by
+        exact Option.some.inj hStep
       have hNextTape :
           ∀ position,
             next.tape position =
@@ -1923,9 +1924,12 @@ theorem NTM.verifierControlProgram_postOrigin_neverPreOrigin
        | some (resultControl, _, _) =>
            ¬ VerifierPhase.preOrigin resultControl.phase) := by
     cases hPhase : control.phase <;>
-      simp_all [VerifierPhase.preOrigin,
-        VerifierPhase.beforeCoreMarkerCreation,
-        NTM.verifierControlProgram, hPhase]
+      simp only [NTM.verifierControlProgram, hPhase] at *
+      <;> repeat' first
+        | split_ifs at hProgram
+        | split at hProgram
+      <;> simp_all [VerifierPhase.preOrigin,
+        VerifierPhase.beforeCoreMarkerCreation]
   simpa [hProgram] using hNoReturn
 
 /-- A pre-origin marker-absence condition is preserved by every step. -/
