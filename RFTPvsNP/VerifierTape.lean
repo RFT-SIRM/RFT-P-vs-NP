@@ -962,6 +962,10 @@ theorem VerifierConfiguration.step_setDataOrigin
       ∀ position, (cfg.tape position).hasMarker M .workHead = false) :
     ∃ next,
       cfg.step M = some next ∧
+      next.control.phase = .returnToPrefixCursor ∧
+      next.head = moveHead cfg.head .left ∧
+      (∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position) ∧
       next.uniqueMarkerAt M .origin cfg.head ∧
       next.uniqueMarkerAt M .dataCursor cfg.head ∧
       next.uniqueMarkerAt M .workHead cfg.head := by
@@ -1011,7 +1015,8 @@ theorem VerifierConfiguration.step_setDataOrigin
         rw [hTape] at hMarker
         rw [hAbsent position] at hMarker
         contradiction
-  refine ⟨next, ?_, hUnique .origin hOriginAtHead hOriginAbsent,
+  refine ⟨next, ?_, rfl, rfl, hTapeOther,
+    hUnique .origin hOriginAtHead hOriginAbsent,
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
     hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
@@ -3453,20 +3458,95 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       reached.head = (input.length : Int) + 1 ∧
       reached.control.phase = VerifierPhase.setDataOrigin ∧
       reached.step M = some next ∧
+      next.control.phase = .returnToPrefixCursor ∧
+      next.head = (input.length : Int) ∧
       next.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       next.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
-      next.uniqueMarkerAt M .workHead ((input.length : Int) + 1) := by
-  obtain ⟨reached, hRun, hPhase, hHead, hAbsent⟩ :=
+      next.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
+      VerifierTapeSymbol.hasMarker M (next.tape 0) .prefixCursor = true ∧
+      (∀ i, 0 < i → i ≤ input.length →
+        VerifierTapeSymbol.hasMarker M (next.tape (i : Int))
+          .prefixCursor = false) := by
+  obtain ⟨reached, hRun, hPhase, hHead, hAbsent,
+      hCursorReached, hNoCursorReached⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
+  change
+    (∀ position, (reached.tape position).hasMarker M .origin = false) ∧
+    (∀ position, (reached.tape position).hasMarker M .dataCursor = false) ∧
+    (∀ position, (reached.tape position).hasMarker M .workHead = false)
+      at hAbsent
   rcases hAbsent with ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent⟩
-  obtain ⟨next, hStep, hOriginUnique, hDataCursorUnique, hWorkHeadUnique⟩ :=
+  obtain ⟨next, hStep, hNextPhase, hNextHead, hTapeOther,
+      hOriginUnique, hDataCursorUnique, hWorkHeadUnique⟩ :=
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
-  refine ⟨reached, next, hRun, hHead, hPhase, hStep, ?_, ?_, ?_⟩
+  have hNextHeadInput : next.head = (input.length : Int) := by
+    calc
+      next.head = moveHead reached.head .left := hNextHead
+      _ = moveHead ((input.length : Int) + 1) .left := by rw [hHead]
+      _ = (input.length : Int) := by simp [moveHead]
+  have hCursorNext :
+      VerifierTapeSymbol.hasMarker M (next.tape 0) .prefixCursor = true := by
+    have hPosition : (0 : Int) ≠ reached.head := by
+      rw [hHead]
+      omega
+    rw [hTapeOther 0 hPosition]
+    exact hCursorReached
+  have hNoCursorNext :
+      ∀ i, 0 < i → i ≤ input.length →
+        VerifierTapeSymbol.hasMarker M (next.tape (i : Int))
+          .prefixCursor = false := by
+    intro i hiPositive hiBound
+    have hPosition : (i : Int) ≠ reached.head := by
+      rw [hHead]
+      omega
+    rw [hTapeOther (i : Int) hPosition]
+    exact hNoCursorReached i hiPositive hiBound
+  refine ⟨reached, next, hRun, hHead, hPhase, hStep,
+    hNextPhase, hNextHeadInput, ?_, ?_, ?_, hCursorNext, hNoCursorNext⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
+
+/--
+For the canonical encoded input/witness string, the actual verifier run reaches
+.setDataOrigin, initializes the core markers, then returns to the first-cell
+prefix cursor and enters .copyInput. The return scan takes exactly
+|input| + 1 steps and does not modify the tape.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
+    (M : NTM q g) (input witness : Input) :
+    ∃ reached initialized copied,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.step M = some initialized ∧
+      initialized.control.phase = VerifierPhase.returnToPrefixCursor ∧
+      initialized.head = (input.length : Int) ∧
+      initialized.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
+      initialized.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
+      initialized.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
+      VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
+      copied.control.phase = VerifierPhase.copyInput ∧
+      copied.head = 0 ∧
+      (∀ position, copied.tape position = initialized.tape position) := by
+  obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
+      hSetStep, hReturnPhase, hReturnHead, hOriginUnique,
+      hDataCursorUnique, hWorkHeadUnique, hCursorAtZero, hNoCursor⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
+      M input witness
+  obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
+      hTapePreserved, hReturnSteps⟩ :=
+    VerifierConfiguration.run_returnToPrefixCursor_reaches_copyInput
+      M initialized 0 input.length hReturnPhase
+      (by simpa using hReturnHead) hCursorAtZero hNoCursor
+  refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
+    hReturnPhase, hReturnHead, hOriginUnique, hDataCursorUnique,
+    hWorkHeadUnique, hReturnRun, hCopyPhase, ?_, hTapePreserved⟩
+  simpa using hCopyHead
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
