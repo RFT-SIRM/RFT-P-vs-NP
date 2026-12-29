@@ -5278,14 +5278,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       (∀ position, copied.tape position = initialized.tape position) ∧
       (∀ i, i < input.length + witness.length →
         (copied.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
-          (input ++ witness)[i]?) := by
+          (input ++ witness)[i]?) ∧
+      copied.uniqueMarkerAt M .prefixCursor 0 ∧
+      copied.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
       hSetStep, hReturnPhase, hReturnHead,
       ⟨hOriginAt, hOriginUnique⟩,
       ⟨hDataCursorAt, hDataCursorUnique⟩,
       ⟨hWorkHeadAt, hWorkHeadUnique⟩,
       hPrefixEndInitialized, hCursorAtZero, hNoCursor,
-      hRawSuffixInitialized⟩ :=
+      hRawSuffixInitialized, hCursorUniqueInitialized,
+      hPrefixEndUniqueInitialized⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
@@ -5308,12 +5311,35 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     intro i hi
     rw [hTapePreserved ((input.length + 1 + i : Nat) : Int)]
     exact hRawSuffixInitialized i hi
+  have hCopiedCursorUnique :
+      copied.uniqueMarkerAt M .prefixCursor 0 := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · rw [hTapePreserved 0]
+      exact hCursorUniqueInitialized.1
+    · intro position hMarker
+      change (copied.tape position).hasMarker M .prefixCursor = true at hMarker
+      rw [hTapePreserved position] at hMarker
+      exact hCursorUniqueInitialized.2 position hMarker
+  have hCopiedPrefixEndUnique :
+      copied.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · rw [hTapePreserved (input.length : Int)]
+      exact hPrefixEndUniqueInitialized.1
+    · intro position hMarker
+      change (copied.tape position).hasMarker M .prefixEnd = true at hMarker
+      rw [hTapePreserved position] at hMarker
+      exact hPrefixEndUniqueInitialized.2 position hMarker
   refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
     hReturnPhase, hReturnHead, ⟨hOriginAt, hOriginUnique⟩,
     ⟨hDataCursorAt, hDataCursorUnique⟩,
     ⟨hWorkHeadAt, hWorkHeadUnique⟩,
     hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
-    hTapePreserved, hRawSuffixCopied⟩
+    hTapePreserved, hRawSuffixCopied,
+    hCopiedCursorUnique, hCopiedPrefixEndUnique⟩
   simpa using hCopyHead
 
 /--
