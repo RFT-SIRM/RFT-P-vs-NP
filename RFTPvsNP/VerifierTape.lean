@@ -4228,6 +4228,125 @@ theorem VerifierConfiguration.run_locateDelimiter_preserves_prefixCursor
           · simp [next, hPosition]
 
 /--
+The unary delimiter scan changes only the delimiter cell. Every other tape
+position is preserved exactly, including the complete input/witness suffix.
+This exposes the raw data bits after the length prefix for later copy proofs.
+-/
+theorem VerifierConfiguration.run_locateDelimiter_preserves_tape_offDelimiter
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (prefixLength : Nat)
+    (hPhase : cfg.control.phase = VerifierPhase.locateDelimiter)
+    (hHead : cfg.head = start)
+    (hPrefix : ∀ i, i < prefixLength →
+      (cfg.tape (start + (i : Int))).rawValue = some true)
+    (hDelimiter :
+      (cfg.tape (start + (prefixLength : Int))).rawValue =
+        some false) :
+    ∀ position, position ≠ start + (prefixLength : Int) →
+      (VerifierConfiguration.run M (prefixLength + 1) cfg).tape position =
+        cfg.tape position := by
+  induction prefixLength generalizing cfg start with
+  | zero =>
+      have hDelimiterAtHead :
+          (cfg.tape cfg.head).rawValue = some false := by
+        simpa [hHead] using hDelimiter
+      let delimiter :=
+        (cfg.tape cfg.head).updateCell M
+          (fun current => current.markPrefixEnd true)
+      let next : VerifierConfiguration q g :=
+        { control := { cfg.control with phase := VerifierPhase.setDataOrigin }
+          head := moveHead cfg.head .right
+          tape := fun position =>
+            if position = cfg.head then delimiter else cfg.tape position }
+      have hStep : cfg.step M = some next := by
+        simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+          hPhase, hDelimiterAtHead, delimiter, next, moveHead]
+      have hRun :
+          VerifierConfiguration.run M 1 cfg = next := by
+        simp [VerifierConfiguration.run, hStep]
+      intro position hPosition
+      rw [hRun]
+      have hNe : position ≠ cfg.head := by
+        rw [hHead]
+        exact hPosition
+      simp [next, hNe]
+  | succ prefixLength ih =>
+      have hTrueAtHead :
+          (cfg.tape cfg.head).rawValue = some true := by
+        simpa [hHead] using hPrefix 0 (by omega)
+      let next : VerifierConfiguration q g :=
+        { control := cfg.control
+          head := moveHead cfg.head .right
+          tape := fun position =>
+            if position = cfg.head then cfg.tape cfg.head else cfg.tape position }
+      have hStep : cfg.step M = some next := by
+        simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+          hPhase, hTrueAtHead, next, moveHead]
+      have hNextPhase :
+          next.control.phase = VerifierPhase.locateDelimiter := by
+        simp [next, hPhase]
+      have hNextHead : next.head = start + 1 := by
+        simp [next, hHead, moveHead]
+      have hPrefixNext :
+          ∀ i, i < prefixLength →
+            (next.tape (start + 1 + (i : Int))).rawValue = some true := by
+        intro i hi
+        have hIndex : start + 1 + (i : Int) =
+            start + ((i + 1 : Nat) : Int) := by omega
+        have hPosition : start + 1 + (i : Int) ≠ cfg.head := by
+          rw [hHead]
+          omega
+        have hTape :
+            next.tape (start + 1 + (i : Int)) =
+              cfg.tape (start + 1 + (i : Int)) := by
+          simp [next, hPosition]
+        rw [hTape, hIndex]
+        exact hPrefix (i + 1) (by omega)
+      have hDelimiterNext :
+          (next.tape (start + 1 + (prefixLength : Int))).rawValue =
+            some false := by
+        have hIndex : start + 1 + (prefixLength : Int) =
+            start + ((prefixLength + 1 : Nat) : Int) := by omega
+        have hPosition :
+            start + 1 + (prefixLength : Int) ≠ cfg.head := by
+          rw [hHead]
+          omega
+        have hTape :
+            next.tape (start + 1 + (prefixLength : Int)) =
+              cfg.tape (start + 1 + (prefixLength : Int)) := by
+          simp [next, hPosition]
+        rw [hTape, hIndex]
+        simpa using hDelimiter
+      have hRun :
+          VerifierConfiguration.run M (Nat.succ prefixLength + 1) cfg =
+            VerifierConfiguration.run M (prefixLength + 1) next := by
+        simp [VerifierConfiguration.run, hStep]
+      have hFinalDelimiterIndex :
+          start + (Nat.succ prefixLength : Int) =
+            (start + 1) + (prefixLength : Int) := by
+        simp
+      intro position hPosition
+      have hPositionNext :
+          position ≠ (start + 1) + (prefixLength : Int) := by
+        intro hEqual
+        apply hPosition
+        calc
+          position = (start + 1) + (prefixLength : Int) := hEqual
+          _ = start + (Nat.succ prefixLength : Int) := by
+            omega
+      rw [hRun]
+      calc
+        (VerifierConfiguration.run M (prefixLength + 1) next).tape position =
+            next.tape position :=
+          ih next (start + 1) hNextPhase hNextHead
+            hPrefixNext hDelimiterNext position hPositionNext
+        _ = cfg.tape position := by
+          by_cases hAtHead : position = cfg.head
+          · subst position
+            simp [next]
+          · simp [next, hAtHead]
+
+/--
 Scanning a self-delimiting unary prefix from the .locateDelimiter phase
 reaches .setDataOrigin exactly after the prefix bits and its zero delimiter.
 The statement isolates this phase segment from the earlier input-end scan.
