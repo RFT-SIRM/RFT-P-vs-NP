@@ -3105,7 +3105,10 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
     (VerifierConfiguration.run M (prefixLength + 1) cfg).control.phase =
         VerifierPhase.setDataOrigin ∧
       (VerifierConfiguration.run M (prefixLength + 1) cfg).head =
-        start + Int.ofNat prefixLength + 1 := by
+        start + Int.ofNat prefixLength + 1 ∧
+      VerifierTapeSymbol.hasMarker M
+        ((VerifierConfiguration.run M (prefixLength + 1) cfg).tape
+          (start + (prefixLength : Int))) .prefixEnd = true := by
   induction prefixLength generalizing cfg start with
   | zero =>
       have hDelimiterAtHead :
@@ -3124,7 +3127,13 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
           hPhase, hDelimiterAtHead, delimiter, next, moveHead]
       constructor
       · simp [VerifierConfiguration.run, hStep, next]
+      constructor
       · simp [VerifierConfiguration.run, hStep, next, hHead, moveHead]
+      · simp [VerifierConfiguration.run, hStep, next, delimiter, hHead,
+          moveHead, VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.updateCell,
+          VerifierTapeSymbol.toCell, VerifierTapeCell.markPrefixEnd,
+          VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+          VerifierMarker.position]
   | succ prefixLength ih =>
       have hTrueAtHead :
           (cfg.tape cfg.head).rawValue = some true := by
@@ -3185,13 +3194,20 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
         rfl
       constructor
       · simpa [hRun] using hResult.1
+      constructor
       · rw [hRun]
         calc
           (VerifierConfiguration.run M (prefixLength + 1) next).head =
-              (start + 1) + Int.ofNat prefixLength + 1 := hResult.2
+              (start + 1) + Int.ofNat prefixLength + 1 := hResult.2.1
           _ = start + (Int.ofNat prefixLength + 1) + 1 := by ring
           _ = start + Int.ofNat (Nat.succ prefixLength) + 1 := by
             rw [← hNatCast]
+      · rw [hRun]
+        have hMarkerPosition :
+            start + Int.ofNat (Nat.succ prefixLength) =
+              (start + 1) + Int.ofNat prefixLength := by omega
+        rw [hMarkerPosition]
+        exact hResult.2.2
 
 /--
 The canonical one-string input/witness encoding reaches .setDataOrigin
@@ -3210,6 +3226,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       final.control.phase = VerifierPhase.setDataOrigin ∧
       final.head = (input.length : Int) + 1 ∧
       final.coreMarkersAbsent M ∧
+      VerifierTapeSymbol.hasMarker M (final.tape (input.length : Int))
+        .prefixEnd = true ∧
       VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true ∧
       (∀ i, 0 < i → i ≤ input.length →
         VerifierTapeSymbol.hasMarker M (final.tape (i : Int))
@@ -3421,6 +3439,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
         (by rw [hFinalRun]; exact hFinalPhase)
     rw [← hFinalRun]
     exact hAbsentRun
+  have hFinalPrefixEnd :
+      VerifierTapeSymbol.hasMarker M (final.tape (input.length : Int))
+        .prefixEnd = true := by
+    change VerifierTapeSymbol.hasMarker M
+      ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape
+        (input.length : Int)) .prefixEnd = true
+    simpa [Int.zero_add] using hDelimiterRun.2.2
   have hFinalCursor :
       VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true := by
     change VerifierTapeSymbol.hasMarker M
@@ -3439,7 +3464,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     rw [hCursorPreserved (i : Int)]
     exact hNoCursorAtDelimiter i hiPositive hiBound
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
-    hFinalCursor, hFinalNoCursor⟩
+    hFinalPrefixEnd, hFinalCursor, hFinalNoCursor⟩
 
 /--
 The canonical encoded input/witness execution reaches .setDataOrigin with
