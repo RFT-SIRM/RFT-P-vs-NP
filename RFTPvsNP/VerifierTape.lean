@@ -982,8 +982,8 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                     (encodeVerifierTapeSymbol g writtenSymbol)
                     movement) := by
             apply VerifierConfiguration.ext
-            · simpa [applyAction] using
-                decodeVerifierControlState_encode nextControl
+            · simp [decodeVerifierConfiguration, applyAction]
+              exact (decodeVerifierControlState_encode nextControl).symm
             · rfl
             · intro position
               by_cases hPosition : position = cfg.head
