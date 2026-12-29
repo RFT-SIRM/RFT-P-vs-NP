@@ -4424,12 +4424,19 @@ theorem VerifierConfiguration.run_copyInput_list
             refine ⟨currentBit, ?_, ?_⟩
             · simpa using hGet
             ·
-              have hPositionCast :
-                  start + Int.ofNat (tailLength + 2 + (i + 1)) =
-                    start + 1 + Int.ofNat (tailLength + 2 + i) := by
-                omega
-              rw [hPositionCast]
-              exact hWork
+              have hTapeAtSamePosition :
+                  final.tape
+                    (start + ((tailLength + 2 + (i + 1 : Nat)) : Int)) =
+                  final.tape
+                    (start + 1 + ((tailLength + 2 + i : Nat) : Int)) :=
+                congrArg final.tape hPosition
+              have hWorkAtSamePosition :
+                  (final.tape
+                    (start + ((tailLength + 2 + (i + 1 : Nat)) : Int))).workValue M =
+                  (final.tape
+                    (start + 1 + ((tailLength + 2 + i : Nat) : Int))).workValue M :=
+                congrArg (fun symbol => symbol.workValue M) hTapeAtSamePosition
+              exact hWorkAtSamePosition.trans hWork
 
       have hWorkPrefix :
           ∀ position,
