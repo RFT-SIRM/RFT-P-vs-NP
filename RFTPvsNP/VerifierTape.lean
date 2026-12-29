@@ -4268,7 +4268,7 @@ theorem VerifierConfiguration.run_locateDelimiter_preserves_tape_offDelimiter
       rw [hRun]
       have hNe : position ≠ cfg.head := by
         rw [hHead]
-        exact hPosition
+        simpa using hPosition
       simp [next, hNe]
   | succ prefixLength ih =>
       have hTrueAtHead :
@@ -4324,7 +4324,7 @@ theorem VerifierConfiguration.run_locateDelimiter_preserves_tape_offDelimiter
       have hFinalDelimiterIndex :
           start + (Nat.succ prefixLength : Int) =
             (start + 1) + (prefixLength : Int) := by
-        simp
+        omega
       intro position hPosition
       have hPositionNext :
           position ≠ (start + 1) + (prefixLength : Int) := by
