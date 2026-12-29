@@ -4251,7 +4251,8 @@ theorem VerifierConfiguration.run_copyInput_list
         simpa [List.length] using hPrefixEnd
       refine ⟨cfg, ?_, hPhase, ?_,
         (by simpa [List.length] using hPrefixCursor),
-        hPrefixEndUniqueAtStart, hDataCursor, ?_, ?_, ?_, ?_, ?_⟩
+        (by simpa [List.length] using hPrefixEndUniqueAtStart),
+        hDataCursor, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
       · intro i hi
@@ -4335,7 +4336,7 @@ theorem VerifierConfiguration.run_copyInput_list
       have hNextEndIndex :
           start + 1 + (tail.length : Int) =
             start + ((Nat.succ tail.length : Nat) : Int) := by
-        ring
+        ring_nf
       have hNextPrefixEndUnique :
           afterCycle.uniqueMarkerAt M .prefixEnd
             (start + 1 + (tail.length : Int)) := by
@@ -4344,7 +4345,7 @@ theorem VerifierConfiguration.run_copyInput_list
       have hNextDataIndex :
           start + 1 + ((tailLength + 2 : Nat) : Int) =
             start + ((tailLength + 3 : Nat) : Int) := by
-        ring
+        ring_nf
       have hNextDataUnique :
           afterCycle.uniqueMarkerAt M .dataCursor
             (start + 1 + ((tailLength + 2 : Nat) : Int)) := by
@@ -4423,9 +4424,14 @@ theorem VerifierConfiguration.run_copyInput_list
             · have hPositionCast :
                   start + ((tailLength + 2 + (i + 1 : Nat)) : Int) =
                     start + 1 + ((tailLength + 2 + i : Nat) : Int) := by
-                push_cast
                 omega
-              rw [hPositionCast]
+              have hTapeAtSamePosition :
+                  final.tape
+                    (start + ((tailLength + 2 + (i + 1 : Nat)) : Int)) =
+                  final.tape
+                    (start + 1 + ((tailLength + 2 + i : Nat) : Int)) :=
+                congrArg final.tape hPositionCast
+              rw [hTapeAtSamePosition]
               exact hWork
 
       have hWorkPrefix :
@@ -4446,7 +4452,7 @@ theorem VerifierConfiguration.run_copyInput_list
           start + 1 + ((tailLength + 2 + tail.length : Nat) : Int) =
             start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) := by
         simp [List.length]
-        ring
+        ring_nf
       have hFinalDataPositionGt :
           dataPosition <
             start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) := by
@@ -4497,7 +4503,8 @@ theorem VerifierConfiguration.run_copyInput_list
           (bit :: tail).length * cycleSteps =
               Nat.succ tail.length * cycleSteps := by simp
           _ = cycleSteps + tail.length * cycleSteps := by
-            simp [cycleSteps, Nat.succ_mul]
+            rw [Nat.succ_mul]
+            ac_rfl
       have hRunCycle :
           VerifierConfiguration.run M cycleSteps cfg = afterCycle := by
         simpa [cycleSteps] using hCycleRun
@@ -4536,7 +4543,7 @@ theorem VerifierConfiguration.run_copyInput_list
           final.head = start + ((bit :: tail).length : Int) := by
         calc
           final.head = start + 1 + (tail.length : Int) := hTailHead
-          _ = start + ((Nat.succ tail.length : Nat) : Int) := by ring
+          _ = start + ((Nat.succ tail.length : Nat) : Int) := by ring_nf
           _ = start + ((bit :: tail).length : Int) := by simp
 
       have hFinalPrefixCursor :
@@ -4544,7 +4551,7 @@ theorem VerifierConfiguration.run_copyInput_list
             (start + ((bit :: tail).length : Int)) := by
         have hIndex :
             start + 1 + (tail.length : Int) =
-              start + ((bit :: tail).length : Int) := by ring
+              start + ((bit :: tail).length : Int) := by ring_nf
         simpa [hIndex] using hTailPrefixCursorUnique
 
       have hFinalPrefixEnd :
@@ -4552,7 +4559,7 @@ theorem VerifierConfiguration.run_copyInput_list
             (start + ((bit :: tail).length : Int)) := by
         have hIndex :
             start + 1 + (tail.length : Int) =
-              start + ((bit :: tail).length : Int) := by ring
+              start + ((bit :: tail).length : Int) := by ring_nf
         simpa [hIndex] using hTailPrefixEndUnique
 
       have hFinalDataCursor :
