@@ -3673,10 +3673,11 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = some bit := hRawAt₂
   obtain ⟨cfg₄, hCopyStep, hAdvanceDataPhase, hCopyHead,
       hRawCopied, hWorkCopied, hDataCursorCleared,
-      hDataCursorAbsent₄, hCopyOther, hCopyTapeOther⟩ :=
+      hDataCursorAbsent₄, hCopyTrackFacts⟩ :=
     VerifierConfiguration.step_copyDataBit_advanceDataCursor
       M cfg₃ bit hCopyDataPhase hRawAtHead₃
       hDataAtHead₃ hDataUnique₃
+  rcases hCopyTrackFacts with ⟨hCopyOther, hCopyTapeOther⟩
   have hHead₄Data : cfg₄.head = dataPosition + 1 := by
     calc
       cfg₄.head = moveHead cfg₃.head .right := hCopyHead
@@ -3685,9 +3686,10 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   -- Restore dataCursor one cell to the right of the copied bit.
   obtain ⟨cfg₅, hAdvanceStep, hReturnPhase, hAdvanceHead,
-      hDataUnique₅, hAdvanceTapeOther, hAdvanceOther, hAdvanceRawHead⟩ :=
+      hDataUnique₅, hAdvanceTapeOther, hAdvanceTrackFacts⟩ :=
     VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
       M cfg₄ hAdvanceDataPhase hDataCursorAbsent₄
+  rcases hAdvanceTrackFacts with ⟨hAdvanceOther, hAdvanceRawHead⟩
   have hHead₅Data : cfg₅.head = dataPosition := by
     calc
       cfg₅.head = moveHead cfg₄.head .left := hAdvanceHead
