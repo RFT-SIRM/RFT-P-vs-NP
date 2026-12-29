@@ -4316,8 +4316,9 @@ theorem VerifierConfiguration.run_copyInput_list
           have hPrefixEndAtValue :
               (cfg.tape (start + ((bit :: tail).length : Int))).hasMarker
                 M .prefixEnd = true := by
-            change cfg.markerAt M .prefixEnd
-              (start + ((bit :: tail).length : Int)) at hPrefixEndAt
+            change
+              (cfg.tape (start + ((bit :: tail).length : Int))).hasMarker
+                M .prefixEnd = true at hPrefixEndAt
             exact hPrefixEndAt
           rw [hCyclePrefixEndTrack]
           simpa [hEndpoint] using hPrefixEndAtValue
