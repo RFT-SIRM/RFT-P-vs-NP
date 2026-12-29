@@ -4254,9 +4254,11 @@ theorem VerifierConfiguration.run_copyInput_list
   | nil =>
       rcases hPrefixEnd with ⟨hPrefixEndAt, hPrefixEndUnique⟩
       rcases hDataCursor with ⟨hDataCursorAt, hDataCursorUnique⟩
-      have hPrefixEndAtStart :
-          cfg.markerAt M .prefixEnd start := by
-        simpa using hPrefixEndAt
+      have hPrefixEndUniqueAtStart :
+          cfg.uniqueMarkerAt M .prefixEnd start := by
+        simpa using
+          (show cfg.uniqueMarkerAt M .prefixEnd (start + (0 : Int)) from
+            ⟨hPrefixEndAt, hPrefixEndUnique⟩)
       have hDataCursorAtStart :
           cfg.uniqueMarkerAt M .dataCursor
             (start + ((tailLength + 2 : Nat) : Int)) := ⟨
@@ -4264,7 +4266,7 @@ theorem VerifierConfiguration.run_copyInput_list
       refine ⟨cfg, ?_, hPhase, ?_, hPrefixCursor, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
-      · simpa using hPrefixEnd
+      · exact hPrefixEndUniqueAtStart
       · simpa using hDataCursorAtStart
       · intro i hi
         omega
