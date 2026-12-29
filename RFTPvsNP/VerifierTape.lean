@@ -347,6 +347,20 @@ def VerifierTapeSymbol.updateCell (M : NTM q g)
     VerifierTapeSymbol g :=
   .data (update (symbol.toCell M))
 
+/--
+A structured cell update that preserves the raw field cannot change the
+raw-value interpretation of a tape symbol.
+-/
+theorem VerifierTapeSymbol.rawValue_updateCell_of_raw
+    (M : NTM q g) (symbol : VerifierTapeSymbol g)
+    (update : VerifierTapeCell g → VerifierTapeCell g)
+    (hRaw : ∀ cell, (update cell).raw = cell.raw) :
+    (symbol.updateCell M update).rawValue = symbol.rawValue := by
+  cases symbol <;>
+    simp [VerifierTapeSymbol.updateCell, VerifierTapeSymbol.rawValue,
+      VerifierTapeSymbol.toCell, VerifierTapeCell.defaultCell,
+      VerifierTapeCell.fromRaw, hRaw]
+
 /-- Read one named cursor or origin flag from any tape symbol. -/
 def VerifierTapeSymbol.hasMarker (M : NTM q g)
     (symbol : VerifierTapeSymbol g) (marker : VerifierMarker) : Bool :=
@@ -968,7 +982,8 @@ theorem VerifierConfiguration.step_setDataOrigin
         next.tape position = cfg.tape position) ∧
       next.uniqueMarkerAt M .origin cfg.head ∧
       next.uniqueMarkerAt M .dataCursor cfg.head ∧
-      next.uniqueMarkerAt M .workHead cfg.head := by
+      next.uniqueMarkerAt M .workHead cfg.head ∧
+      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M (fun current =>
     ((current.markOrigin true).markDataCursor true).markWorkHead true)
@@ -1015,10 +1030,23 @@ theorem VerifierConfiguration.step_setDataOrigin
         rw [hTape] at hMarker
         rw [hAbsent position] at hMarker
         contradiction
+  have hRawWrittenAtHead : writtenCell.rawValue = original.rawValue := by
+    change
+      (original.updateCell M (fun current =>
+        ((current.markOrigin true).markDataCursor true).markWorkHead true)).rawValue =
+        original.rawValue
+    apply VerifierTapeSymbol.rawValue_updateCell_of_raw
+    intro cell
+    simp [VerifierTapeCell.markOrigin, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markWorkHead, VerifierTapeCell.setMarker]
+  have hRawAtHead :
+      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
+    simpa [next, writtenCell, original] using hRawWrittenAtHead
   refine ⟨next, ?_, rfl, rfl, hTapeOther,
     hUnique .origin hOriginAtHead hOriginAbsent,
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
-    hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent⟩
+    hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent,
+    hRawAtHead⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
     hPhase, next, writtenCell, original, moveHead]
 
@@ -4493,7 +4521,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true ∧
       (∀ i, 0 < i → i ≤ input.length →
         VerifierTapeSymbol.hasMarker M (final.tape (i : Int))
-          .prefixCursor = false) := by
+          .prefixCursor = false) ∧
+      (∀ i, i < input.length + witness.length →
+        (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
+          (input ++ witness)[i]?) := by
   let encoded := encodeInputWitness input witness
   let first : Bool := decide (0 < input.length)
   let suffix : List Bool := encoded.drop 1
@@ -4549,6 +4580,46 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
         intro right
         change (tail ++ right)[tail.length]? = right[0]?
         exact ih right
+  have get_append_of_ge :
+      ∀ (left right : List Bool) (index : Nat),
+        left.length ≤ index →
+        (left ++ right)[index]? = right[index - left.length]? := by
+    intro left
+    induction left with
+    | nil =>
+        intro right index hIndex
+        simp
+    | cons bit tail ih =>
+        intro right index hIndex
+        cases index with
+        | zero =>
+            omega
+        | succ index =>
+            have hTail : tail.length ≤ index := by
+              simp at hIndex
+              omega
+            have hSub : Nat.succ index - (tail.length + 1) =
+                index - tail.length := by omega
+            simpa [List.cons_append, hSub] using ih right index hTail
+  have hGetPayload :
+      ∀ i, i < input.length + witness.length →
+        encoded[input.length + 1 + i]? = (input ++ witness)[i]? := by
+    intro i hi
+    have hAppend := get_append_of_ge
+      (List.replicate input.length true)
+      (false :: (input ++ witness))
+      (input.length + 1 + i) (by simp)
+    have hSub : input.length + 1 + i -
+        (List.replicate input.length true).length = i + 1 := by
+      simp
+      omega
+    change
+      (List.replicate input.length true ++
+        (false :: (input ++ witness)))[input.length + 1 + i]? =
+        (input ++ witness)[i]?
+    rw [hAppend]
+    rw [hSub]
+    rfl
   have get_replicate :
       ∀ n index, index < n →
         (List.replicate n true)[index]? = some true := by
@@ -4640,6 +4711,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     VerifierConfiguration.run_locateDelimiter_preserves_prefixCursor
       M atDelimiter 0 input.length hLocatePhase hLocateHead
       hPrefix hDelimiter
+  have hTapeOffDelimiter :=
+    VerifierConfiguration.run_locateDelimiter_preserves_tape_offDelimiter
+      M atDelimiter 0 input.length hLocatePhase hLocateHead
+      hPrefix hDelimiter
   have hInputLeSuffix : input.length ≤ suffix.length := by
     omega
   have hNoCursorAtDelimiter :
@@ -4725,8 +4800,35 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       .prefixCursor = false
     rw [hCursorPreserved (i : Int)]
     exact hNoCursorAtDelimiter i hiPositive hiBound
+  have hFinalRawSuffix :
+      ∀ i, i < input.length + witness.length →
+        (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
+          (input ++ witness)[i]? := by
+    intro i hi
+    let position := input.length + 1 + i
+    have hIndexBound : position < encoded.length := by
+      dsimp [position]
+      rw [hEncodedLength]
+      omega
+    have hPositionNe :
+        (position : Int) ≠ (input.length : Int) := by
+      dsimp [position]
+      omega
+    have hTape :=
+      hTapeOffDelimiter (position : Int) hPositionNe
+    have hRaw := hRawEncoded position hIndexBound
+    change
+      (final.tape (position : Int)).rawValue = (input ++ witness)[i]?
+    dsimp [final]
+    calc
+      (VerifierConfiguration.run M delimiterSteps atDelimiter).tape
+          (position : Int) |>.rawValue =
+        (atDelimiter.tape (position : Int)).rawValue := by
+          exact congrArg VerifierTapeSymbol.rawValue hTape
+      _ = encoded[position]? := hRaw
+      _ = (input ++ witness)[i]? := hGetPayload i hi
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
-    hFinalPrefixEnd, hFinalCursor, hFinalNoCursor⟩
+    hFinalPrefixEnd, hFinalCursor, hFinalNoCursor, hFinalRawSuffix⟩
 
 /--
 The canonical encoded input/witness execution reaches .setDataOrigin with
