@@ -4194,12 +4194,6 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
     hPrefixEndTrackFinal, hAllCycleSteps⟩
 
 /--
-Starting on the first bit of any nonempty raw input string, initialization
-marks that cell as the prefix cursor, scanInputEnd converts every remaining
-bit and turns left at the first blank, and returnToPrefix reaches the marked
-first cell. The raw track is unchanged at every input position.
--/
-/--
 Repeat the one-bit .copyInput cycle over a finite raw input prefix.
 
 The data cursor stays a fixed distance ahead of the prefix cursor. At each
@@ -4252,24 +4246,16 @@ theorem VerifierConfiguration.run_copyInput_list
         ∃ next, (VerifierConfiguration.run M i cfg).step M = some next) := by
   induction bits generalizing cfg start with
   | nil =>
-      rcases hPrefixEnd with ⟨hPrefixEndAt, hPrefixEndUnique⟩
-      rcases hDataCursor with ⟨hDataCursorAt, hDataCursorUnique⟩
       have hPrefixEndUniqueAtStart :
           cfg.uniqueMarkerAt M .prefixEnd start := by
-        simpa using
-          (show cfg.uniqueMarkerAt M .prefixEnd (start + (0 : Int)) from
-            ⟨hPrefixEndAt, hPrefixEndUnique⟩)
-      have hDataCursorAtStart :
-          cfg.uniqueMarkerAt M .dataCursor
-            (start + ((tailLength + 2 : Nat) : Int)) := ⟨
-          hDataCursorAt, hDataCursorUnique⟩
-      refine ⟨cfg, ?_, hPhase, ?_, hPrefixCursor, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        simpa [List.length] using hPrefixEnd
+      refine ⟨cfg, ?_, hPhase, ?_,
+        (by simpa [List.length] using hPrefixCursor),
+        hPrefixEndUniqueAtStart, hDataCursor, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
-      · exact hPrefixEndUniqueAtStart
-      · simpa using hDataCursorAtStart
       · intro i hi
-        omega
+        simp at hi
       · intro position hPosition
         rfl
       · intro position hPosition
@@ -4277,7 +4263,7 @@ theorem VerifierConfiguration.run_copyInput_list
       · intro position
         rfl
       · intro i hi
-        omega
+        simp at hi
   | cons bit tail ih =>
       rcases hPrefixCursor with ⟨hPrefixCursorAt, hPrefixCursorUnique⟩
       rcases hPrefixEnd with ⟨hPrefixEndAt, hPrefixEndUnique⟩
@@ -4285,7 +4271,7 @@ theorem VerifierConfiguration.run_copyInput_list
       let dataPosition : Int :=
         start + ((tailLength + 2 : Nat) : Int)
       have hEndIndex :
-          start + (bits.length : Int) =
+          start + ((bit :: tail).length : Int) =
             start + ((Nat.succ tail.length : Nat) : Int) := by
         simp [List.length]
       have hStartNeEnd :
@@ -4298,7 +4284,7 @@ theorem VerifierConfiguration.run_copyInput_list
           have hContradiction :
               start = start + ((Nat.succ tail.length : Nat) : Int) := by
             calc
-              start = start + (bits.length : Int) := hPosition
+              start = start + ((bit :: tail).length : Int) := hPosition
               _ = start + ((Nat.succ tail.length : Nat) : Int) :=
                 hEndIndex
           exact False.elim (hStartNeEnd hContradiction)
@@ -4327,8 +4313,14 @@ theorem VerifierConfiguration.run_copyInput_list
               start + ((Nat.succ tail.length : Nat) : Int) =
                 start + (bits.length : Int) := by
             simp [List.length]
+          have hPrefixEndAtValue :
+              (cfg.tape (start + ((bit :: tail).length : Int))).hasMarker
+                M .prefixEnd = true := by
+            change cfg.markerAt M .prefixEnd
+              (start + ((bit :: tail).length : Int)) at hPrefixEndAt
+            exact hPrefixEndAt
           rw [hCyclePrefixEndTrack]
-          simpa [hEndpoint] using hPrefixEndAt
+          simpa [hEndpoint] using hPrefixEndAtValue
         · intro position hMarker
           have hOriginalMarker :
               (cfg.tape position).hasMarker M .prefixEnd = true := by
@@ -4342,7 +4334,7 @@ theorem VerifierConfiguration.run_copyInput_list
       have hNextEndIndex :
           start + 1 + (tail.length : Int) =
             start + ((Nat.succ tail.length : Nat) : Int) := by
-        simp
+        ring
       have hNextPrefixEndUnique :
           afterCycle.uniqueMarkerAt M .prefixEnd
             (start + 1 + (tail.length : Int)) := by
@@ -4351,7 +4343,7 @@ theorem VerifierConfiguration.run_copyInput_list
       have hNextDataIndex :
           start + 1 + ((tailLength + 2 : Nat) : Int) =
             start + ((tailLength + 3 : Nat) : Int) := by
-        omega
+        ring
       have hNextDataUnique :
           afterCycle.uniqueMarkerAt M .dataCursor
             (start + 1 + ((tailLength + 2 : Nat) : Int)) := by
@@ -4427,7 +4419,12 @@ theorem VerifierConfiguration.run_copyInput_list
               omega
             refine ⟨currentBit, ?_, ?_⟩
             · simpa using hGet
-            · rw [hPosition]
+            · have hPositionCast :
+                  start + ((tailLength + 2 + (i + 1 : Nat)) : Int) =
+                    start + 1 + ((tailLength + 2 + i : Nat) : Int) := by
+                push_cast
+                omega
+              rw [hPositionCast]
               exact hWork
 
       have hWorkPrefix :
@@ -4448,7 +4445,7 @@ theorem VerifierConfiguration.run_copyInput_list
           start + 1 + ((tailLength + 2 + tail.length : Nat) : Int) =
             start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) := by
         simp [List.length]
-        omega
+        ring
       have hFinalDataPositionGt :
           dataPosition <
             start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) := by
@@ -4485,8 +4482,8 @@ theorem VerifierConfiguration.run_copyInput_list
           _ = (cfg.tape position).hasMarker M .prefixEnd :=
             hCyclePrefixEndTrack position
 
-      have cycleSteps : Nat := 2 * tailLength + 7
-      have tailSteps : Nat := tail.length * cycleSteps
+      let cycleSteps : Nat := 2 * tailLength + 7
+      let tailSteps : Nat := tail.length * cycleSteps
       have hCycleAllSteps :
           ∀ i, i < cycleSteps →
             ∃ next, (VerifierConfiguration.run M i cfg).step M = some next := by
@@ -4499,7 +4496,7 @@ theorem VerifierConfiguration.run_copyInput_list
           (bit :: tail).length * cycleSteps =
               Nat.succ tail.length * cycleSteps := by simp
           _ = cycleSteps + tail.length * cycleSteps := by
-            rw [Nat.succ_mul]
+            simp [cycleSteps, Nat.succ_mul]
       have hRunCycle :
           VerifierConfiguration.run M cycleSteps cfg = afterCycle := by
         simpa [cycleSteps] using hCycleRun
@@ -4517,25 +4514,28 @@ theorem VerifierConfiguration.run_copyInput_list
             hRunTailConcat
           _ = VerifierConfiguration.run M tailSteps afterCycle := by
             rw [hRunCycle]
-          _ = final := hTailRun
+          _ = final := by
+            simpa [tailSteps, cycleSteps] using hTailRun
 
       have hAllStepsConcat :=
         VerifierConfiguration.run_all_steps_of_concat
           M cfg afterCycle cycleSteps tailSteps hRunCycle
-          hCycleAllSteps hTailSteps
+          hCycleAllSteps (by simpa [tailSteps, cycleSteps] using hTailSteps)
       have hAllSteps :
           ∀ i, i < (bit :: tail).length * cycleSteps →
             ∃ next, (VerifierConfiguration.run M i cfg).step M = some next := by
         intro i hi
-        exact hAllStepsConcat i (by
-          rw [← hCount]
-          exact hi)
+        have hBound : i < cycleSteps + tailSteps := by
+          simpa [tailSteps] using (by
+            rw [← hCount]
+            exact hi)
+        exact hAllStepsConcat i hBound
 
       have hFinalHead :
           final.head = start + ((bit :: tail).length : Int) := by
         calc
           final.head = start + 1 + (tail.length : Int) := hTailHead
-          _ = start + ((Nat.succ tail.length : Nat) : Int) := by omega
+          _ = start + ((Nat.succ tail.length : Nat) : Int) := by ring
           _ = start + ((bit :: tail).length : Int) := by simp
 
       have hFinalPrefixCursor :
@@ -4543,7 +4543,7 @@ theorem VerifierConfiguration.run_copyInput_list
             (start + ((bit :: tail).length : Int)) := by
         have hIndex :
             start + 1 + (tail.length : Int) =
-              start + ((bit :: tail).length : Int) := by simp
+              start + ((bit :: tail).length : Int) := by ring
         simpa [hIndex] using hTailPrefixCursorUnique
 
       have hFinalPrefixEnd :
@@ -4551,7 +4551,7 @@ theorem VerifierConfiguration.run_copyInput_list
             (start + ((bit :: tail).length : Int)) := by
         have hIndex :
             start + 1 + (tail.length : Int) =
-              start + ((bit :: tail).length : Int) := by simp
+              start + ((bit :: tail).length : Int) := by ring
         simpa [hIndex] using hTailPrefixEndUnique
 
       have hFinalDataCursor :
@@ -4563,6 +4563,12 @@ theorem VerifierConfiguration.run_copyInput_list
         hFinalPrefixCursor, hFinalPrefixEnd, hFinalDataCursor,
         hCopiedBits, hWorkPrefix, hRawTail, hPrefixEndTrack, hAllSteps⟩
 
+/--
+Starting on the first bit of any nonempty raw input string, initialization
+marks that cell as the prefix cursor, scanInputEnd converts every remaining
+bit and turns left at the first blank, and returnToPrefix reaches the marked
+first cell. The raw track is unchanged at every input position.
+-/
 theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
     (M : NTM q g) (first : Bool) (suffix : List Bool) :
     ∃ final,
