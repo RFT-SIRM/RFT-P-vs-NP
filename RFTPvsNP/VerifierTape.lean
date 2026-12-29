@@ -6006,11 +6006,21 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     hCopiedCursorUnique, hCopiedPrefixEndUnique⟩
   simpa using hCopyHead
 
-/--
-Decoding commutes with every bounded execution of the compiled DTM.
-This isolates the remaining correctness obligation to the structured
-finite-control program itself.
--/
+/-- Indexing into the left operand of an append stays in that operand. -/
+theorem list_getElem?_append_left_of_lt
+    (left right : List Bool) (i : Nat) (h : i < left.length) :
+    (left ++ right)[i]? = left[i]? := by
+  induction left generalizing i with
+  | nil =>
+      simp at h
+  | cons first rest ih =>
+      cases i with
+      | zero =>
+          rfl
+      | succ i =>
+          have hRest : i < rest.length := by simpa using h
+          simpa using ih i hRest
+
 /--
 The canonical encoded instance reaches .seekDataCursorForWitness after the
 instance bits have been copied to the work track. For a nonempty instance,
@@ -6085,17 +6095,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       ∀ i, i < input.length →
         (input ++ witness)[i]? = input[i]? := by
     intro i hi
-    induction input generalizing i with
-    | nil =>
-        simp at hi
-    | cons first rest ih =>
-        cases i with
-        | zero =>
-            rfl
-        | succ i =>
-            have hiRest : i < rest.length := by
-              simpa using hi
-            simpa using ih i hiRest
+    exact list_getElem?_append_left_of_lt input witness i hi
 
   by_cases hInputEmpty : input.length = 0
   · have hAfterCopyRun :
@@ -6262,7 +6262,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       calc
         next.head = moveHead afterCopy.head .right := hSeekHead
         _ = moveHead (input.length : Int) .right := by rw [hAfterCopyHead]
-        _ = ((input.length + 1 : Nat) : Int) := by omega
+        _ = ((input.length + 1 : Nat) : Int) := by
+          change (input.length : Int) + 1 =
+            ((input.length + 1 : Nat) : Int)
+          exact_mod_cast
+            (show input.length + 1 = input.length + 1 from rfl)
     exact ⟨reached, initialized, copied, afterCopy, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -6272,6 +6276,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterDataUnique, hAfterCopiedBits,
       hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
 
+/--
+Decoding commutes with every bounded execution of the compiled DTM.
+This isolates the remaining correctness obligation to the structured
+finite-control program itself.
+-/
 theorem NTM.oneTapeVerifier_run_simulation (M : NTM q g)
     (steps : Nat)
     (cfg : Configuration
