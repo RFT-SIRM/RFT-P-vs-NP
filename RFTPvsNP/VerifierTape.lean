@@ -3916,7 +3916,10 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
       VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true ∧
       (∀ i, 0 < i → i ≤ suffix.length →
         VerifierTapeSymbol.hasMarker M (final.tape (i : Int))
-          .prefixCursor = false) := by
+          .prefixCursor = false) ∧
+      final.uniqueMarkerAt M .prefixCursor 0 ∧
+      (∀ position,
+        (final.tape position).hasMarker M .prefixEnd = false) := by
   let cfg₀ := VerifierConfiguration.initial M (first :: suffix)
   let firstCell :=
     (VerifierTapeCell.fromRaw g (some first) M.blankSymbol).markPrefixCursor true
@@ -4000,11 +4003,124 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
     simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
       VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker,
       VerifierMarker.position]
+  have hLeftBlank : ∀ n : Nat,
+      cfg₂.tape (Int.negSucc n) = .blank := by
+    intro n
+    calc
+      cfg₂.tape (Int.negSucc n) = cfg₁.tape (Int.negSucc n) :=
+        hScanLeft (Int.negSucc n) (by omega)
+      _ = .blank := by
+        simp [cfg₁, cfg₀, VerifierConfiguration.initial]
+  have hRightBlank : ∀ n : Nat, suffix.length < n →
+      cfg₂.tape (Int.ofNat (Nat.succ n)) = .blank := by
+    intro n hn
+    have hAfter :
+        1 + (suffix.length : Int) < Int.ofNat (Nat.succ n) := by omega
+    have hInputBound : (first :: suffix).length ≤ Nat.succ n := by
+      simp
+      omega
+    calc
+      cfg₂.tape (Int.ofNat (Nat.succ n)) =
+          cfg₁.tape (Int.ofNat (Nat.succ n)) :=
+        hScanRight _ hAfter
+      _ = .blank := by
+        simp [cfg₁, cfg₀, VerifierConfiguration.initial, hInputBound]
+
+  have hCursorUniqueScan :
+      ∀ position,
+        (cfg₂.tape position).hasMarker M .prefixCursor = true →
+          position = 0 := by
+    intro position hMarker
+    cases position with
+    | negSucc n =>
+        rw [hLeftBlank n] at hMarker
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker] at hMarker
+    | ofNat n =>
+        cases n with
+        | zero =>
+            rfl
+        | succ n =>
+            by_cases hBefore : n < suffix.length
+            · have hCell := hScanCells n hBefore
+              have hPosition :
+                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by omega
+              rw [hPosition, hCell] at hMarker
+              simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker] at hMarker
+            · by_cases hAtEnd : n = suffix.length
+              · have hPosition :
+                    (Int.ofNat (Nat.succ n)) =
+                      1 + (suffix.length : Int) := by
+                  subst n
+                  omega
+                rw [hPosition, hScanEndCell] at hMarker
+                simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                  VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker] at hMarker
+              · have hAfter : suffix.length < n := by omega
+                rw [hRightBlank n hAfter] at hMarker
+                simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                  VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker] at hMarker
+
+  have hPrefixEndAbsentScan :
+      ∀ position,
+        (cfg₂.tape position).hasMarker M .prefixEnd = false := by
+    intro position
+    cases position with
+    | negSucc n =>
+        rw [hLeftBlank n]
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+    | ofNat n =>
+        cases n with
+        | zero =>
+            have hFirstTape : cfg₂.tape 0 = cfg₁.tape 0 :=
+              hScanLeft 0 (by omega)
+            rw [hFirstTape]
+            simp [cfg₁, firstCell, VerifierTapeSymbol.hasMarker,
+              VerifierTapeSymbol.toCell, VerifierTapeCell.markPrefixCursor,
+              VerifierTapeCell.fromRaw, VerifierTapeCell.setMarker,
+              VerifierTapeCell.hasMarker, VerifierMarker.position]
+        | succ n =>
+            by_cases hBefore : n < suffix.length
+            · have hCell := hScanCells n hBefore
+              have hPosition :
+                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by omega
+              rw [hPosition, hCell]
+              simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+            · by_cases hAtEnd : n = suffix.length
+              · have hPosition :
+                    (Int.ofNat (Nat.succ n)) =
+                      1 + (suffix.length : Int) := by
+                  subst n
+                  omega
+                rw [hPosition, hScanEndCell]
+                simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                  VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+              · have hAfter : suffix.length < n := by omega
+                rw [hRightBlank n hAfter]
+                simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+                  VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+
   obtain ⟨cfg₃, hReturnRun, hReturnPhase, hReturnHead,
       hReturnTape, hReturnSteps⟩ :=
     VerifierConfiguration.run_returnToPrefix_reaches_locateDelimiter
       M cfg₂ 0 suffix.length hScanPhase hReturnHead
       hCursorAtZero hNoCursor
+  have hFinalCursorUnique :
+      ∀ position,
+        (cfg₃.tape position).hasMarker M .prefixCursor = true →
+          position = 0 := by
+    intro position hMarker
+    rw [hReturnTape position] at hMarker
+    exact hCursorUniqueScan position hMarker
+  have hFinalPrefixEndAbsent :
+      ∀ position,
+        (cfg₃.tape position).hasMarker M .prefixEnd = false := by
+    intro position
+    rw [hReturnTape position]
+    exact hPrefixEndAbsentScan position
   have hInitSteps : ∀ i, i < 1 →
       ∃ next, (VerifierConfiguration.run M i cfg₀).step M = some next := by
     intro i hi
@@ -4097,7 +4213,18 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     rw [hScanRun]
           obtain ⟨next, hNext⟩ := hReturnSteps returnIndex hReturnBound
           exact ⟨next, by rw [hInitialSegment, hScanSegment]; exact hNext⟩
-  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hAllSteps, ?_, ?_⟩
+  have hFinalUniquePrefixCursor :
+      cfg₃.uniqueMarkerAt M .prefixCursor 0 := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · rw [hReturnTape 0]
+      exact hCursorAtZero
+    · intro position hMarker
+      change (cfg₃.tape position).hasMarker M .prefixCursor = true at hMarker
+      exact hFinalCursorUnique position hMarker
+  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hAllSteps,
+    ?_, ?_, ?_, ?_⟩
   · exact hReturnHead
   · intro i hi
     cases i with
@@ -4140,6 +4267,8 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
   · intro i hiPositive hiBound
     rw [hReturnTape (i : Int)]
     simpa using hNoCursor i hiPositive hiBound
+  · exact hFinalUniquePrefixCursor
+  · exact hFinalPrefixEndAbsent
 
 /-- The pre-origin marker invariant is preserved by every bounded run. -/
 theorem VerifierConfiguration.run_preserves_preOriginMarkerInvariant
