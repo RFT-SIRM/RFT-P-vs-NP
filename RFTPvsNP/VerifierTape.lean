@@ -953,46 +953,57 @@ theorem NTM.verifierControlProgram_tape_preserving
     ∃ nextControl movement,
       M.verifierControlProgram control symbol =
         some (nextControl, symbol, movement) := by
-  rcases hPhase with hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
-  ·
-      by_cases hMarker : symbol.hasMarker M .prefixCursor = true
-      · exact ⟨{ control with phase := .locateDelimiter }, .stay, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-      · exact ⟨control, .left, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-  | returnToPrefixCursor =>
-      by_cases hMarker : symbol.hasMarker M .prefixCursor = true
+  rcases hPhase with hPhase | hPhase
+  · by_cases hMarker : symbol.hasMarker M .prefixCursor = true
+    · exact ⟨{ control with phase := .locateDelimiter }, .stay, by
+        simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+          hPhase, hMarker]⟩
+    · exact ⟨control, .left, by
+        simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+          hPhase, hMarker]⟩
+  · rcases hPhase with hPhase | hPhase
+    · by_cases hMarker : symbol.hasMarker M .prefixCursor = true
       · exact ⟨{ control with phase := .copyInput }, .stay, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
+          simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+            hPhase, hMarker]⟩
       · exact ⟨control, .left, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-  | seekDataCursor =>
-      by_cases hMarker : symbol.hasMarker M .dataCursor = true
-      · exact ⟨{ control with phase := .copyDataBit }, .stay, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-      · exact ⟨control, .right, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-  | seekOrigin =>
-      by_cases hMarker : symbol.hasMarker M .origin = true
-      · exact ⟨{ control with phase := .seekWorkHead }, .stay, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-      · exact ⟨control, .left, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-  | seekWorkHead =>
-      by_cases hMarker : symbol.hasMarker M .workHead = true
-      · exact ⟨{ control with phase := .checkCertificateAction }, .stay, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-      · by_cases hNegative : control.workHeadNegative = true
-        · exact ⟨control, .left, by
-            simp [NTM.verifierControlProgram, hPhase, hMarker, hNegative]⟩
+          simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+            hPhase, hMarker]⟩
+    · rcases hPhase with hPhase | hPhase
+      · by_cases hMarker : symbol.hasMarker M .dataCursor = true
+        · exact ⟨{ control with phase := .copyDataBit }, .stay, by
+            simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+              hPhase, hMarker]⟩
         · exact ⟨control, .right, by
-            simp [NTM.verifierControlProgram, hPhase, hMarker, hNegative]⟩
-  | returnToWitnessCursor =>
-      by_cases hMarker : symbol.hasMarker M .rawCursor = true
-      · exact ⟨{ control with phase := .readCertificateBlock }, .stay, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
-      · exact ⟨control, .right, by
-          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
+            simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+              hPhase, hMarker]⟩
+      · rcases hPhase with hPhase | hPhase
+        · by_cases hMarker : symbol.hasMarker M .origin = true
+          · exact ⟨{ control with phase := .seekWorkHead }, .stay, by
+              simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+                hPhase, hMarker]⟩
+          · exact ⟨control, .left, by
+              simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+                hPhase, hMarker]⟩
+        · rcases hPhase with hPhase | hPhase
+          · by_cases hMarker : symbol.hasMarker M .workHead = true
+            · exact ⟨{ control with phase := .checkCertificateAction }, .stay, by
+                simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+                  hPhase, hMarker]⟩
+            · by_cases hNegative : control.workHeadNegative = true
+              · exact ⟨control, .left, by
+                  simp [NTM.verifierControlProgram,
+                    VerifierTapeSymbol.hasMarker, hPhase, hMarker, hNegative]⟩
+              · exact ⟨control, .right, by
+                  simp [NTM.verifierControlProgram,
+                    VerifierTapeSymbol.hasMarker, hPhase, hMarker, hNegative]⟩
+          · by_cases hMarker : symbol.hasMarker M .rawCursor = true
+            · exact ⟨{ control with phase := .readCertificateBlock }, .stay, by
+                simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+                  hPhase, hMarker]⟩
+            · exact ⟨control, .right, by
+                simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
+                  hPhase, hMarker]⟩
 
 /--
 During a tape-preserving phase, one structured transition changes only the
