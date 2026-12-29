@@ -4289,7 +4289,7 @@ theorem VerifierConfiguration.run_copyInput_list
           (cfg.tape start).hasMarker M .prefixEnd = false := by
         by_cases hValue : (cfg.tape start).hasMarker M .prefixEnd = true
         · have hPosition := hPrefixEndUnique start hValue
-          exact False.elim (hStartNeEnd hPosition.symm)
+          exact False.elim (hStartNeEnd hPosition)
         · cases hMarker : (cfg.tape start).hasMarker M .prefixEnd with
           | false => rfl
           | true => exact False.elim (hValue hMarker)
