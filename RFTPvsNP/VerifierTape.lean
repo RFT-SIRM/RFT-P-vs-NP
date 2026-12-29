@@ -1488,6 +1488,8 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
   refine ⟨next, ?_, rfl, rfl, rfl, ?_, rfl, ?_, hWorkHeadAbsent,
     hOtherPreserved⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
+  · intro bit
+    rfl
   · change negative =
       (if cell.hasMarker .origin then
         decide (action.2.2 = .left)
