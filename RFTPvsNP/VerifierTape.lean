@@ -1365,8 +1365,8 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
     simp [NTM.verifierControlProgram, hPhase, cell, writtenCell,
       writtenSymbol, negative, nextControl, original]
   refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved⟩
-  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
-  · rfl
+  · simp [VerifierConfiguration.step, hProgram, next, moveHead, original]
+  · simp [next, nextControl, negative, original, VerifierTapeSymbol.hasMarker]
 
 /-- A tape-preserving control phase emits the scanned symbol unchanged. -/
 theorem NTM.verifierControlProgram_tape_preserving
