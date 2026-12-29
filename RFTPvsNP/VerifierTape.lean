@@ -2532,6 +2532,155 @@ theorem VerifierConfiguration.run_returnToPrefix_reaches_locateDelimiter
           _ = cfg.tape position := rfl
 
 /--
+A return-to-prefix-cursor scan starts at a known distance to the right of
+the prefix cursor. It walks left without changing the tape and enters
+.copyInput when it reaches the marked cell.
+-/
+theorem VerifierConfiguration.run_returnToPrefixCursor_reaches_copyInput
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (distance : Nat)
+    (hPhase : cfg.control.phase = VerifierPhase.returnToPrefixCursor)
+    (hHead : cfg.head = start + (distance : Int))
+    (hCursor :
+      (cfg.tape start).hasMarker M .prefixCursor = true)
+    (hNoCursor : ∀ i, 0 < i → i ≤ distance →
+      (cfg.tape (start + (i : Int))).hasMarker M .prefixCursor = false) :
+    ∃ final,
+      VerifierConfiguration.run M (distance + 1) cfg = final ∧
+      final.control.phase = VerifierPhase.copyInput ∧
+      final.head = start ∧
+      (∀ position, final.tape position = cfg.tape position) ∧
+      (∀ i, i < distance + 1 →
+        ∃ next, (VerifierConfiguration.run M i cfg).step M = some next) := by
+  induction distance generalizing cfg start with
+  | zero =>
+      have hCursorAtHead :
+          (cfg.tape cfg.head).hasMarker M .prefixCursor = true := by
+        simpa [hHead] using hCursor
+      let next : VerifierConfiguration q g :=
+        { control := { cfg.control with phase := VerifierPhase.copyInput }
+          head := cfg.head
+          tape := cfg.tape }
+      have hCursorCell :
+          ((cfg.tape cfg.head).toCell M).markers 0 = true := by
+        simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.hasMarker, VerifierMarker.position] using hCursorAtHead
+      have hCursorBit := hCursorCell
+      simp only [VerifierTapeSymbol.toCell] at hCursorBit
+      have hStep : cfg.step M = some next := by
+        simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+          VerifierTapeSymbol.toCell, VerifierTapeCell.hasMarker,
+          VerifierMarker.position, hPhase, hCursorBit, next, moveHead]
+        funext position
+        by_cases hPosition : position = cfg.head
+        · subst position
+          simp [next]
+        · simp [next, hPosition]
+      refine ⟨next, ?_, ?_, ?_, ?_, ?_⟩
+      · simp [VerifierConfiguration.run, hStep]
+      · simp [next]
+      · simp [next, hHead]
+      · intro position
+        rfl
+      · intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            simp [List.length] at hi
+  | succ distance ih =>
+      have hNoCursorAtHead :
+          (cfg.tape cfg.head).hasMarker M .prefixCursor = false := by
+        simpa [hHead] using
+          hNoCursor (Nat.succ distance) (by omega) (by omega)
+      let next : VerifierConfiguration q g :=
+        { control := cfg.control
+          head := start + (distance : Int)
+          tape := cfg.tape }
+      have hNoCursorCell :
+          ((cfg.tape cfg.head).toCell M).markers 0 = false := by
+        simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.hasMarker, VerifierMarker.position] using hNoCursorAtHead
+      have hHeadInt :
+          cfg.head = start + ((distance : Int) + 1) := by
+        simpa [Nat.cast_add] using hHead
+      have hNoCursorCellAtHead :
+          (match cfg.tape (start + ((distance : Int) + 1)) with
+            | .blank => VerifierTapeCell.defaultCell g
+            | .inputZero => VerifierTapeCell.fromRaw g (some false) M.blankSymbol
+            | .inputOne => VerifierTapeCell.fromRaw g (some true) M.blankSymbol
+            | .data cell => cell).markers 0 = false := by
+        simpa [VerifierTapeSymbol.toCell, hHeadInt] using hNoCursorCell
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (cfg.control, cfg.tape cfg.head, .left) := by
+        simp [NTM.verifierControlProgram, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.hasMarker, VerifierMarker.position,
+          hPhase, hHeadInt, hNoCursorCellAtHead]
+      have hHeadMove :
+          moveHead cfg.head .left = start + (distance : Int) := by
+        simp [moveHead, hHeadInt]
+        omega
+      have hStep : cfg.step M = some next := by
+        simp only [VerifierConfiguration.step, hProgram]
+        apply congrArg some
+        apply VerifierConfiguration.ext
+        · rfl
+        · simpa [next] using hHeadMove
+        · intro position
+          by_cases hPosition : position = cfg.head
+          · subst position
+            simp [next]
+          · simp [next, hPosition]
+      have hNextPhase : next.control.phase = VerifierPhase.returnToPrefixCursor := by
+        simp [next, hPhase]
+      have hNextHead : next.head = start + (distance : Int) := by
+        rfl
+      have hCursorNext :
+          (next.tape start).hasMarker M .prefixCursor = true := by
+        simpa [next] using hCursor
+      have hNoCursorNext :
+          ∀ i, 0 < i → i ≤ distance →
+            (next.tape (start + (i : Int))).hasMarker M .prefixCursor =
+              false := by
+        intro i hiPositive hiBound
+        simpa [next] using hNoCursor i hiPositive (by omega)
+      obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
+          hFinalTape, hTailSteps⟩ :=
+        ih next start hNextPhase hNextHead hCursorNext hNoCursorNext
+      have hRunStep :
+          VerifierConfiguration.run M (Nat.succ distance + 1) cfg =
+            VerifierConfiguration.run M (distance + 1) next := by
+        simp [VerifierConfiguration.run, hStep]
+      have hSteps : ∀ i, i < Nat.succ distance + 1 →
+          ∃ later, (VerifierConfiguration.run M i cfg).step M =
+            some later := by
+        intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            have hiTail : i < distance + 1 := by omega
+            obtain ⟨later, hLater⟩ := hTailSteps i hiTail
+            refine ⟨later, ?_⟩
+            have hIndex : i + 1 = Nat.succ i := by omega
+            have hRun :
+                VerifierConfiguration.run M (Nat.succ i) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            rw [hRun]
+            exact hLater
+      refine ⟨final, ?_, ?_, ?_, ?_, hSteps⟩
+      · rw [hRunStep]
+        exact hRunTail
+      · exact hFinalPhase
+      · exact hFinalHead
+      · intro position
+        calc
+          final.tape position = next.tape position := hFinalTape position
+          _ = cfg.tape position := rfl
+
+/--
 Starting on the first bit of any nonempty raw input string, initialization
 marks that cell as the prefix cursor, scanInputEnd converts every remaining
 bit and turns left at the first blank, and returnToPrefix reaches the marked
@@ -2545,7 +2694,12 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
       final.control.phase = VerifierPhase.locateDelimiter ∧
       final.head = 0 ∧
       (∀ i, i < suffix.length + 1 →
-        (final.tape (i : Int)).rawValue = (first :: suffix)[i]?) := by
+        (final.tape (i : Int)).rawValue = (first :: suffix)[i]?) ∧
+      (∀ i, i < 2 * (suffix.length + 1) + 1 →
+        ∃ next,
+          (VerifierConfiguration.run M i
+            (VerifierConfiguration.initial M (first :: suffix))).step M =
+              some next) := by
   let cfg₀ := VerifierConfiguration.initial M (first :: suffix)
   let firstCell :=
     (VerifierTapeCell.fromRaw g (some first) M.blankSymbol).markPrefixCursor true
@@ -2672,7 +2826,61 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
       _ = VerifierConfiguration.run M (suffix.length + 1) cfg₂ := by
               rw [hScanRun]
       _ = cfg₃ := hReturnRun
-  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_⟩
+  have hAllSteps :
+      ∀ i, i < 2 * (suffix.length + 1) + 1 →
+        ∃ next, (VerifierConfiguration.run M i cfg₀).step M =
+          some next := by
+    intro i hi
+    cases i with
+    | zero =>
+        exact ⟨cfg₁, by simpa [VerifierConfiguration.run] using hInitStep⟩
+    | succ j =>
+        have hUpper : j < 2 * (suffix.length + 1) := by omega
+        have hInitialSegment :
+            VerifierConfiguration.run M (Nat.succ j) cfg₀ =
+              VerifierConfiguration.run M j cfg₁ := by
+          have hConcat :=
+            VerifierConfiguration.run_add_of_all_prefix_steps
+              M 1 j cfg₀ hInitSteps
+          have hIndex : 1 + j = Nat.succ j := by omega
+          calc
+            VerifierConfiguration.run M (Nat.succ j) cfg₀ =
+                VerifierConfiguration.run M (1 + j) cfg₀ := by
+                  rw [← hIndex]
+            _ = VerifierConfiguration.run M j
+                  (VerifierConfiguration.run M 1 cfg₀) := hConcat
+            _ = VerifierConfiguration.run M j cfg₁ := by
+                  rw [hInitRun]
+        by_cases hScanIndex : j < suffix.length + 1
+        · obtain ⟨next, hNext⟩ := hScanSteps j hScanIndex
+          exact ⟨next, by rw [hInitialSegment]; exact hNext⟩
+        · have hReturnLower : suffix.length + 1 ≤ j := by omega
+          let returnIndex := j - (suffix.length + 1)
+          have hReturnBound : returnIndex < suffix.length + 1 := by
+            dsimp [returnIndex]
+            omega
+          have hIndexSplit : j = (suffix.length + 1) + returnIndex := by
+            dsimp [returnIndex]
+            omega
+          have hScanSegment :
+              VerifierConfiguration.run M j cfg₁ =
+                VerifierConfiguration.run M returnIndex cfg₂ := by
+            have hConcat :=
+              VerifierConfiguration.run_add_of_all_prefix_steps
+                M (suffix.length + 1) returnIndex cfg₁ hScanSteps
+            calc
+              VerifierConfiguration.run M j cfg₁ =
+                  VerifierConfiguration.run M
+                    ((suffix.length + 1) + returnIndex) cfg₁ := by
+                      rw [hIndexSplit]
+              _ = VerifierConfiguration.run M returnIndex
+                    (VerifierConfiguration.run M (suffix.length + 1) cfg₁) :=
+                      hConcat
+              _ = VerifierConfiguration.run M returnIndex cfg₂ := by
+                    rw [hScanRun]
+          obtain ⟨next, hNext⟩ := hReturnSteps returnIndex hReturnBound
+          exact ⟨next, by rw [hInitialSegment, hScanSegment]; exact hNext⟩
+  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hAllSteps⟩
   · exact hReturnHead
   · intro i hi
     cases i with
@@ -2748,6 +2956,123 @@ theorem VerifierConfiguration.run_fromInitial_setDataOrigin_coreMarkersAbsent
       M steps (VerifierConfiguration.initial M input)
       (VerifierConfiguration.initial_preOriginMarkerInvariant M input)
   exact hInvariant (by simp [VerifierPhase.preOrigin, hPhase])
+
+/--
+The unary delimiter scan preserves the prefixCursor marker track at every
+tape position. On a one-bit it rewrites the scanned symbol unchanged; on
+the zero delimiter it writes only prefixEnd, which preserves all other
+marker types.
+-/
+theorem VerifierConfiguration.run_locateDelimiter_preserves_prefixCursor
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (prefixLength : Nat)
+    (hPhase : cfg.control.phase = VerifierPhase.locateDelimiter)
+    (hHead : cfg.head = start)
+    (hPrefix : ∀ i, i < prefixLength →
+      (cfg.tape (start + (i : Int))).rawValue = some true)
+    (hDelimiter :
+      (cfg.tape (start + (prefixLength : Int))).rawValue = some false) :
+    ∀ position,
+      VerifierTapeSymbol.hasMarker M
+        ((VerifierConfiguration.run M (prefixLength + 1) cfg).tape position)
+        .prefixCursor =
+      VerifierTapeSymbol.hasMarker M (cfg.tape position) .prefixCursor := by
+  induction prefixLength generalizing cfg start with
+  | zero =>
+      have hDelimiterAtHead :
+          (cfg.tape cfg.head).rawValue = some false := by
+        simpa [hHead] using hDelimiter
+      let delimiter :=
+        (cfg.tape cfg.head).updateCell M
+          (fun current => current.markPrefixEnd true)
+      let next : VerifierConfiguration q g :=
+        { control := { cfg.control with phase := VerifierPhase.setDataOrigin }
+          head := moveHead cfg.head .right
+          tape := fun position =>
+            if position = cfg.head then delimiter else cfg.tape position }
+      have hStep : cfg.step M = some next := by
+        simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+          hPhase, hDelimiterAtHead, delimiter, next, moveHead]
+      have hRun :
+          VerifierConfiguration.run M 1 cfg = next := by
+        simp [VerifierConfiguration.run, hStep]
+      intro position
+      rw [hRun]
+      by_cases hPosition : position = cfg.head
+      · subst position
+        have hPreserve :=
+          VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+            M (cfg.tape cfg.head) .prefixCursor (by decide)
+        simpa [next] using hPreserve
+      · simp [next, hPosition]
+  | succ prefixLength ih =>
+      have hTrueAtHead :
+          (cfg.tape cfg.head).rawValue = some true := by
+        simpa [hHead] using hPrefix 0 (by omega)
+      let next : VerifierConfiguration q g :=
+        { control := cfg.control
+          head := moveHead cfg.head .right
+          tape := fun position =>
+            if position = cfg.head then cfg.tape cfg.head else cfg.tape position }
+      have hStep : cfg.step M = some next := by
+        simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+          hPhase, hTrueAtHead, next, moveHead]
+      have hNextPhase :
+          next.control.phase = VerifierPhase.locateDelimiter := by
+        simp [next, hPhase]
+      have hNextHead : next.head = start + 1 := by
+        simp [next, hHead, moveHead]
+      have hPrefixNext :
+          ∀ i, i < prefixLength →
+            (next.tape (start + 1 + (i : Int))).rawValue = some true := by
+        intro i hi
+        have hIndex : start + 1 + (i : Int) =
+            start + ((i + 1 : Nat) : Int) := by omega
+        have hPosition :
+            start + 1 + (i : Int) ≠ cfg.head := by
+          rw [hHead]
+          omega
+        have hTape :
+            next.tape (start + 1 + (i : Int)) =
+              cfg.tape (start + 1 + (i : Int)) := by
+          simp [next, hPosition]
+        rw [hTape, hIndex]
+        exact hPrefix (i + 1) (by omega)
+      have hDelimiterNext :
+          (next.tape (start + 1 + (prefixLength : Int))).rawValue =
+            some false := by
+        have hIndex : start + 1 + (prefixLength : Int) =
+            start + ((prefixLength + 1 : Nat) : Int) := by omega
+        have hPosition :
+            start + 1 + (prefixLength : Int) ≠ cfg.head := by
+          rw [hHead]
+          omega
+        have hTape :
+            next.tape (start + 1 + (prefixLength : Int)) =
+              cfg.tape (start + 1 + (prefixLength : Int)) := by
+          simp [next, hPosition]
+        rw [hTape, hIndex]
+        simpa using hDelimiter
+      have hRun :
+          VerifierConfiguration.run M (Nat.succ prefixLength + 1) cfg =
+            VerifierConfiguration.run M (prefixLength + 1) next := by
+        simp [VerifierConfiguration.run, hStep]
+      have hPreserved :=
+        ih next (start + 1) hNextPhase hNextHead
+          hPrefixNext hDelimiterNext
+      intro position
+      rw [hRun]
+      calc
+        VerifierTapeSymbol.hasMarker M
+            ((VerifierConfiguration.run M (prefixLength + 1) next).tape position)
+            .prefixCursor =
+          (next.tape position).hasMarker M .prefixCursor :=
+            hPreserved position
+        _ = (cfg.tape position).hasMarker M .prefixCursor := by
+          by_cases hPosition : position = cfg.head
+          · subst position
+            simp [next]
+          · simp [next, hPosition]
 
 /--
 Scanning a self-delimiting unary prefix from the .locateDelimiter phase
@@ -2853,6 +3178,249 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
           _ = start + (Int.ofNat prefixLength + 1) + 1 := by ring
           _ = start + Int.ofNat (Nat.succ prefixLength) + 1 := by
             rw [← hNatCast]
+
+/--
+The canonical one-string input/witness encoding reaches .setDataOrigin
+from the raw initial configuration. The theorem composes the initial scan
+with the unary delimiter scan and derives the global pre-origin marker
+absence invariant at the actual reached configuration.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
+    (M : NTM q g) (input witness : Input) :
+    ∃ final,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = final ∧
+      final.control.phase = VerifierPhase.setDataOrigin ∧
+      final.head = (input.length : Int) + 1 ∧
+      final.coreMarkersAbsent M := by
+  let encoded := encodeInputWitness input witness
+  let first : Bool := decide (0 < input.length)
+  let suffix : List Bool := encoded.drop 1
+  have hSplit : encoded = first :: suffix := by
+    cases input with
+    | nil =>
+        simp [encoded, first, suffix, encodeInputWitness]
+    | cons bit rest =>
+        have hReplicate :
+            List.replicate (rest.length + 1) true =
+              true :: List.replicate rest.length true := by
+          rfl
+        simp [encoded, first, suffix, encodeInputWitness, hReplicate]
+  have hEncodedLength :
+      encoded.length = 2 * input.length + 1 + witness.length := by
+    simpa [encoded] using encodeInputWitness_length input witness
+  have hEncodedNonempty : 0 < encoded.length := by
+    omega
+  have hSuffixLength : suffix.length + 1 = encoded.length := by
+    dsimp [suffix]
+    have hDrop : (encoded.drop 1).length = encoded.length - 1 := by
+      simp
+    rw [hDrop]
+    omega
+  have get_append_of_lt :
+      ∀ (left right : List Bool) (index : Nat),
+        index < left.length →
+        (left ++ right)[index]? = left[index]? := by
+    intro left
+    induction left with
+    | nil =>
+        intro right index hIndex
+        simp at hIndex
+    | cons bit tail ih =>
+        intro right index hIndex
+        cases index with
+        | zero =>
+            rfl
+        | succ index =>
+            have hIndex' : index < tail.length := by
+              simpa using hIndex
+            change (tail ++ right)[index]? = tail[index]?
+            exact ih right index hIndex'
+  have get_append_at_length :
+      ∀ (left right : List Bool),
+        (left ++ right)[left.length]? = right[0]? := by
+    intro left
+    induction left with
+    | nil =>
+        intro right
+        rfl
+    | cons bit tail ih =>
+        intro right
+        change (tail ++ right)[tail.length]? = right[0]?
+        exact ih right
+  have get_replicate :
+      ∀ n index, index < n →
+        (List.replicate n true)[index]? = some true := by
+    intro n
+    induction n with
+    | zero =>
+        intro index hIndex
+        omega
+    | succ n ih =>
+        intro index hIndex
+        cases index with
+        | zero =>
+            rfl
+        | succ index =>
+            have hIndex' : index < n := by omega
+            change (List.replicate n true)[index]? = some true
+            exact ih index hIndex'
+  have hGetPrefix :
+      ∀ i, i < input.length → encoded[i]? = some true := by
+    intro i hi
+    change
+      (List.replicate input.length true ++
+        (false :: (input ++ witness)))[i]? = some true
+    rw [get_append_of_lt
+      (List.replicate input.length true)
+      (false :: (input ++ witness)) i (by simpa using hi)]
+    exact get_replicate input.length i hi
+  have hGetDelimiter :
+      encoded[input.length]? = some false := by
+    change
+      (List.replicate input.length true ++
+        (false :: (input ++ witness)))[input.length]? = some false
+    simpa using get_append_at_length
+      (List.replicate input.length true)
+      (false :: (input ++ witness))
+  let initialSteps := 2 * (suffix.length + 1) + 1
+  let delimiterSteps := input.length + 1
+  obtain ⟨atDelimiter, hInitialRun, hLocatePhase, hLocateHead,
+      hRaw, hInitialSteps⟩ :=
+    VerifierConfiguration.run_initial_reaches_locateDelimiter
+      M first suffix
+  have hInitialRunEncoded :
+      VerifierConfiguration.run M initialSteps
+        (VerifierConfiguration.initial M encoded) = atDelimiter := by
+    simpa [initialSteps, hSplit] using hInitialRun
+  have hInitialStepsEncoded :
+      ∀ i, i < initialSteps →
+        ∃ next,
+          (VerifierConfiguration.run M i
+            (VerifierConfiguration.initial M encoded)).step M = some next := by
+    intro i hi
+    have hStep := hInitialSteps i (by simpa [initialSteps] using hi)
+    simpa [hSplit] using hStep
+  have hRawEncoded :
+      ∀ i, i < encoded.length →
+        (atDelimiter.tape (i : Int)).rawValue = encoded[i]? := by
+    intro i hi
+    have hBound : i < suffix.length + 1 := by
+      simpa [hSuffixLength] using hi
+    have hRawAt := hRaw i hBound
+    rw [← hSplit] at hRawAt
+    exact hRawAt
+  have hPrefix :
+      ∀ i, i < input.length →
+        (atDelimiter.tape (0 + (i : Int))).rawValue = some true := by
+    intro i hi
+    have hRawAt := hRawEncoded i (by rw [← hSuffixLength]; omega)
+    have hGet := hGetPrefix i hi
+    calc
+      (atDelimiter.tape (0 + (i : Int))).rawValue =
+          (atDelimiter.tape (i : Int)).rawValue := by simp
+      _ = encoded[i]? := hRawAt
+      _ = some true := hGet
+  have hDelimiter :
+      (atDelimiter.tape (0 + (input.length : Int))).rawValue =
+        some false := by
+    have hRawAt :=
+      hRawEncoded input.length (by rw [← hSuffixLength]; omega)
+    calc
+      (atDelimiter.tape (0 + (input.length : Int))).rawValue =
+          (atDelimiter.tape (input.length : Int)).rawValue := by simp
+      _ = encoded[input.length]? := hRawAt
+      _ = some false := hGetDelimiter
+  have hDelimiterRun :=
+    VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
+      M atDelimiter 0 input.length hLocatePhase hLocateHead
+      hPrefix hDelimiter
+  have hCompose :=
+    VerifierConfiguration.run_add_of_all_prefix_steps
+      M initialSteps delimiterSteps
+      (VerifierConfiguration.initial M encoded) hInitialStepsEncoded
+  have hRunToSetDataOrigin :
+      VerifierConfiguration.run M (initialSteps + delimiterSteps)
+        (VerifierConfiguration.initial M encoded) =
+          VerifierConfiguration.run M delimiterSteps atDelimiter := by
+    calc
+      VerifierConfiguration.run M (initialSteps + delimiterSteps)
+          (VerifierConfiguration.initial M encoded) =
+        VerifierConfiguration.run M delimiterSteps
+          (VerifierConfiguration.run M initialSteps
+            (VerifierConfiguration.initial M encoded)) := hCompose
+      _ = VerifierConfiguration.run M delimiterSteps atDelimiter := by
+        rw [hInitialRunEncoded]
+  have hCount :
+      initialSteps + delimiterSteps =
+        2 * encoded.length + input.length + 2 := by
+    dsimp [initialSteps, delimiterSteps]
+    rw [hSuffixLength]
+    omega
+  let final :=
+    VerifierConfiguration.run M delimiterSteps atDelimiter
+  have hFinalRun :
+      VerifierConfiguration.run M
+        (2 * encoded.length + input.length + 2)
+        (VerifierConfiguration.initial M encoded) = final := by
+    calc
+      VerifierConfiguration.run M
+          (2 * encoded.length + input.length + 2)
+          (VerifierConfiguration.initial M encoded) =
+        VerifierConfiguration.run M (initialSteps + delimiterSteps)
+          (VerifierConfiguration.initial M encoded) := by
+            rw [← hCount]
+      _ = final := by
+        exact hRunToSetDataOrigin
+  have hFinalPhase : final.control.phase = VerifierPhase.setDataOrigin := by
+    dsimp [final]
+    exact hDelimiterRun.1
+  have hFinalHead : final.head = (input.length : Int) + 1 := by
+    dsimp [final]
+    simpa using hDelimiterRun.2
+  have hFinalAbsent : final.coreMarkersAbsent M := by
+    have hAbsentRun :=
+      VerifierConfiguration.run_fromInitial_setDataOrigin_coreMarkersAbsent
+        M (2 * encoded.length + input.length + 2) encoded
+        (by rw [hFinalRun]; exact hFinalPhase)
+    rw [← hFinalRun]
+    exact hAbsentRun
+  exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent⟩
+
+/--
+The canonical encoded input/witness execution reaches .setDataOrigin with
+the global marker-absence precondition, so the very next transition
+initializes unique origin, dataCursor, and workHead markers immediately
+to the right of the unary delimiter.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
+    (M : NTM q g) (input witness : Input) :
+    ∃ reached next,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.head = (input.length : Int) + 1 ∧
+      reached.control.phase = VerifierPhase.setDataOrigin ∧
+      reached.step M = some next ∧
+      next.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
+      next.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
+      next.uniqueMarkerAt M .workHead ((input.length : Int) + 1) := by
+  obtain ⟨reached, hRun, hPhase, hHead, hAbsent⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
+      M input witness
+  rcases hAbsent with ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent⟩
+  obtain ⟨next, hStep, hOriginUnique, hDataCursorUnique, hWorkHeadUnique⟩ :=
+    VerifierConfiguration.step_setDataOrigin
+      M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
+  refine ⟨reached, next, hRun, hHead, hPhase, hStep, ?_, ?_, ?_⟩
+  · simpa [hHead] using hOriginUnique
+  · simpa [hHead] using hDataCursorUnique
+  · simpa [hHead] using hWorkHeadUnique
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
