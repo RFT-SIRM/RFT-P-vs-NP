@@ -4912,7 +4912,12 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
           (reached.tape reached.head).rawValue =
             (input ++ witness)[0]? := by
         simpa [hFirstPayloadPosition] using hRawSuffixReached 0 hi
-      exact hRawAtHead.trans hRawAtReachHead
+      calc
+        (next.tape ((input.length + 1 + 0 : Nat) : Int)).rawValue =
+            (next.tape reached.head).rawValue := by
+              rw [hFirstPayloadPosition]
+        _ = (input ++ witness)[0]? :=
+          hRawAtHead.trans hRawAtReachHead
     · have hPosition :
           ((input.length + 1 + i : Nat) : Int) ≠ reached.head := by
         rw [hHead]
