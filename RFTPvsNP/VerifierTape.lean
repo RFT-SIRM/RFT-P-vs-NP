@@ -2745,6 +2745,10 @@ theorem VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
             M.blankSymbol)) ∧
       (∀ position, position < start →
         final.tape position = cfg.tape position) ∧
+      final.tape (start + (bits.length : Int)) =
+        .data (VerifierTapeCell.defaultCell g) ∧
+      (∀ position, start + (bits.length : Int) < position →
+        final.tape position = cfg.tape position) ∧
       (∀ i, i < bits.length + 1 →
         ∃ next, (VerifierConfiguration.run M i cfg).step M = some next) := by
   induction bits generalizing cfg start with
@@ -2760,12 +2764,18 @@ theorem VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
       have hStep : cfg.step M = some next := by
         simp [VerifierConfiguration.step, NTM.verifierControlProgram,
           hPhase, hBlankAtHead, written, next, moveHead]
-      refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run, hStep]
       · simp [next]
       · simp [next, hHead, moveHead]
       · intro i hi
         simp [List.length] at hi
+      · intro position hPosition
+        have hNe : position ≠ cfg.head := by
+          rw [hHead]
+          omega
+        simp [next, hNe]
+      · simpa [next, written, hHead]
       · intro position hPosition
         have hNe : position ≠ cfg.head := by
           rw [hHead]
@@ -2838,7 +2848,8 @@ theorem VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
           _ = .blank := by
                 simpa [hIndex, List.length] using hBlank
       obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
-          hFinalCells, hFinalLeft, hTailSteps⟩ :=
+          hFinalCells, hFinalLeft, hFinalEndCell,
+          hFinalRight, hTailSteps⟩ :=
         ih next (start + 1) hNextPhase hNextHead hBitsNext hBlankNext
       have hRunStep :
           VerifierConfiguration.run M ((bit :: rest).length + 1) cfg =
@@ -2866,7 +2877,7 @@ theorem VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
               simp [VerifierConfiguration.run, hStep]
             rw [hRun]
             exact hLater
-      refine ⟨final, ?_, ?_, ?_, ?_, ?_, hSteps⟩
+      refine ⟨final, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hSteps⟩
       · rw [hRunStep]
         exact hRunTail
       · exact hFinalPhase
@@ -2904,6 +2915,36 @@ theorem VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
             omega
           simp [next, hNe]
         rw [hFinalAtPosition, hNextAtPosition]
+      · have hLength : (bit :: rest).length = rest.length + 1 := by simp
+        have hEndIndex :
+            start + ((bit :: rest).length : Int) =
+              start + 1 + (rest.length : Int) := by
+          rw [hLength]
+          omega
+        rw [hEndIndex]
+        exact hFinalEndCell
+      · intro position hPosition
+        have hLength : (bit :: rest).length = rest.length + 1 := by simp
+        have hEndIndex :
+            start + ((bit :: rest).length : Int) =
+              start + 1 + (rest.length : Int) := by
+          rw [hLength]
+          omega
+        have hRightBound :
+            start + 1 + (rest.length : Int) < position := by
+          rw [← hEndIndex]
+          exact hPosition
+        have hStartLtEnd :
+            start < start + ((bit :: rest).length : Int) := by
+          rw [hLength]
+          omega
+        have hNe : position ≠ cfg.head := by
+          rw [hHead]
+          omega
+        calc
+          final.tape position = next.tape position :=
+            hFinalRight position hRightBound
+          _ = cfg.tape position := by simp [next, hNe]
 
 /--
 A return-to-prefix scan starts at a known distance to the right of the
