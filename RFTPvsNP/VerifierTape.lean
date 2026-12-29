@@ -3507,7 +3507,15 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       (final.tape (start + ((tailLength + 2 : Nat) : Int))).rawValue =
         some bit ∧
       (final.tape (start + ((tailLength + 2 : Nat) : Int))).workValue M =
-        M.encodeBit bit := by
+        M.encodeBit bit ∧
+      (final.tape (start + ((tailLength + 3 : Nat) : Int))).rawValue =
+        (cfg.tape (start + ((tailLength + 3 : Nat) : Int))).rawValue ∧
+      (∀ position,
+        (final.tape position).hasMarker M .prefixEnd =
+          (cfg.tape position).hasMarker M .prefixEnd) ∧
+      (∀ i, i < 2 * tailLength + 7 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
   let dataPosition : Int :=
     start + ((tailLength + 2 : Nat) : Int)
 
@@ -3665,7 +3673,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = some bit := hRawAt₂
   obtain ⟨cfg₄, hCopyStep, hAdvanceDataPhase, hCopyHead,
       hRawCopied, hWorkCopied, hDataCursorCleared,
-      hDataCursorAbsent₄, hCopyOther⟩ :=
+      hDataCursorAbsent₄, hCopyOther, hCopyTapeOther⟩ :=
     VerifierConfiguration.step_copyDataBit_advanceDataCursor
       M cfg₃ bit hCopyDataPhase hRawAtHead₃
       hDataAtHead₃ hDataUnique₃
@@ -3677,7 +3685,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   -- Restore dataCursor one cell to the right of the copied bit.
   obtain ⟨cfg₅, hAdvanceStep, hReturnPhase, hAdvanceHead,
-      hDataUnique₅, hAdvanceTapeOther, hAdvanceOther⟩ :=
+      hDataUnique₅, hAdvanceTapeOther, hAdvanceOther, hAdvanceRawHead⟩ :=
     VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
       M cfg₄ hAdvanceDataPhase hDataCursorAbsent₄
   have hHead₅Data : cfg₅.head = dataPosition := by
@@ -3803,6 +3811,108 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
   have hDataPositionNeHead₄ : dataPosition ≠ cfg₄.head := by
     rw [hHead₄Data]
     omega
+  have hFuturePositionNeHead :
+      dataPosition + 1 ≠ cfg.head := by
+    rw [hHead]
+    dsimp [dataPosition]
+    omega
+  have hFuturePositionNeHead₁ :
+      dataPosition + 1 ≠ cfg₁.head := by
+    rw [hHead₁']
+    dsimp [dataPosition]
+    omega
+  have hFuturePositionNeHead₂ :
+      dataPosition + 1 ≠ cfg₂.head := by
+    rw [hHead₂']
+    dsimp [dataPosition]
+    omega
+  have hFuturePositionNeHead₃ :
+      dataPosition + 1 ≠ cfg₃.head := by
+    rw [hDataPositionAtHead₃]
+    omega
+  have hRawFuture₁ :
+      (cfg₁.tape (dataPosition + 1)).rawValue =
+        (cfg.tape (dataPosition + 1)).rawValue := by
+    rw [hTapeOther₁ (dataPosition + 1) hFuturePositionNeHead]
+  have hRawFuture₂ :
+      (cfg₂.tape (dataPosition + 1)).rawValue =
+        (cfg₁.tape (dataPosition + 1)).rawValue := by
+    rw [hTapeOther₂ (dataPosition + 1) hFuturePositionNeHead₁]
+  have hRawFuture₃ :
+      (cfg₃.tape (dataPosition + 1)).rawValue =
+        (cfg₂.tape (dataPosition + 1)).rawValue := by
+    rw [hSeekTape (dataPosition + 1)]
+  have hRawFuture₄ :
+      (cfg₄.tape (dataPosition + 1)).rawValue =
+        (cfg₃.tape (dataPosition + 1)).rawValue := by
+    rw [hCopyTapeOther (dataPosition + 1) hFuturePositionNeHead₃]
+  have hRawFuture₅ :
+      (cfg₅.tape (dataPosition + 1)).rawValue =
+        (cfg₄.tape (dataPosition + 1)).rawValue := by
+    rw [hHead₄Data]
+    exact hAdvanceRawHead
+  have hRawFutureFinal :
+      (final.tape (dataPosition + 1)).rawValue =
+        (cfg.tape (dataPosition + 1)).rawValue := by
+    calc
+      (final.tape (dataPosition + 1)).rawValue =
+          (cfg₅.tape (dataPosition + 1)).rawValue := by
+            rw [hReturnTape (dataPosition + 1)]
+      _ = (cfg₄.tape (dataPosition + 1)).rawValue := hRawFuture₅
+      _ = (cfg₃.tape (dataPosition + 1)).rawValue := hRawFuture₄
+      _ = (cfg₂.tape (dataPosition + 1)).rawValue := hRawFuture₃
+      _ = (cfg₁.tape (dataPosition + 1)).rawValue := hRawFuture₂
+      _ = (cfg.tape (dataPosition + 1)).rawValue := hRawFuture₁
+
+  have hPrefixEndTrack₂ :
+      ∀ position,
+        (cfg₂.tape position).hasMarker M .prefixEnd =
+          (cfg.tape position).hasMarker M .prefixEnd := by
+    intro position
+    calc
+      (cfg₂.tape position).hasMarker M .prefixEnd =
+          (cfg₁.tape position).hasMarker M .prefixEnd :=
+        hOther₂ .prefixEnd (by decide) position
+      _ = (cfg.tape position).hasMarker M .prefixEnd :=
+        hOther₁ .prefixEnd (by decide) position
+  have hPrefixEndTrack₃ :
+      ∀ position,
+        (cfg₃.tape position).hasMarker M .prefixEnd =
+          (cfg₂.tape position).hasMarker M .prefixEnd := by
+    intro position
+    rw [hSeekTape position]
+  have hPrefixEndTrack₄ :
+      ∀ position,
+        (cfg₄.tape position).hasMarker M .prefixEnd =
+          (cfg₃.tape position).hasMarker M .prefixEnd := by
+    intro position
+    exact hCopyOther .prefixEnd (by decide) position
+  have hPrefixEndTrack₅ :
+      ∀ position,
+        (cfg₅.tape position).hasMarker M .prefixEnd =
+          (cfg₄.tape position).hasMarker M .prefixEnd := by
+    intro position
+    exact hAdvanceOther .prefixEnd (by decide) position
+  have hPrefixEndTrackFinal :
+      ∀ position,
+        (final.tape position).hasMarker M .prefixEnd =
+          (cfg.tape position).hasMarker M .prefixEnd := by
+    intro position
+    calc
+      (final.tape position).hasMarker M .prefixEnd =
+          (cfg₅.tape position).hasMarker M .prefixEnd := by
+            rw [hReturnTape position]
+      _ = (cfg₄.tape position).hasMarker M .prefixEnd :=
+        hPrefixEndTrack₅ position
+      _ = (cfg₃.tape position).hasMarker M .prefixEnd :=
+        hPrefixEndTrack₄ position
+      _ = (cfg₂.tape position).hasMarker M .prefixEnd :=
+        hPrefixEndTrack₃ position
+      _ = (cfg₁.tape position).hasMarker M .prefixEnd :=
+        hPrefixEndTrack₂ position
+      _ = (cfg.tape position).hasMarker M .prefixEnd := by
+        rfl
+
   have hWorkAt₄ :
       (cfg₄.tape dataPosition).workValue M = M.encodeBit bit := by
     simpa [hDataPositionAtHead₃] using hWorkCopied
@@ -3944,8 +4054,25 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = final := by
             simpa [returnSteps] using hReturnRun
 
+  have hCycleStepsConcat :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M cfg cfg₅ returnStartSteps returnSteps
+      (by simpa [returnStartSteps] using hRunThroughAdvance)
+      (by simpa [returnStartSteps] using hStepsThroughAdvance)
+      hReturnSteps
+  have hAllCycleSteps :
+      ∀ i, i < 2 * tailLength + 7 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next := by
+    intro i hi
+    have hBound : i < returnStartSteps + returnSteps := by
+      rw [hCount]
+      exact hi
+    exact hCycleStepsConcat i hBound
+
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
-    hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal⟩
+    hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal,
+    hRawFutureFinal, hPrefixEndTrackFinal, hAllCycleSteps⟩
 
 /--
 Starting on the first bit of any nonempty raw input string, initialization
