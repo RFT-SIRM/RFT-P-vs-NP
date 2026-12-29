@@ -4423,15 +4423,8 @@ theorem VerifierConfiguration.run_copyInput_list
               omega
             refine ⟨currentBit, ?_, ?_⟩
             · simpa using hGet
-            · have hTapeAtSamePosition :
-                  final.tape
-                    (start + ((tailLength + 2 + (i + 1 : Nat)) : Int)) =
-                  final.tape
-                    (start + 1 + ((tailLength + 2 + i : Nat) : Int)) := by
-                congr 1
-                omega
-              rw [hTapeAtSamePosition]
-              exact hWork
+            ·
+              simpa using hWork
 
       have hWorkPrefix :
           ∀ position,
