@@ -3205,7 +3205,11 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
       · rw [hRun]
         have hMarkerPosition :
             start + ((prefixLength + 1 : Nat) : Int) =
-              (start + 1) + Int.ofNat prefixLength := by omega
+              (start + 1) + Int.ofNat prefixLength := by
+          change start + Int.ofNat (Nat.succ prefixLength) =
+            (start + 1) + Int.ofNat prefixLength
+          rw [hNatCast]
+          ring
         rw [hMarkerPosition]
         exact hResult.2.2
 
@@ -3494,10 +3498,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       (∀ i, 0 < i → i ≤ input.length →
         VerifierTapeSymbol.hasMarker M (next.tape (i : Int))
           .prefixCursor = false) := by
-  obtain ⟨reached, hRun, hPhase, hHead, hAbsent,
-      hPrefixEndReached, hCursorReached, hNoCursorReached⟩ :=
+  obtain ⟨reached, hReach⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
+  rcases hReach with ⟨hRun, hPhase, hHead, hRest⟩
+  rcases hRest with ⟨hAbsent, hRest⟩
+  rcases hRest with ⟨hPrefixEndReached, hRest⟩
+  rcases hRest with ⟨hCursorReached, hNoCursorReached⟩
   change
     (∀ position, (reached.tape position).hasMarker M .origin = false) ∧
     (∀ position, (reached.tape position).hasMarker M .dataCursor = false) ∧
@@ -3572,9 +3579,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
         (copied.tape (input.length : Int)) .prefixEnd = true ∧
       (∀ position, copied.tape position = initialized.tape position) := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
-      hSetStep, hReturnPhase, hReturnHead, hOriginUnique,
-      hDataCursorUnique, hWorkHeadUnique, hPrefixEndInitialized,
-      hCursorAtZero, hNoCursor⟩ :=
+      hSetStep, hReturnPhase, hReturnHead,
+      ⟨hOriginAt, hOriginUnique⟩,
+      ⟨hDataCursorAt, hDataCursorUnique⟩,
+      ⟨hWorkHeadAt, hWorkHeadUnique⟩,
+      hPrefixEndInitialized, hCursorAtZero, hNoCursor⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
