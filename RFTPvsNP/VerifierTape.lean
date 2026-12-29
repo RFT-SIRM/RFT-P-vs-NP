@@ -945,6 +945,214 @@ def VerifierConfiguration.uniqueMarkerAt (M : NTM q g)
   cfg.markerAt M marker position ∧
     ∀ other, cfg.markerAt M marker other → other = position
 
+
+/--
+The \`setDataOrigin\` microstep creates the unique origin, data cursor, and
+work-head markers at the current cell, provided those markers were absent
+before the write. It changes no other tape position.
+-/
+theorem VerifierConfiguration.step_setDataOrigin
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .setDataOrigin)
+    (hOriginAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .origin = false)
+    (hDataCursorAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .dataCursor = false)
+    (hWorkHeadAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .workHead = false) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.uniqueMarkerAt M .origin cfg.head ∧
+      next.uniqueMarkerAt M .dataCursor cfg.head ∧
+      next.uniqueMarkerAt M .workHead cfg.head := by
+  let original := cfg.tape cfg.head
+  let writtenCell := original.updateCell M (fun current =>
+    ((current.markOrigin true).markDataCursor true).markWorkHead true)
+  let next : VerifierConfiguration q g :=
+    { control := { cfg.control with phase := .returnToPrefixCursor }
+      head := moveHead cfg.head .left
+      tape := fun position =>
+        if position = cfg.head then writtenCell else cfg.tape position }
+  have hOriginAtHead : writtenCell.hasMarker M .origin = true := by
+    change
+      (((original.toCell M).setMarker .origin true).setMarker
+        .dataCursor true).setMarker .workHead true |>.hasMarker .origin = true
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .origin true |>.setMarker .dataCursor true)
+      .workHead .origin true (by decide)]
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .origin true)
+      .dataCursor .origin true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_same
+      (original.toCell M) .origin true
+  have hDataCursorAtHead : writtenCell.hasMarker M .dataCursor = true := by
+    change
+      (((original.toCell M).setMarker .origin true).setMarker
+        .dataCursor true).setMarker .workHead true |>.hasMarker .dataCursor = true
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .origin true |>.setMarker .dataCursor true)
+      .workHead .dataCursor true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_same
+      ((original.toCell M).setMarker .origin true) .dataCursor true
+  have hWorkHeadAtHead : writtenCell.hasMarker M .workHead = true := by
+    change
+      (((original.toCell M).setMarker .origin true).setMarker
+        .dataCursor true).setMarker .workHead true |>.hasMarker .workHead = true
+    exact VerifierTapeCell.hasMarker_setMarker_same
+      ((original.toCell M).setMarker .origin true |>.setMarker .dataCursor true)
+      .workHead true
+  have hTapeOther :
+      ∀ position, position ≠ cfg.head → next.tape position = cfg.tape position := by
+    intro position hPosition
+    simp [next, hPosition]
+  have hUnique :
+      ∀ marker,
+        writtenCell.hasMarker M marker = true →
+        (∀ position, (cfg.tape position).hasMarker M marker = false) →
+        next.uniqueMarkerAt M marker cfg.head := by
+    intro marker hAt hAbsent
+    unfold VerifierConfiguration.uniqueMarkerAt VerifierConfiguration.markerAt
+    constructor
+    · simpa [next] using hAt
+    · intro position hMarker
+      by_cases hPosition : position = cfg.head
+      · exact hPosition
+      · have hTape := hTapeOther position hPosition
+        rw [hTape] at hMarker
+        rw [hAbsent position] at hMarker
+        contradiction
+  refine ⟨next, ?_, hUnique .origin hOriginAtHead hOriginAbsent,
+    hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
+    hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent⟩
+  simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+    hPhase, next, writtenCell]
+
+/--
+The witness-initialization microstep transfers the unique data cursor to a
+raw witness cursor at the same cell. The old data cursor disappears globally,
+the new raw cursor is unique, and the origin/work-head tracks are unchanged.
+-/
+theorem VerifierConfiguration.step_seekDataCursorForWitness
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .seekDataCursorForWitness)
+    (hDataCursor :
+      (cfg.tape cfg.head).hasMarker M .dataCursor = true)
+    (hDataCursorUnique :
+      ∀ position, (cfg.tape position).hasMarker M .dataCursor = true →
+        position = cfg.head)
+    (hRawCursorAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .rawCursor = false) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .readCertificateBlock ∧
+      next.head = cfg.head ∧
+      next.uniqueMarkerAt M .rawCursor cfg.head ∧
+      (∀ position, (next.tape position).hasMarker M .dataCursor = false) ∧
+      (∀ position,
+        (next.tape position).hasMarker M .origin =
+          (cfg.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (next.tape position).hasMarker M .workHead =
+          (cfg.tape position).hasMarker M .workHead) := by
+  let original := cfg.tape cfg.head
+  let writtenCell := original.updateCell M (fun current =>
+    (current.markDataCursor false).markRawCursor true)
+  let next : VerifierConfiguration q g :=
+    { control := { cfg.control with phase := .readCertificateBlock }
+      head := cfg.head
+      tape := fun position =>
+        if position = cfg.head then writtenCell else cfg.tape position }
+  have hDataCursorAtHead : writtenCell.hasMarker M .dataCursor = false := by
+    change
+      ((original.toCell M).setMarker .dataCursor false |>.setMarker
+        .rawCursor true).hasMarker .dataCursor = false
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .dataCursor false)
+      .rawCursor .dataCursor true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_same
+      (original.toCell M) .dataCursor false
+  have hRawCursorAtHead : writtenCell.hasMarker M .rawCursor = true := by
+    change
+      ((original.toCell M).setMarker .dataCursor false |>.setMarker
+        .rawCursor true).hasMarker .rawCursor = true
+    exact VerifierTapeCell.hasMarker_setMarker_same
+      ((original.toCell M).setMarker .dataCursor false) .rawCursor true
+  have hOriginAtHead :
+      writtenCell.hasMarker M .origin = original.hasMarker M .origin := by
+    change
+      ((original.toCell M).setMarker .dataCursor false |>.setMarker
+        .rawCursor true).hasMarker .origin =
+        (original.toCell M).hasMarker .origin
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .dataCursor false)
+      .rawCursor .origin true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_other
+      (original.toCell M) .dataCursor .origin false (by decide)
+  have hWorkHeadAtHead :
+      writtenCell.hasMarker M .workHead = original.hasMarker M .workHead := by
+    change
+      ((original.toCell M).setMarker .dataCursor false |>.setMarker
+        .rawCursor true).hasMarker .workHead =
+        (original.toCell M).hasMarker .workHead
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .dataCursor false)
+      .rawCursor .workHead true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_other
+      (original.toCell M) .dataCursor .workHead false (by decide)
+  have hTapeOther :
+      ∀ position, position ≠ cfg.head → next.tape position = cfg.tape position := by
+    intro position hPosition
+    simp [next, hPosition]
+  have hUniqueRaw : next.uniqueMarkerAt M .rawCursor cfg.head := by
+    unfold VerifierConfiguration.uniqueMarkerAt VerifierConfiguration.markerAt
+    constructor
+    · simpa [next] using hRawCursorAtHead
+    · intro position hMarker
+      by_cases hPosition : position = cfg.head
+      · exact hPosition
+      · have hTape := hTapeOther position hPosition
+        rw [hTape] at hMarker
+        rw [hRawCursorAbsent position] at hMarker
+        contradiction
+  have hDataGone :
+      ∀ position, (next.tape position).hasMarker M .dataCursor = false := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hDataCursorAtHead
+    · have hTape := hTapeOther position hPosition
+      rw [hTape]
+      cases hOld : (cfg.tape position).hasMarker M .dataCursor with
+      | false => rfl
+      | true =>
+          exact False.elim (hPosition (hDataCursorUnique position hOld))
+  have hOriginPreserved :
+      ∀ position,
+        (next.tape position).hasMarker M .origin =
+          (cfg.tape position).hasMarker M .origin := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hOriginAtHead
+    · have hTape := hTapeOther position hPosition
+      rw [hTape]
+  have hWorkHeadPreserved :
+      ∀ position,
+        (next.tape position).hasMarker M .workHead =
+          (cfg.tape position).hasMarker M .workHead := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hWorkHeadAtHead
+    · have hTape := hTapeOther position hPosition
+      rw [hTape]
+  refine ⟨next, ?_, ?_, ?_, hUniqueRaw, hDataGone,
+    hOriginPreserved, hWorkHeadPreserved⟩
+  · simp [VerifierConfiguration.step, NTM.verifierControlProgram,
+      VerifierTapeSymbol.hasMarker, hPhase, hDataCursor, next, writtenCell]
+  · rfl
+  · rfl
+
 /-- A tape-preserving control phase emits the scanned symbol unchanged. -/
 theorem NTM.verifierControlProgram_tape_preserving
     (M : NTM q g) (control : VerifierControlState q g)

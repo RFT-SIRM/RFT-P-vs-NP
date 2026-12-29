@@ -104,6 +104,8 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_preserves_tape_of_phase
 #print axioms RFTPvsNP.VerifierCoreMarkerLayout.preserved_by_tape_eq
 #print axioms RFTPvsNP.VerifierCoreMarkerLayout.preserved_by_scan_step
+#print axioms RFTPvsNP.VerifierConfiguration.step_setDataOrigin
+#print axioms RFTPvsNP.VerifierConfiguration.step_seekDataCursorForWitness
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
