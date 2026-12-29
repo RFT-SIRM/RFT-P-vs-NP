@@ -16,6 +16,7 @@ theorem NTMActionBitBlock.width_ge_nine (M : NTM q g) :
     intro hEqual
     exact M.terminalStatesDistinct (Fin.ext hEqual)
   have hStates : 2 ≤ q := by omega
+  have hAlphabet : 3 ≤ g := M.alphabetLowerBound
   simp [NTMActionBitBlock.width]
   omega
 
