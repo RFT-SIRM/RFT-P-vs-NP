@@ -4593,7 +4593,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
         intro right index hIndex
         cases index with
         | zero =>
-            omega
+            simp at hIndex
         | succ index =>
             have hTail : tail.length ≤ index := by
               simp at hIndex
@@ -4815,7 +4815,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       dsimp [position]
       omega
     have hTape :=
-      hTapeOffDelimiter (position : Int) hPositionNe
+      hTapeOffDelimiter (position : Int) (by simpa using hPositionNe)
     have hRaw := hRawEncoded position hIndexBound
     change
       (final.tape (position : Int)).rawValue = (input ++ witness)[i]?
@@ -4905,8 +4905,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
     intro i hi
     by_cases hZero : i = 0
     · subst i
-      simpa [hHead] using
-        hRawAtHead.trans (hRawSuffixReached 0 hi)
+      have hFirstPayloadPosition :
+          ((input.length + 1 + 0 : Nat) : Int) = reached.head := by
+        simp [hHead]
+      have hRawAtReachHead :
+          (reached.tape reached.head).rawValue =
+            (input ++ witness)[0]? := by
+        simpa [hFirstPayloadPosition] using hRawSuffixReached 0 hi
+      exact hRawAtHead.trans hRawAtReachHead
     · have hPosition :
           ((input.length + 1 + i : Nat) : Int) ≠ reached.head := by
         rw [hHead]
