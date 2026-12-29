@@ -38,7 +38,7 @@ NTMPath describes exact-length computation paths. Lean proves that every finite 
 - every path of the full time-bound length ends in an accepting or rejecting state;
 - an input belongs to the language exactly when at least one path ends in the accepting state.
 
-InNP and NP are defined from this finite-branching machine model and polynomial bounds. This is the machine-based definition used by the project. The equivalence with polynomial-time certificate verifiers is **not yet proved**.
+InNP and NP are defined from this finite-branching machine model and polynomial bounds. This is the machine-based definition used by the project. The project also proves equivalence between NTM language membership and existence of a single-string witness accepted by a time-independent functional Lean verifier. The remaining gap is realizing that verifier by a polynomial-time one-tape DTM.
 
 ## Path certificates and binary witness size
 
@@ -78,7 +78,13 @@ The key semantic step is `NTMDecidesWithin.acceptingPath_anyLength_iff`. Under t
 
 Finally, `NTMDecidesWithin.exists_polynomial_encoded_input_witness` combines the polynomial path-witness bound with the exact encoding-length formula to prove that every accepted instance has a polynomial-length encoded witness.
 
-**Evidence boundary:** this is still a total Lean function over a finite binary list, with its semantic correspondence and witness-size bound checked in Lean. It is not yet an execution by the selected deterministic one-tape Turing machine. A DTM transition system implementing the parser and replay, and a polynomial upper bound on its transitions including all tape scans, remain open.
+**Evidence boundary:** this is a total Lean function over a finite binary list. Its semantic correspondence with the NTM decider and polynomial witness-size bound are kernel-checked. A separate one-tape DTM candidate is now defined below, but its acceptance behavior has not yet been proved equivalent to this functional verifier, and its polynomial transition bound remains open.
+### One-tape DTM candidate and local simulation
+
+`RFTPvsNP/VerifierTape.lean` defines a finite tape alphabet with raw-input, work-symbol, and marker fields, together with a finite control-state record for parsing and replaying path-witness blocks. `NTM.verifierControlProgram` is the structured one-cell transition program; `compileVerifierProgram` encodes that finite program as the repository's deterministic one-tape machine, and `NTM.oneTapeVerifier` selects the resulting DTM.
+
+The checked simulation results include `NTM.decodeVerifierConfiguration_initial`, `NTM.oneTapeVerifier_step_simulation`, and `NTM.oneTapeVerifier_run_simulation`. They show that the compiled DTM's initial tape and bounded transitions decode to the structured program's initial configuration and bounded execution. This is a local implementation/simulation result. It does **not** yet prove that the machine accepts exactly when `NTM.verifyEncodedInputWitness` accepts, nor does it provide a polynomial upper bound on DTM transitions or tape scans.
+
 
 ## Deterministic machines embed into NP
 
@@ -110,4 +116,4 @@ A Boolean circuit family is non-uniform; P/poly is distinct from uniform P. A pr
 7. SAT encoding and Cook-Levin.
 8. One proof-critical lower-bound or algorithmic route.
 
-Items 1-4 are represented in Lean. The verifier equivalence, reductions, and SAT foundation remain open.
+Items 1-4 and the functional single-string verifier equivalence are represented in Lean. The end-to-end polynomial-time one-tape DTM verifier characterization, reductions, and SAT foundation remain open.

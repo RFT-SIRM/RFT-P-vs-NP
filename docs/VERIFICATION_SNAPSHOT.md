@@ -1,8 +1,8 @@
-# Verification snapshot — time-independent single-string functional verifier
+# Verification snapshot — single-string verifier and one-tape DTM simulation
 
-**Verified source commit:** `a327ad7bb217ab64c10a1845cbf972cba684b8b3`
+**Verified source commit:** `3d9935f01a6adda1b41cc7c22b19bf22c6757674`
 
-**GitHub Actions:** [PR run 52401492151](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52401492151) · [push run 52401483632](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52401483632)
+**GitHub Actions:** [PR run 52473424812](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52473424812) · [push run 52473415295](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52473415295)
 
 ## CI result
 
@@ -12,7 +12,7 @@
 | Project integrity — Python 3.11 | SUCCESS |
 | Project integrity — Python 3.13 | SUCCESS |
 
-The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Both the pull-request run and the push run completed all three jobs successfully. Python integrity jobs passed on Python 3.11 and Python 3.13 in both runs.
+The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Both the pull-request run and the push run completed all three jobs successfully on the verified source commit. Python integrity jobs passed on Python 3.11 and Python 3.13 in both runs.
 
 ## Axiom audit output
 
@@ -80,6 +80,31 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | NTM.verifyEncodedInputWitness_encode | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.acceptingEncodedInputWitness_iff | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.exists_polynomial_encoded_input_witness | propext, Classical.choice, Quot.sound |
+| VerifierTapeCell.hasMarker_setMarker_same | propext |
+| VerifierTapeCell.hasMarker_setMarker_other | propext, Classical.choice, Quot.sound |
+| VerifierControlState.get_setBlockBit_same | propext |
+| VerifierControlState.get_setBlockBit_other | propext |
+| VerifierControlState.consumeBlockBit_stores | propext, Classical.choice, Quot.sound |
+| VerifierControlState.resetBlock_offset | propext |
+| VerifierControlState.resetBlock_buffer | propext |
+| decodeVerifierControlState_encode | propext, Classical.choice, Quot.sound |
+| encodeVerifierControlState_injective | propext, Classical.choice, Quot.sound |
+| compileVerifierProgram_transition | propext, Classical.choice, Quot.sound |
+| compileVerifierProgram_initialState | propext, Classical.choice, Quot.sound |
+| decodeVerifierTapeSymbol_zeroInput | propext, Classical.choice, Quot.sound |
+| decodeVerifierTapeSymbol_oneInput | propext, Classical.choice, Quot.sound |
+| decodeVerifierTapeSymbol_blankInput | propext, Classical.choice, Quot.sound |
+| NTM.verifierControlProgram | propext, Classical.choice, Quot.sound |
+| NTM.oneTapeVerifier | propext, Classical.choice, Quot.sound |
+| NTM.oneTapeVerifier_initialState | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.ext | propext, Quot.sound |
+| NTM.decodeVerifierConfiguration_initial | propext, Classical.choice, Quot.sound |
+| NTM.oneTapeVerifier_acceptingState_decoded | propext, Classical.choice, Quot.sound |
+| NTM.oneTapeVerifier_rejectingState_decoded | propext, Classical.choice, Quot.sound |
+| NTM.oneTapeVerifier_step_simulation | propext, Classical.choice, Quot.sound |
+| NTM.oneTapeVerifier_run_simulation | propext, Classical.choice, Quot.sound |
+| decodeVerifierTapeSymbol_encode | propext, Classical.choice, Quot.sound |
+| encodeVerifierTapeSymbol_injective | propext, Classical.choice, Quot.sound |
 
 These are the exact outputs for the selected declarations. The standard Lean dependencies shown above are recorded, not hidden. No custom axioms are introduced by this layer.
 
@@ -98,10 +123,12 @@ The build validates:
 - equivalence between arbitrary finite accepting NTM paths and the time-independent flat-witness verifier;
 - the self-delimiting single-string format `1^|x| 0 x w`, its decode round trip, and exact length `2|x| + 1 + |w|`;
 - semantic equivalence between NTM language membership and acceptance by the one-string functional verifier;
-- a polynomial bit-length bound for accepted flat witnesses and for the complete encoded instance/witness string.
+- a polynomial bit-length bound for accepted flat witnesses and for the complete encoded instance/witness string;
+- construction of the selected one-tape DTM candidate and its finite-control/tape alphabet encoding;
+- the initial-configuration correspondence and one-step/bounded-run simulation between the compiled DTM and the structured verifier program.
 
 ## Remaining boundary
 
-The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. It is not yet implemented as the selected deterministic one-tape machine, and no polynomial DTM transition bound (including tape scans) has been proved. The polynomial-time DTM verifier characterization of NP therefore remains open.
+The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. A one-tape DTM candidate is now compiled from a finite-control verifier program, and the DTM is proved to simulate that program step by step and for bounded runs. The end-to-end theorem that this program accepts exactly the inputs accepted by the functional verifier, and a polynomial DTM transition bound including all tape scans, remain open. The polynomial-time DTM verifier characterization of NP therefore remains open.
 
 This does not establish P = NP or P != NP. Polynomial-time reductions, SAT, Cook-Levin, and the proof-critical lower-bound/algorithmic route also remain open.
