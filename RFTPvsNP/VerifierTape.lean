@@ -4060,7 +4060,9 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
       rw [hCast]
       omega
     have hSuffixBound : suffix.length ≤ n := by omega
-    have hPositionNeZero : Int.ofNat (Nat.succ n) ≠ 0 := by simp
+    have hPositionNeZero : Int.ofNat (Nat.succ n) ≠ 0 := by
+      rw [hCast]
+      omega
     have hCfg₁Tape :
         cfg₁.tape (Int.ofNat (Nat.succ n)) =
           cfg₀.tape (Int.ofNat (Nat.succ n)) := by
