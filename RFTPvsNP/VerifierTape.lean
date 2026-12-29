@@ -1285,6 +1285,89 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
   refine ⟨next, ?_, rfl, rfl, hUniqueRaw, hOtherPreserved⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
+/--
+The advanceWorkHead phase restores the simulated NTM work-head marker at
+the target cell. Under global absence of that marker, the new marker is
+unique; every other marker remains unchanged, and the side bit is reset
+exactly when the target cell carries the origin marker.
+-/
+theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .advanceWorkHead)
+    (hWorkHeadAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .workHead = false) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.head = cfg.head ∧
+      next.control.phase = .returnToWitnessCursor ∧
+      next.control.workHeadNegative =
+        (if (cfg.tape cfg.head).hasMarker M .origin then
+          false else cfg.control.workHeadNegative) ∧
+      next.uniqueMarkerAt M .workHead cfg.head ∧
+      (∀ marker, marker ≠ .workHead → ∀ position,
+        (next.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) := by
+  let original := cfg.tape cfg.head
+  let cell := original.toCell M
+  let writtenCell := cell.markWorkHead true
+  let writtenSymbol : VerifierTapeSymbol g := .data writtenCell
+  let negative :=
+    if original.hasMarker M .origin then false
+    else cfg.control.workHeadNegative
+  let nextControl :=
+    { cfg.control with
+      phase := .returnToWitnessCursor
+      workHeadNegative := negative }
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := cfg.head
+      tape := fun position =>
+        if position = cfg.head then writtenSymbol else cfg.tape position }
+  have hWrittenWorkHead :
+      writtenSymbol.hasMarker M .workHead = true := by
+    change (cell.setMarker .workHead true).hasMarker .workHead = true
+    simpa [VerifierTapeCell.markWorkHead] using
+      (VerifierTapeCell.hasMarker_setMarker_same cell .workHead true)
+  have hOtherAtHead :
+      ∀ marker, marker ≠ .workHead →
+        writtenSymbol.hasMarker M marker = original.hasMarker M marker := by
+    intro marker hMarker
+    change (cell.setMarker .workHead true).hasMarker marker =
+      cell.hasMarker marker
+    have hOther :=
+      VerifierTapeCell.hasMarker_setMarker_other
+        cell .workHead marker true hMarker
+    simpa [VerifierTapeCell.markWorkHead, cell, VerifierTapeSymbol.hasMarker] using hOther
+  have hUniqueWorkHead : next.uniqueMarkerAt M .workHead cfg.head := by
+    unfold VerifierConfiguration.uniqueMarkerAt VerifierConfiguration.markerAt
+    constructor
+    · simpa [next] using hWrittenWorkHead
+    · intro position hMarker
+      by_cases hPosition : position = cfg.head
+      · exact hPosition
+      · have hTape : next.tape position = cfg.tape position := by
+          simp [next, hPosition]
+        rw [hTape] at hMarker
+        rw [hWorkHeadAbsent position] at hMarker
+        contradiction
+  have hOtherPreserved :
+      ∀ marker, marker ≠ .workHead → ∀ position,
+        (next.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker := by
+    intro marker hMarker position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hOtherAtHead marker hMarker
+    · simp [next, hPosition]
+  have hProgram :
+      M.verifierControlProgram cfg.control original =
+        some (nextControl, writtenSymbol, .stay) := by
+    simp [NTM.verifierControlProgram, hPhase, cell, writtenCell,
+      writtenSymbol, negative, nextControl, original]
+  refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved⟩
+  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
+  · rfl
+
 /-- A tape-preserving control phase emits the scanned symbol unchanged. -/
 theorem NTM.verifierControlProgram_tape_preserving
     (M : NTM q g) (control : VerifierControlState q g)

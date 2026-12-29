@@ -108,6 +108,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_seekDataCursorForWitness
 #print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_clearRawCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_restoreRawCursorAfterRead
+#print axioms RFTPvsNP.VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex
