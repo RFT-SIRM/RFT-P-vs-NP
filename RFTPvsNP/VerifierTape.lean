@@ -3,6 +3,65 @@ import RFTPvsNP.BitCertificateVerifier
 
 namespace RFTPvsNP
 
+/--
+Every selected NTM has at least two states and an alphabet of at least
+three symbols, so each action block contains at least nine bits.
+-/
+theorem NTMActionBitBlock.width_ge_nine (M : NTM q g) :
+    9 ≤ NTMActionBitBlock.width q g := by
+  have hAccept : M.acceptingState.val < q := M.acceptingState.isLt
+  have hReject : M.rejectingState.val < q := M.rejectingState.isLt
+  have hDistinct :
+      M.acceptingState.val ≠ M.rejectingState.val := by
+    intro hEqual
+    exact M.terminalStatesDistinct (Fin.ext hEqual)
+  have hStates : 2 ≤ q := by omega
+  simp [NTMActionBitBlock.width]
+  omega
+
+/--
+After t positive-length path steps, a cursor placed at the instance-length
+offset and advanced by one complete action block per step is strictly to
+the right of the simulated NTM head. The head starts at the origin; it can
+move at most one cell per step, whereas each block advances the cursor by
+at least nine cells.
+
+This is the arithmetic separation invariant used by the one-tape program's
+rightward return scan. The physical marker-position correspondence is a
+separate end-to-end simulation obligation.
+-/
+theorem NTMPath.head_before_witness_cursor
+    (M : NTM q g) (instanceLength steps : Nat)
+    {cfg final : Configuration q g}
+    (hPath : NTMPath M steps cfg final)
+    (hStart : cfg.head = 0)
+    (hPositive : 0 < steps) :
+    final.head < Int.ofNat
+      (instanceLength + steps * NTMActionBitBlock.width q g) := by
+  obtain ⟨_, hHeadUpper⟩ := NTMPath.head_bounds M hPath
+  have hWidth := NTMActionBitBlock.width_ge_nine M
+  have hOneLtNine : 1 < 9 := by omega
+  have hStrictGrowth :
+      steps < steps * NTMActionBitBlock.width q g := by
+    calc
+      steps = steps * 1 := by omega
+      _ < steps * 9 :=
+        Nat.mul_lt_mul_of_pos_left hOneLtNine hPositive
+      _ ≤ steps * NTMActionBitBlock.width q g :=
+        Nat.mul_le_mul_left steps hWidth
+  have hCursor :
+      steps < instanceLength + steps * NTMActionBitBlock.width q g := by
+    omega
+  have hHead : final.head ≤ (steps : Int) := by
+    rw [hStart] at hHeadUpper
+    omega
+  have hCursorInt :
+      (steps : Int) < Int.ofNat
+        (instanceLength + steps * NTMActionBitBlock.width q g) := by
+    exact_mod_cast hCursor
+  omega
+
+
 /-- Blank tape symbol under the shared NTM/DTM input convention. -/
 def NTM.blankSymbol (M : NTM q g) : Fin g :=
   ⟨0, Nat.lt_of_lt_of_le (by decide : 0 < 3) M.alphabetLowerBound⟩

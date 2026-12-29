@@ -64,6 +64,37 @@ theorem NTM.nextConfigurations_nonempty (M : NTM q g)
         simp [NTM.nextConfigurations, hTerminal, hChoices]
 
 /--
+One NTM transition changes the head position by at most one tape cell.
+Terminal and stuck configurations use a self-loop and therefore satisfy
+the same bound.
+-/
+theorem NTM.nextConfigurations_head_bounds (M : NTM q g)
+    (cfg next : Configuration q g)
+    (hNext : next ∈ M.nextConfigurations cfg) :
+    cfg.head - 1 ≤ next.head ∧ next.head ≤ cfg.head + 1 := by
+  by_cases hTerminal :
+      cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
+  · have hEq : next = cfg := by
+      simpa [NTM.nextConfigurations, hTerminal] using hNext
+    subst next
+    constructor <;> omega
+  · cases hChoices : M.transition cfg.state (cfg.tape cfg.head) with
+    | nil =>
+        have hEq : next = cfg := by
+          simpa [NTM.nextConfigurations, hTerminal, hChoices] using hNext
+        subst next
+        constructor <;> omega
+    | cons first rest =>
+        have hMapped :
+            next ∈ (first :: rest).map
+              (fun action => applyAction cfg action.1 action.2.1 action.2.2) := by
+          simpa [NTM.nextConfigurations, hTerminal, hChoices] using hNext
+        obtain ⟨action, hMember, hAction⟩ := List.mem_map.mp hMapped
+        subst next
+        rcases action with ⟨nextState, writtenSymbol, movement⟩
+        cases movement <;> simp [applyAction, moveHead] <;> omega
+
+/--
 An exact-length computation path. A path step chooses one member of the
 finite successor list. Self-loops at terminal/stuck configurations allow
 shorter computations to be represented at a common bounded length.
@@ -76,6 +107,23 @@ inductive NTMPath (M : NTM q g) :
       (hNext : next ∈ M.nextConfigurations cfg)
       (hRest : NTMPath M steps next final) :
       NTMPath M (Nat.succ steps) cfg final
+
+/--
+Along a path of t NTM transitions, the head is at most t cells from its
+starting position in either direction.
+-/
+theorem NTMPath.head_bounds (M : NTM q g)
+    {steps : Nat} {cfg final : Configuration q g}
+    (hPath : NTMPath M steps cfg final) :
+    cfg.head - steps ≤ final.head ∧ final.head ≤ cfg.head + steps := by
+  induction hPath with
+  | zero cfg =>
+      simp
+  | @succ steps cfg next final hNext hRest ih =>
+      obtain ⟨hStepLower, hStepUpper⟩ :=
+        M.nextConfigurations_head_bounds cfg next hNext
+      obtain ⟨hRestLower, hRestUpper⟩ := ih
+      constructor <;> omega
 
 /-- For every finite budget, at least one path of exactly that length exists. -/
 theorem NTM.exists_path (M : NTM q g) :

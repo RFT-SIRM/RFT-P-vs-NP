@@ -8,6 +8,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.InP_complement
 #print axioms RFTPvsNP.P_complement_closed
 #print axioms RFTPvsNP.NTM.nextConfigurations_nonempty
+#print axioms RFTPvsNP.NTM.nextConfigurations_head_bounds
+#print axioms RFTPvsNP.NTMPath.head_bounds
+#print axioms RFTPvsNP.NTMActionBitBlock.width_ge_nine
+#print axioms RFTPvsNP.NTMPath.head_before_witness_cursor
 #print axioms RFTPvsNP.NTM.exists_path
 #print axioms RFTPvsNP.mem_NP_iff
 #print axioms RFTPvsNP.NTMPath.final_eq_dtmRun
