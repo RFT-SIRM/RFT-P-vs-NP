@@ -3389,23 +3389,28 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
     start + ((tailLength + 2 : Nat) : Int)
 
   -- Move prefixCursor one cell right.
-  obtain ⟨cfg₁, hStep₁, hPhase₁, hHead₁, hPrefixAbsent₁,
-      hOther₁⟩ :=
+  obtain ⟨cfg₁, hStep₁, hPhase₁, hHead₁, hTapeOther₁,
+      hPrefixAbsent₁, hOther₁⟩ :=
     VerifierConfiguration.step_copyInput_clearPrefixCursor
-      M cfg hPhase hPrefixEnd hPrefixCursor hPrefixCursorUnique
+      M cfg hPhase
+      (by simpa [hHead] using hPrefixEnd)
+      (by simpa [hHead] using hPrefixCursor)
+      hPrefixCursorUnique
   have hHead₁' : cfg₁.head = start + 1 := by
     calc
       cfg₁.head = moveHead cfg.head .right := hHead₁
-      _ = start + 1 := by rw [hHead]; simp [moveHead]
+      _ = moveHead start .right := by rw [hHead]
+      _ = start + 1 := by simp [moveHead]
 
   obtain ⟨cfg₂, hStep₂, hPhase₂, hHead₂, hPrefixUnique₂,
-      hOther₂⟩ :=
+      hTapeOther₂, hOther₂⟩ :=
     VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
       M cfg₁ hPhase₁ hPrefixAbsent₁
   have hHead₂' : cfg₂.head = start + 2 := by
     calc
       cfg₂.head = moveHead cfg₁.head .right := hHead₂
-      _ = start + 2 := by rw [hHead₁']; simp [moveHead]
+      _ = moveHead (start + 1) .right := by rw [hHead₁']
+      _ = start + 2 := by simp [moveHead]
 
   rcases hPrefixUnique₂ with ⟨hPrefixAt₂, hPrefixUniqueAt₂⟩
   have hPrefixAtNew :
@@ -3421,7 +3426,15 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
     have hPosition := hPrefixUniqueAt₂ position hMarkerAt
     simpa [hHead₁'] using hPosition
 
-  -- The prefix-cursor writes preserve the unique data cursor.
+  -- The prefix-cursor writes preserve the unique data cursor and raw bit.
+  have hDataPositionNeHead₁ : dataPosition ≠ cfg.head := by
+    rw [hHead]
+    dsimp [dataPosition]
+    omega
+  have hDataPositionNeHead₂ : dataPosition ≠ cfg₁.head := by
+    rw [hHead₁']
+    dsimp [dataPosition]
+    omega
   have hDataAt₂ :
       (cfg₂.tape dataPosition).hasMarker M .dataCursor = true := by
     calc
@@ -3430,7 +3443,16 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         hOther₂ .dataCursor (by decide) dataPosition
       _ = (cfg.tape dataPosition).hasMarker M .dataCursor :=
         hOther₁ .dataCursor (by decide) dataPosition
-      _ = true := hDataCursor
+      _ = true := by simpa [dataPosition] using hDataCursor
+  have hRawAt₂ :
+      (cfg₂.tape dataPosition).rawValue = some bit := by
+    calc
+      (cfg₂.tape dataPosition).rawValue =
+          (cfg₁.tape dataPosition).rawValue := by
+            rw [hTapeOther₂ dataPosition hDataPositionNeHead₂]
+      _ = (cfg.tape dataPosition).rawValue := by
+            rw [hTapeOther₁ dataPosition hDataPositionNeHead₁]
+      _ = some bit := by simpa [dataPosition] using hRawBit
   have hDataUnique₂ :
       ∀ position, (cfg₂.tape position).hasMarker M .dataCursor = true →
         position = dataPosition := by
@@ -3464,7 +3486,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       exact False.elim (hPositionNe hPosition)
     · cases hValue :
         (cfg₂.tape (start + 2 + (i : Int))).hasMarker M .dataCursor with
-      | false => exact hValue
+      | false => simpa using hValue
       | true => exact False.elim (hMarker hValue)
 
   obtain ⟨cfg₃, hSeekRun, hCopyDataPhase, hSeekHead,
@@ -3511,7 +3533,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
     calc
       (cfg₃.tape dataPosition).rawValue =
           (cfg₂.tape dataPosition).rawValue := by rw [hSeekTape]
-      _ = some bit := hRawBit
+      _ = some bit := hRawAt₂
   obtain ⟨cfg₄, hCopyStep, hAdvanceDataPhase, hCopyHead,
       hRawCopied, hWorkCopied, hDataCursorCleared,
       hDataCursorAbsent₄, hCopyOther⟩ :=
