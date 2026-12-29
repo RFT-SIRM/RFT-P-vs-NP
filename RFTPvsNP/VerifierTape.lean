@@ -1767,40 +1767,86 @@ theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
     writtenSymbol.hasMarker M .dataCursor = false ∧
     writtenSymbol.hasMarker M .workHead = false := by
   rcases hPhase with hPhase | hPhase | hPhase | hPhase
-  · cases symbol <;>
-      simp_all [NTM.verifierControlProgram, hPhase,
-        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-        VerifierTapeCell.fromRaw, VerifierTapeCell.markPrefixCursor,
-        VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
-        VerifierMarker.position]
-  · cases symbol <;>
-      simp_all [NTM.verifierControlProgram, hPhase,
-        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-        VerifierTapeCell.fromRaw, VerifierTapeCell.defaultCell,
-        VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
-        VerifierMarker.position]
-  · simp_all [NTM.verifierControlProgram, hPhase]
+  · cases symbol with
+    | blank =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+    | inputZero =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.fromRaw, VerifierTapeCell.markPrefixCursor,
+          VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+          VerifierMarker.position]
+    | inputOne =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.fromRaw, VerifierTapeCell.markPrefixCursor,
+          VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+          VerifierMarker.position]
+    | data cell =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+  · cases symbol with
+    | blank =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+    | inputZero =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+    | inputOne =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+    | data cell =>
+        simp [NTM.verifierControlProgram, hPhase] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+  · by_cases hPrefix :
+        (symbol.toCell M).hasMarker .prefixCursor = true
+    · simp [NTM.verifierControlProgram, hPhase, hPrefix] at hProgram
+      rcases hProgram with ⟨_, rfl, _⟩
+      exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+    · simp [NTM.verifierControlProgram, hPhase, hPrefix] at hProgram
+      rcases hProgram with ⟨_, rfl, _⟩
+      exact ⟨hOrigin, hDataCursor, hWorkHead⟩
   · cases hRaw : symbol.rawValue with
     | none =>
-        simp_all [NTM.verifierControlProgram, hPhase,
-          VerifierTapeSymbol.rawValue]
+        simp [NTM.verifierControlProgram, hPhase, hRaw] at hProgram
+        rcases hProgram with ⟨_, rfl, _⟩
+        exact ⟨hOrigin, hDataCursor, hWorkHead⟩
     | some bit =>
         cases bit with
-        | false =>
-            constructor
-            · have hCore := VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
-                M symbol .origin (by decide)
-              rw [hCore, hOrigin]
-            · constructor
-              · have hCore := VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
-                  M symbol .dataCursor (by decide)
-                rw [hCore, hDataCursor]
-              · have hCore := VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
-                  M symbol .workHead (by decide)
-                rw [hCore, hWorkHead]
         | true =>
-            simp_all [NTM.verifierControlProgram, hPhase,
-              VerifierTapeSymbol.rawValue]
+            simp [NTM.verifierControlProgram, hPhase, hRaw] at hProgram
+            rcases hProgram with ⟨_, rfl, _⟩
+            exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+        | false =>
+            simp [NTM.verifierControlProgram, hPhase, hRaw] at hProgram
+            rcases hProgram with ⟨_, hWritten, _⟩
+            constructor
+            · rw [← hWritten]
+              rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                M symbol .origin (by decide)]
+              exact hOrigin
+            · constructor
+              · rw [← hWritten]
+                rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                  M symbol .dataCursor (by decide)]
+                exact hDataCursor
+              · rw [← hWritten]
+                rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                  M symbol .workHead (by decide)]
+                exact hWorkHead
 
 /-- The DTM input convention decodes exactly to the structured raw tape. -/
 theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
