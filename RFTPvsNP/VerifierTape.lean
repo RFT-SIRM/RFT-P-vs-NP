@@ -881,14 +881,14 @@ theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
     by_cases hPosition : 0 ≤ position
     · cases hInput : input[position.toNat]? with
       | none =>
-          simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
-            initialConfiguration, initialConfigurationFrom, hPosition,
-            decodeVerifierTapeSymbol]
+          simp [hInput, VerifierConfiguration.initial,
+            decodeVerifierConfiguration, initialConfiguration,
+            initialConfigurationFrom, hPosition, decodeVerifierTapeSymbol]
       | some bit =>
           cases bit <;>
-            simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
-              initialConfiguration, initialConfigurationFrom, hPosition,
-              decodeVerifierTapeSymbol]
+            simp [hInput, VerifierConfiguration.initial,
+              decodeVerifierConfiguration, initialConfiguration,
+              initialConfigurationFrom, hPosition, decodeVerifierTapeSymbol]
     · simp [VerifierConfiguration.initial, decodeVerifierConfiguration,
         initialConfiguration, initialConfigurationFrom, hPosition,
         decodeVerifierTapeSymbol]
@@ -978,6 +978,7 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                 (decodeVerifierConfiguration M cfg).step M := by
             simp only [decodeVerifierConfiguration, VerifierConfiguration.step]
             rw [hProgram]
+            apply Option.some.inj
             apply VerifierConfiguration.ext
             · simpa [applyAction] using
                 decodeVerifierControlState_encode nextControl
