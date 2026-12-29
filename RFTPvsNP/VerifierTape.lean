@@ -4877,6 +4877,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       hInitialCursorUnique, hInitialPrefixEndAbsent⟩ :=
     VerifierConfiguration.run_initial_reaches_locateDelimiter
       M first suffix
+  rcases hInitialCursorUnique with ⟨_, hInitialCursorUniqueAt⟩
   have hInitialRunEncoded :
       VerifierConfiguration.run M initialSteps
         (VerifierConfiguration.initial M encoded) = atDelimiter := by
@@ -4940,7 +4941,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     intro position hMarker
     have hPreserved := hCursorPreserved position
     rw [hPreserved] at hMarker
-    exact hInitialCursorUnique position hMarker
+    exact hInitialCursorUniqueAt position hMarker
   have hPrefixEndUniqueAtDelimiter :
       ∀ position,
         VerifierTapeSymbol.hasMarker M
@@ -4950,7 +4951,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     intro position hMarker
     by_cases hDelimiterPosition : position = (input.length : Int)
     · exact hDelimiterPosition
-    · have hOther := hTapeOffDelimiter position hDelimiterPosition
+    · have hOther := hTapeOffDelimiter position (by simpa using hDelimiterPosition)
       rw [hOther] at hMarker
       rw [hInitialPrefixEndAbsent position] at hMarker
       contradiction
