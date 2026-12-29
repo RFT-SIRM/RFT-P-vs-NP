@@ -4890,8 +4890,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       hPrefix hDelimiter
   have hCursorUniqueAtDelimiter :
       ∀ position,
-        (VerifierConfiguration.run M delimiterSteps atDelimiter).tape
-            position |>.hasMarker M .prefixCursor = true →
+        VerifierTapeSymbol.hasMarker M
+          ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape position)
+          .prefixCursor = true →
           position = 0 := by
     intro position hMarker
     have hPreserved := hCursorPreserved position
@@ -4899,8 +4900,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     exact hInitialCursorUnique position hMarker
   have hPrefixEndUniqueAtDelimiter :
       ∀ position,
-        (VerifierConfiguration.run M delimiterSteps atDelimiter).tape
-            position |>.hasMarker M .prefixEnd = true →
+        VerifierTapeSymbol.hasMarker M
+          ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape position)
+          .prefixEnd = true →
           position = (input.length : Int) := by
     intro position hMarker
     by_cases hDelimiterPosition : position = (input.length : Int)
