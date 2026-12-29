@@ -118,6 +118,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_preserves_preOriginMarkerInvariant
 #print axioms RFTPvsNP.VerifierConfiguration.run_preserves_preOriginMarkerInvariant
 #print axioms RFTPvsNP.VerifierConfiguration.run_fromInitial_setDataOrigin_coreMarkersAbsent
+#print axioms RFTPvsNP.VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
 #print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_clearWorkHead
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
