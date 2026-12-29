@@ -110,7 +110,9 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | NTM.verifierControlProgram_tape_preserving | propext, Classical.choice, Quot.sound |
 | VerifierConfiguration.step_preserves_tape_of_phase | propext, Classical.choice, Quot.sound |
 | VerifierCoreMarkerLayout.preserved_by_tape_eq | propext, Classical.choice, Quot.sound |
-| VerifierCoreMarkerLayout.preserved_by_scan_step | propext, Classical.choice, Quot.sound |\n| VerifierConfiguration.step_setDataOrigin | propext, Classical.choice, Quot.sound |\n| VerifierConfiguration.step_seekDataCursorForWitness | propext, Classical.choice, Quot.sound |
+| VerifierCoreMarkerLayout.preserved_by_scan_step | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.step_setDataOrigin | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.step_seekDataCursorForWitness | propext, Classical.choice, Quot.sound |
 | decodeVerifierTapeSymbol_encode | propext, Classical.choice, Quot.sound |
 | encodeVerifierTapeSymbol_injective | propext, Classical.choice, Quot.sound |
 
@@ -137,7 +139,9 @@ The build validates:
 - a one-step NTM head-displacement bound and its accumulation over arbitrary finite paths;
 - the lower bound q + g + 4 >= 9 for every action block and the resulting strict arithmetic separation between the abstract witness-cursor offset and the simulated NTM head after any positive number of path steps;
 - a structured core-marker layout requiring unique physical positions for `origin`, `rawCursor`, and `workHead`, with the raw cursor to the right of the work-head marker;
-- the unchanged-symbol transition law for six scan phases, the resulting whole-tape preservation theorem, and conditional preservation of the core-marker layout across those successful scan steps;\n- the `.setDataOrigin` local creation of unique `origin`/`dataCursor`/`workHead` markers under global absence preconditions;\n- the `.seekDataCursorForWitness` local transfer from a unique `dataCursor` to a unique `rawCursor`, with global removal of `dataCursor` and preservation of `origin`/`workHead`.
+- the unchanged-symbol transition law for six scan phases, the resulting whole-tape preservation theorem, and conditional preservation of the core-marker layout across those successful scan steps;
+- the `.setDataOrigin` local creation of unique `origin`/`dataCursor`/`workHead` markers under global absence preconditions;
+- the `.seekDataCursorForWitness` local transfer from a unique `dataCursor` to a unique `rawCursor`, with global removal of `dataCursor` and preservation of `origin`/`workHead`.
 
 ## Remaining boundary
 
