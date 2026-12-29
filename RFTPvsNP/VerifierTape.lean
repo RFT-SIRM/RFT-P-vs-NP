@@ -1140,8 +1140,6 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
     (M : NTM q g) (cfg : VerifierConfiguration q g) (bit : Bool)
     (hPhase : cfg.control.phase = .readCertificateBlock)
     (hRawValue : (cfg.tape cfg.head).rawValue = some bit)
-    (hRawCursorAtHead :
-      (cfg.tape cfg.head).hasMarker M .rawCursor = true)
     (hRawCursorUnique :
       ∀ position, (cfg.tape position).hasMarker M .rawCursor = true →
         position = cfg.head)
@@ -1186,7 +1184,7 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, cleared, .right) := by
     simp [NTM.verifierControlProgram, hPhase, hRawValue, hConsume,
-      nextControl, cleared]
+      nextControl, cleared, original]
   have hRawAbsent :
       ∀ position, (next.tape position).hasMarker M .rawCursor = false := by
     intro position
@@ -1283,7 +1281,7 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, writtenCell, .stay) := by
     simp [NTM.verifierControlProgram, hPhase, nextPhase,
-      nextControl, writtenCell]
+      nextControl, writtenCell, original]
   refine ⟨next, ?_, rfl, rfl, hUniqueRaw, hOtherPreserved⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
