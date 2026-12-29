@@ -947,7 +947,7 @@ def VerifierConfiguration.uniqueMarkerAt (M : NTM q g)
 
 
 /--
-The \`setDataOrigin\` microstep creates the unique origin, data cursor, and
+The setDataOrigin microstep creates the unique origin, data cursor, and
 work-head markers at the current cell, provided those markers were absent
 before the write. It changes no other tape position.
 -/
@@ -974,33 +974,23 @@ theorem VerifierConfiguration.step_setDataOrigin
       tape := fun position =>
         if position = cfg.head then writtenCell else cfg.tape position }
   have hOriginAtHead : writtenCell.hasMarker M .origin = true := by
-    change
-      (((original.toCell M).setMarker .origin true).setMarker
-        .dataCursor true).setMarker .workHead true |>.hasMarker .origin = true
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .origin true |>.setMarker .dataCursor true)
-      .workHead .origin true (by decide)]
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .origin true)
-      .dataCursor .origin true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_same
-      (original.toCell M) .origin true
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markOrigin,
+      VerifierTapeCell.markDataCursor, VerifierTapeCell.markWorkHead,
+      VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+      VerifierMarker.position]
   have hDataCursorAtHead : writtenCell.hasMarker M .dataCursor = true := by
-    change
-      (((original.toCell M).setMarker .origin true).setMarker
-        .dataCursor true).setMarker .workHead true |>.hasMarker .dataCursor = true
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .origin true |>.setMarker .dataCursor true)
-      .workHead .dataCursor true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_same
-      ((original.toCell M).setMarker .origin true) .dataCursor true
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markOrigin,
+      VerifierTapeCell.markDataCursor, VerifierTapeCell.markWorkHead,
+      VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+      VerifierMarker.position]
   have hWorkHeadAtHead : writtenCell.hasMarker M .workHead = true := by
-    change
-      (((original.toCell M).setMarker .origin true).setMarker
-        .dataCursor true).setMarker .workHead true |>.hasMarker .workHead = true
-    exact VerifierTapeCell.hasMarker_setMarker_same
-      ((original.toCell M).setMarker .origin true |>.setMarker .dataCursor true)
-      .workHead true
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markOrigin,
+      VerifierTapeCell.markDataCursor, VerifierTapeCell.markWorkHead,
+      VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+      VerifierMarker.position]
   have hTapeOther :
       ∀ position, position ≠ cfg.head → next.tape position = cfg.tape position := by
     intro position hPosition
@@ -1025,7 +1015,7 @@ theorem VerifierConfiguration.step_setDataOrigin
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
     hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
-    hPhase, next, writtenCell]
+    hPhase, next, writtenCell, moveHead]
 
 /--
 The witness-initialization microstep transfers the unique data cursor to a
@@ -1063,42 +1053,30 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
       tape := fun position =>
         if position = cfg.head then writtenCell else cfg.tape position }
   have hDataCursorAtHead : writtenCell.hasMarker M .dataCursor = false := by
-    change
-      ((original.toCell M).setMarker .dataCursor false |>.setMarker
-        .rawCursor true).hasMarker .dataCursor = false
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .dataCursor false)
-      .rawCursor .dataCursor true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_same
-      (original.toCell M) .dataCursor false
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hRawCursorAtHead : writtenCell.hasMarker M .rawCursor = true := by
-    change
-      ((original.toCell M).setMarker .dataCursor false |>.setMarker
-        .rawCursor true).hasMarker .rawCursor = true
-    exact VerifierTapeCell.hasMarker_setMarker_same
-      ((original.toCell M).setMarker .dataCursor false) .rawCursor true
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hOriginAtHead :
       writtenCell.hasMarker M .origin = original.hasMarker M .origin := by
-    change
-      ((original.toCell M).setMarker .dataCursor false |>.setMarker
-        .rawCursor true).hasMarker .origin =
-        (original.toCell M).hasMarker .origin
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .dataCursor false)
-      .rawCursor .origin true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_other
-      (original.toCell M) .dataCursor .origin false (by decide)
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hWorkHeadAtHead :
       writtenCell.hasMarker M .workHead = original.hasMarker M .workHead := by
-    change
-      ((original.toCell M).setMarker .dataCursor false |>.setMarker
-        .rawCursor true).hasMarker .workHead =
-        (original.toCell M).hasMarker .workHead
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .dataCursor false)
-      .rawCursor .workHead true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_other
-      (original.toCell M) .dataCursor .workHead false (by decide)
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
+  have hDataCursorCell :
+      (original.toCell M).hasMarker .dataCursor = true := by
+    simpa [original, VerifierTapeSymbol.hasMarker] using hDataCursor
   have hTapeOther :
       ∀ position, position ≠ cfg.head → next.tape position = cfg.tape position := by
     intro position hPosition
@@ -1149,7 +1127,7 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
   refine ⟨next, ?_, ?_, ?_, hUniqueRaw, hDataGone,
     hOriginPreserved, hWorkHeadPreserved⟩
   · simp [VerifierConfiguration.step, NTM.verifierControlProgram,
-      VerifierTapeSymbol.hasMarker, hPhase, hDataCursor, next, writtenCell]
+      hPhase, hDataCursorCell, next, writtenCell, moveHead]
   · rfl
   · rfl
 
