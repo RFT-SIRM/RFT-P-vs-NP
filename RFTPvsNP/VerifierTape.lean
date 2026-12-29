@@ -4925,7 +4925,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
     exact hNoCursorReached i hiPositive hiBound
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
     hNextPhase, hNextHeadInput, ?_, ?_, ?_, hPrefixEndNext,
-    hCursorNext, hNoCursorNext⟩
+    hCursorNext, hNoCursorNext, ?_⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
@@ -4987,7 +4987,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
         (copied.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]? := by
     intro i hi
-    rw [hTapePreserved]
+    rw [hTapePreserved ((input.length + 1 + i : Nat) : Int)]
     exact hRawSuffixInitialized i hi
   refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
     hReturnPhase, hReturnHead, ⟨hOriginAt, hOriginUnique⟩,
