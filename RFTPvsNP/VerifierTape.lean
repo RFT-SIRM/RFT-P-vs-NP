@@ -4336,20 +4336,22 @@ theorem VerifierConfiguration.run_copyInput_list
       have hNextEndIndex :
           start + 1 + (tail.length : Int) =
             start + ((Nat.succ tail.length : Nat) : Int) := by
-        ring_nf
+        omega
       have hNextPrefixEndUnique :
           afterCycle.uniqueMarkerAt M .prefixEnd
             (start + 1 + (tail.length : Int)) := by
-        simpa [hNextEndIndex] using hCyclePrefixEndUnique
+        rw [hNextEndIndex]
+        exact hCyclePrefixEndUnique
 
       have hNextDataIndex :
           start + 1 + ((tailLength + 2 : Nat) : Int) =
             start + ((tailLength + 3 : Nat) : Int) := by
-        ring_nf
+        omega
       have hNextDataUnique :
           afterCycle.uniqueMarkerAt M .dataCursor
             (start + 1 + ((tailLength + 2 : Nat) : Int)) := by
-        simpa [hNextDataIndex] using hCycleDataUnique
+        rw [hNextDataIndex]
+        exact hCycleDataUnique
 
       have hTailRawBits :
           ∀ i, i < tail.length →
