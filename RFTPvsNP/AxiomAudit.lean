@@ -106,6 +106,8 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierCoreMarkerLayout.preserved_by_scan_step
 #print axioms RFTPvsNP.VerifierConfiguration.step_setDataOrigin
 #print axioms RFTPvsNP.VerifierConfiguration.step_seekDataCursorForWitness
+#print axioms RFTPvsNP.VerifierConfiguration.step_copyDataBit_advanceDataCursor
+#print axioms RFTPvsNP.VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_clearRawCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_restoreRawCursorAfterRead
 #print axioms RFTPvsNP.VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
