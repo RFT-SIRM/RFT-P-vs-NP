@@ -2699,7 +2699,11 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
         ∃ next,
           (VerifierConfiguration.run M i
             (VerifierConfiguration.initial M (first :: suffix))).step M =
-              some next) := by
+              some next) ∧
+      VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true ∧
+      (∀ i, 0 < i → i ≤ suffix.length →
+        VerifierTapeSymbol.hasMarker M (final.tape (i : Int))
+          .prefixCursor = false) := by
   let cfg₀ := VerifierConfiguration.initial M (first :: suffix)
   let firstCell :=
     (VerifierTapeCell.fromRaw g (some first) M.blankSymbol).markPrefixCursor true
@@ -2880,7 +2884,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     rw [hScanRun]
           obtain ⟨next, hNext⟩ := hReturnSteps returnIndex hReturnBound
           exact ⟨next, by rw [hInitialSegment, hScanSegment]; exact hNext⟩
-  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hAllSteps⟩
+  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hAllSteps, ?_, ?_⟩
   · exact hReturnHead
   · intro i hi
     cases i with
@@ -2918,6 +2922,11 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
         rw [hFinalTapePos, hCellPos]
         simp [VerifierTapeSymbol.rawValue, VerifierTapeCell.fromRaw,
           list_get?_cons_succ_local]
+  · rw [hReturnTape 0]
+    exact hCursorAtZero
+  · intro i hiPositive hiBound
+    rw [hReturnTape (i : Int)]
+    simpa using hNoCursor i hiPositive hiBound
 
 /-- The pre-origin marker invariant is preserved by every bounded run. -/
 theorem VerifierConfiguration.run_preserves_preOriginMarkerInvariant
