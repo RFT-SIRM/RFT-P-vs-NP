@@ -975,7 +975,7 @@ theorem VerifierConfiguration.step_setDataOrigin
         if position = cfg.head then writtenCell else cfg.tape position }
   have hOriginAtHead : writtenCell.hasMarker M .origin = true := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markOrigin,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markOrigin,
       VerifierTapeCell.markDataCursor, VerifierTapeCell.markWorkHead,
       VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
       VerifierMarker.position]
@@ -1015,7 +1015,7 @@ theorem VerifierConfiguration.step_setDataOrigin
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
     hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
-    hPhase, next, writtenCell, moveHead]
+    hPhase, next, writtenCell, original, moveHead]
 
 /--
 The witness-initialization microstep transfers the unique data cursor to a
@@ -1054,7 +1054,7 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
         if position = cfg.head then writtenCell else cfg.tape position }
   have hDataCursorAtHead : writtenCell.hasMarker M .dataCursor = false := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markDataCursor,
       VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
       VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hRawCursorAtHead : writtenCell.hasMarker M .rawCursor = true := by
@@ -1076,7 +1076,7 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
       VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hDataCursorCell :
       (original.toCell M).hasMarker .dataCursor = true := by
-    simpa [original, VerifierTapeSymbol.hasMarker] using hDataCursor
+    simpa [original, VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using hDataCursor
   have hTapeOther :
       ∀ position, position ≠ cfg.head → next.tape position = cfg.tape position := by
     intro position hPosition
