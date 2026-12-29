@@ -1866,7 +1866,21 @@ theorem VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
   | some action =>
       rcases action with ⟨nextControl, writtenSymbol, movement⟩
       simp only [hProgram] at hStep
-      cases hStep
+      have hStepConfig :
+          ({ control := nextControl
+             head := moveHead cfg.head movement
+             tape := fun position =>
+               if position = cfg.head then writtenSymbol else cfg.tape position } :
+              VerifierConfiguration q g) = next := hStep
+      have hNextTape :
+          ∀ position,
+            next.tape position =
+              (if position = cfg.head then writtenSymbol else cfg.tape position) := by
+        intro position
+        have h := congrArg
+          (fun configuration : VerifierConfiguration q g =>
+            configuration.tape position) hStepConfig.symm
+        simpa using h
       have hWritten :=
         M.verifierControlProgram_beforeOrigin_coreMarkersAbsent
           cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
@@ -1874,20 +1888,20 @@ theorem VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
           (hAbsent.2.2 cfg.head) hProgram
       refine ⟨?_, ?_, ?_⟩
       · intro position
+        rw [hNextTape]
         by_cases hPosition : position = cfg.head
-        · subst position
-          exact hWritten.1
-        · simpa [hPosition] using hAbsent.1 position
+        · simp [hPosition, hWritten.1]
+        · simp [hPosition, hAbsent.1 position]
       · intro position
+        rw [hNextTape]
         by_cases hPosition : position = cfg.head
-        · subst position
-          exact hWritten.2.1
-        · simpa [hPosition] using hAbsent.2.1 position
+        · simp [hPosition, hWritten.2.1]
+        · simp [hPosition, hAbsent.2.1 position]
       · intro position
+        rw [hNextTape]
         by_cases hPosition : position = cfg.head
-        · subst position
-          exact hWritten.2.2
-        · simpa [hPosition] using hAbsent.2.2 position
+        · simp [hPosition, hWritten.2.2]
+        · simp [hPosition, hAbsent.2.2 position]
 
 /--
 Once the verifier has left the pre-origin phases, no successful finite
@@ -1903,10 +1917,16 @@ theorem NTM.verifierControlProgram_postOrigin_neverPreOrigin
       M.verifierControlProgram control symbol =
         some (nextControl, writtenSymbol, movement)) :
     ¬ VerifierPhase.preOrigin nextControl.phase := by
-  cases hPhase : control.phase <;>
-    simp_all [VerifierPhase.preOrigin,
-      VerifierPhase.beforeCoreMarkerCreation,
-      NTM.verifierControlProgram, hPhase]
+  have hNoReturn :
+      (match M.verifierControlProgram control symbol with
+       | none => True
+       | some (resultControl, _, _) =>
+           ¬ VerifierPhase.preOrigin resultControl.phase) := by
+    cases hPhase : control.phase <;>
+      simp_all [VerifierPhase.preOrigin,
+        VerifierPhase.beforeCoreMarkerCreation,
+        NTM.verifierControlProgram, hPhase]
+  simpa [hProgram] using hNoReturn
 
 /-- A pre-origin marker-absence condition is preserved by every step. -/
 def VerifierConfiguration.preOriginMarkerInvariant
