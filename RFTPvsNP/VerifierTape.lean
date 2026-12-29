@@ -4070,17 +4070,19 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
   have hRightBlank : ∀ n : Nat, suffix.length < n →
       cfg₂.tape (Int.ofNat (Nat.succ n)) = .blank := by
     intro n hn
+    have hCast : Int.ofNat (Nat.succ n) = (n : Int) + 1 := by simp
     have hAfter :
-        1 + (suffix.length : Int) < Int.ofNat (Nat.succ n) := by omega
-    have hInputBound : (first :: suffix).length ≤ Nat.succ n := by
-      simp
+        1 + (suffix.length : Int) < Int.ofNat (Nat.succ n) := by
+      rw [hCast]
       omega
+    have hSuffixBound : suffix.length ≤ n := by omega
     calc
       cfg₂.tape (Int.ofNat (Nat.succ n)) =
           cfg₁.tape (Int.ofNat (Nat.succ n)) :=
         hScanRight _ hAfter
       _ = .blank := by
-        simp [cfg₁, cfg₀, VerifierConfiguration.initial, hInputBound]
+        simp [cfg₁, cfg₀, VerifierConfiguration.initial,
+          List.getElem?_eq_none, hSuffixBound]
 
   have hCursorUniqueScan :
       ∀ position,
@@ -4100,7 +4102,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
             by_cases hBefore : n < suffix.length
             · have hCell := hScanCells n hBefore
               have hPosition :
-                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by omega
+                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by simp
               rw [hPosition, hCell] at hMarker
               simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                 VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker] at hMarker
@@ -4109,7 +4111,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     (Int.ofNat (Nat.succ n)) =
                       1 + (suffix.length : Int) := by
                   subst n
-                  omega
+                  simp
                 rw [hPosition, hScanEndCell] at hMarker
                 simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                   VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker] at hMarker
@@ -4130,8 +4132,9 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
     | ofNat n =>
         cases n with
         | zero =>
-            have hFirstTape : cfg₂.tape 0 = cfg₁.tape 0 :=
-              hScanLeft 0 (by omega)
+            have hFirstTape :
+                cfg₂.tape (Int.ofNat 0) = cfg₁.tape (Int.ofNat 0) :=
+              hScanLeft (Int.ofNat 0) (by omega)
             rw [hFirstTape]
             simp [cfg₁, firstCell, VerifierTapeSymbol.hasMarker,
               VerifierTapeSymbol.toCell, VerifierTapeCell.markPrefixCursor,
@@ -4141,7 +4144,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
             by_cases hBefore : n < suffix.length
             · have hCell := hScanCells n hBefore
               have hPosition :
-                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by omega
+                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by simp
               rw [hPosition, hCell]
               simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                 VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
@@ -4150,7 +4153,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     (Int.ofNat (Nat.succ n)) =
                       1 + (suffix.length : Int) := by
                   subst n
-                  omega
+                  simp
                 rw [hPosition, hScanEndCell]
                 simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                   VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
