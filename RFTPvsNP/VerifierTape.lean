@@ -1337,13 +1337,19 @@ theorem VerifierConfiguration.step_copyInput_reaches_seekDataCursorForWitness
         some (nextControl, cfg.tape cfg.head, .right) := by
     simp [NTM.verifierControlProgram, hPhase, hPrefixEndAtHead, nextControl]
   refine ⟨next, ?_, ?_, rfl, ?_⟩
-  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
+  · simp only [VerifierConfiguration.step, hProgram]
+    apply congrArg some
+    apply VerifierConfiguration.ext
+    · rfl
+    · rfl
+    · intro position
+      by_cases hPosition : position = cfg.head
+      · subst position
+        simp [next]
+      · simp [next, hPosition]
   · simp [next, nextControl]
   · intro position
-    by_cases hPosition : position = cfg.head
-    · subst position
-      simp [next]
-    · simp [next, hPosition]
+    rfl
 
 /--
 The copyDataBit microstep copies the raw bit under the data cursor to the
