@@ -1,8 +1,8 @@
 # Verification snapshot — single-string verifier and one-tape DTM simulation
 
-**Verified source commit:** `0a16b394e0e2ef7dd5be3b4f3e4d3eb7c3a612df`
+**Verified source commit:** `73aa242a95a5f141f15907b57a7583f3b55c507c`
 
-**GitHub Actions:** [PR run 52477263974](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52477263974) · [push run 52477253893](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52477253893)
+**GitHub Actions:** [PR run 52480840380](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52480840380) · [push run 52480832788](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52480832788)
 
 ## CI result
 
@@ -107,6 +107,10 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | NTM.oneTapeVerifier_rejectingState_decoded | propext, Classical.choice, Quot.sound |
 | NTM.oneTapeVerifier_step_simulation | propext, Classical.choice, Quot.sound |
 | NTM.oneTapeVerifier_run_simulation | propext, Classical.choice, Quot.sound |
+| NTM.verifierControlProgram_tape_preserving | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.step_preserves_tape_of_phase | propext, Classical.choice, Quot.sound |
+| VerifierCoreMarkerLayout.preserved_by_tape_eq | propext, Classical.choice, Quot.sound |
+| VerifierCoreMarkerLayout.preserved_by_scan_step | propext, Classical.choice, Quot.sound |
 | decodeVerifierTapeSymbol_encode | propext, Classical.choice, Quot.sound |
 | encodeVerifierTapeSymbol_injective | propext, Classical.choice, Quot.sound |
 
@@ -131,10 +135,12 @@ The build validates:
 - construction of the selected one-tape DTM candidate and its finite-control/tape alphabet encoding;
 - the initial-configuration correspondence and one-step/bounded-run simulation between the compiled DTM and the structured verifier program;
 - a one-step NTM head-displacement bound and its accumulation over arbitrary finite paths;
-- the lower bound q + g + 4 >= 9 for every action block and the resulting strict arithmetic separation between the abstract witness-cursor offset and the simulated NTM head after any positive number of path steps.
+- the lower bound q + g + 4 >= 9 for every action block and the resulting strict arithmetic separation between the abstract witness-cursor offset and the simulated NTM head after any positive number of path steps;
+- a structured core-marker layout requiring unique physical positions for `origin`, `rawCursor`, and `workHead`, with the raw cursor to the right of the work-head marker;
+- the unchanged-symbol transition law for six scan phases, the resulting whole-tape preservation theorem, and conditional preservation of the core-marker layout across those successful scan steps.
 
 ## Remaining boundary
 
-The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. A one-tape DTM candidate is compiled from a finite-control verifier program, and the DTM is proved to simulate that program step by step and for bounded runs. The path head/cursor separation theorem establishes the corresponding abstract arithmetic bound, but the physical `origin`, `rawCursor`, and `workHead` marker-position invariant is not yet formalized. The end-to-end theorem that the program accepts exactly the inputs accepted by the functional verifier, and a polynomial DTM transition bound including all tape scans, remain open. The polynomial-time DTM verifier characterization of NP therefore remains open.
+The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. A one-tape DTM candidate is compiled from a finite-control verifier program, and the DTM is proved to simulate that program step by step and for bounded runs. The path head/cursor separation theorem establishes the abstract arithmetic bound. The physical core-marker layout is now defined, and its uniqueness and ordering are proved stable across the six tape-preserving scan phases, conditional on that layout already holding. Establishing it from initialization and proving its preservation across marker-transfer microsteps remain open. The end-to-end theorem that the program accepts exactly the inputs accepted by the functional verifier, and a polynomial DTM transition bound including all tape scans, also remain open. The polynomial-time DTM verifier characterization of NP therefore remains open.
 
 This does not establish P = NP or P != NP. Polynomial-time reductions, SAT, Cook-Levin, and the proof-critical lower-bound/algorithmic route also remain open.
