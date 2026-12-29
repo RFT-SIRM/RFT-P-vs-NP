@@ -116,6 +116,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
 #print axioms RFTPvsNP.VerifierConfiguration.initial_coreMarkersAbsent
 #print axioms RFTPvsNP.VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+#print axioms RFTPvsNP.VerifierTapeSymbol.rawValue_updateCell_of_raw
 #print axioms RFTPvsNP.NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
 #print axioms RFTPvsNP.VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
 #print axioms RFTPvsNP.NTM.verifierControlProgram_postOrigin_neverPreOrigin
