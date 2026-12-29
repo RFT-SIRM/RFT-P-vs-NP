@@ -1051,35 +1051,19 @@ theorem VerifierConfiguration.step_setDataOrigin
   have hPrefixCursorWritten :
       writtenCell.hasMarker M .prefixCursor =
         original.hasMarker M .prefixCursor := by
-    change
-      (((((original.toCell M).setMarker .origin true)
-        .setMarker .dataCursor true).setMarker .workHead true)
-          .hasMarker .prefixCursor) =
-        (original.toCell M).hasMarker .prefixCursor
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      (((original.toCell M).setMarker .origin true).setMarker .dataCursor true)
-      .workHead .prefixCursor true (by decide)]
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .origin true)
-      .dataCursor .prefixCursor true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_other
-      (original.toCell M) .origin .prefixCursor true (by decide)
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+      VerifierTapeCell.markOrigin, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markWorkHead, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hPrefixEndWritten :
       writtenCell.hasMarker M .prefixEnd =
         original.hasMarker M .prefixEnd := by
-    change
-      (((((original.toCell M).setMarker .origin true)
-        .setMarker .dataCursor true).setMarker .workHead true)
-          .hasMarker .prefixEnd) =
-        (original.toCell M).hasMarker .prefixEnd
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      (((original.toCell M).setMarker .origin true).setMarker .dataCursor true)
-      .workHead .prefixEnd true (by decide)]
-    rw [VerifierTapeCell.hasMarker_setMarker_other
-      ((original.toCell M).setMarker .origin true)
-      .dataCursor .prefixEnd true (by decide)]
-    exact VerifierTapeCell.hasMarker_setMarker_other
-      (original.toCell M) .origin .prefixEnd true (by decide)
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+      VerifierTapeCell.markOrigin, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markWorkHead, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hPrefixCursorTrack :
       ∀ position,
         (next.tape position).hasMarker M .prefixCursor =
