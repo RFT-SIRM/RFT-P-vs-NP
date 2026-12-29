@@ -983,7 +983,13 @@ theorem VerifierConfiguration.step_setDataOrigin
       next.uniqueMarkerAt M .origin cfg.head ∧
       next.uniqueMarkerAt M .dataCursor cfg.head ∧
       next.uniqueMarkerAt M .workHead cfg.head ∧
-      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
+      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue ∧
+      (∀ position,
+        (next.tape position).hasMarker M .prefixCursor =
+          (cfg.tape position).hasMarker M .prefixCursor) ∧
+      (∀ position,
+        (next.tape position).hasMarker M .prefixEnd =
+          (cfg.tape position).hasMarker M .prefixEnd) := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M (fun current =>
     ((current.markOrigin true).markDataCursor true).markWorkHead true)
@@ -1042,11 +1048,61 @@ theorem VerifierConfiguration.step_setDataOrigin
   have hRawAtHead :
       (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
     simpa [next, writtenCell, original] using hRawWrittenAtHead
+  have hPrefixCursorWritten :
+      writtenCell.hasMarker M .prefixCursor =
+        original.hasMarker M .prefixCursor := by
+    change
+      (((((original.toCell M).setMarker .origin true)
+        .setMarker .dataCursor true).setMarker .workHead true)
+          .hasMarker .prefixCursor) =
+        (original.toCell M).hasMarker .prefixCursor
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      (((original.toCell M).setMarker .origin true).setMarker .dataCursor true)
+      .workHead .prefixCursor true (by decide)]
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .origin true)
+      .dataCursor .prefixCursor true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_other
+      (original.toCell M) .origin .prefixCursor true (by decide)
+  have hPrefixEndWritten :
+      writtenCell.hasMarker M .prefixEnd =
+        original.hasMarker M .prefixEnd := by
+    change
+      (((((original.toCell M).setMarker .origin true)
+        .setMarker .dataCursor true).setMarker .workHead true)
+          .hasMarker .prefixEnd) =
+        (original.toCell M).hasMarker .prefixEnd
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      (((original.toCell M).setMarker .origin true).setMarker .dataCursor true)
+      .workHead .prefixEnd true (by decide)]
+    rw [VerifierTapeCell.hasMarker_setMarker_other
+      ((original.toCell M).setMarker .origin true)
+      .dataCursor .prefixEnd true (by decide)]
+    exact VerifierTapeCell.hasMarker_setMarker_other
+      (original.toCell M) .origin .prefixEnd true (by decide)
+  have hPrefixCursorTrack :
+      ∀ position,
+        (next.tape position).hasMarker M .prefixCursor =
+          (cfg.tape position).hasMarker M .prefixCursor := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hPrefixCursorWritten
+    · rw [hTapeOther position hPosition]
+  have hPrefixEndTrack :
+      ∀ position,
+        (next.tape position).hasMarker M .prefixEnd =
+          (cfg.tape position).hasMarker M .prefixEnd := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hPrefixEndWritten
+    · rw [hTapeOther position hPosition]
   refine ⟨next, ?_, rfl, rfl, hTapeOther,
     hUnique .origin hOriginAtHead hOriginAbsent,
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
     hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent,
-    hRawAtHead⟩
+    hRawAtHead, hPrefixCursorTrack, hPrefixEndTrack⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
     hPhase, next, writtenCell, original, moveHead]
 
