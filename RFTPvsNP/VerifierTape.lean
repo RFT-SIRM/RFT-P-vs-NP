@@ -981,13 +981,13 @@ theorem VerifierConfiguration.step_setDataOrigin
       VerifierMarker.position]
   have hDataCursorAtHead : writtenCell.hasMarker M .dataCursor = true := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markOrigin,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markOrigin,
       VerifierTapeCell.markDataCursor, VerifierTapeCell.markWorkHead,
       VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
       VerifierMarker.position]
   have hWorkHeadAtHead : writtenCell.hasMarker M .workHead = true := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markOrigin,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markOrigin,
       VerifierTapeCell.markDataCursor, VerifierTapeCell.markWorkHead,
       VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
       VerifierMarker.position]
@@ -1059,19 +1059,19 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
       VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hRawCursorAtHead : writtenCell.hasMarker M .rawCursor = true := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markDataCursor,
       VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
       VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hOriginAtHead :
       writtenCell.hasMarker M .origin = original.hasMarker M .origin := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markDataCursor,
       VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
       VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hWorkHeadAtHead :
       writtenCell.hasMarker M .workHead = original.hasMarker M .workHead := by
     simp [writtenCell, VerifierTapeSymbol.updateCell,
-      VerifierTapeSymbol.hasMarker, VerifierTapeCell.markDataCursor,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell, VerifierTapeCell.markDataCursor,
       VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker,
       VerifierTapeCell.hasMarker, VerifierMarker.position]
   have hDataCursorCell :
