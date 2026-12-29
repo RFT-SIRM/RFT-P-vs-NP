@@ -3395,7 +3395,11 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       M cfg hPhase
       (by simpa [hHead] using hPrefixEnd)
       (by simpa [hHead] using hPrefixCursor)
-      hPrefixCursorUnique
+      (by
+        intro position hMarker
+        calc
+          position = start := hPrefixCursorUnique position hMarker
+          _ = cfg.head := hHead.symm)
   have hHead₁' : cfg₁.head = start + 1 := by
     calc
       cfg₁.head = moveHead cfg.head .right := hHead₁
@@ -3410,7 +3414,9 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
     calc
       cfg₂.head = moveHead cfg₁.head .right := hHead₂
       _ = moveHead (start + 1) .right := by rw [hHead₁']
-      _ = start + 2 := by simp [moveHead]
+      _ = start + 2 := by
+        simp [moveHead]
+        omega
 
   rcases hPrefixUnique₂ with ⟨hPrefixAt₂, hPrefixUniqueAt₂⟩
   have hPrefixAtNew :
@@ -3653,7 +3659,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         change cfg₅.markerAt M .dataCursor
           (start + ((tailLength + 3 : Nat) : Int))
         rw [hIndex]
-        exact hDataAt₅
+        simpa [hHead₄Data] using hDataAt₅
       rw [hReturnTape]
       exact hAt
     · intro position hMarker
@@ -3663,7 +3669,8 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         exact hMarker
       have hPosition := hDataUniqueAt₅ position hMarkerAt
       calc
-        position = dataPosition + 1 := hPosition
+        position = cfg₄.head := hPosition
+        _ = dataPosition + 1 := hHead₄Data
         _ = start + ((tailLength + 3 : Nat) : Int) := by
           dsimp [dataPosition]
           omega
