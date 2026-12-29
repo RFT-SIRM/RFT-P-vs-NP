@@ -904,6 +904,34 @@ def VerifierConfiguration.step (M : NTM q g)
           tape := fun position =>
             if position = cfg.head then writtenSymbol else cfg.tape position }
 
+/--
+The three core physical markers have unique tape positions. The witness
+cursor must remain strictly to the right of the simulated work-head marker.
+This is the stable-layout invariant used while the control head scans
+between markers; marker-transfer microsteps are treated separately.
+-/
+structure VerifierCoreMarkerLayout (M : NTM q g)
+    (cfg : VerifierConfiguration q g) where
+  originPosition : Int
+  rawCursorPosition : Int
+  workHeadPosition : Int
+  originAt :
+    cfg.tape originPosition |>.hasMarker M .origin = true
+  originUnique :
+    ∀ position, cfg.tape position |>.hasMarker M .origin = true →
+      position = originPosition
+  rawCursorAt :
+    cfg.tape rawCursorPosition |>.hasMarker M .rawCursor = true
+  rawCursorUnique :
+    ∀ position, cfg.tape position |>.hasMarker M .rawCursor = true →
+      position = rawCursorPosition
+  workHeadAt :
+    cfg.tape workHeadPosition |>.hasMarker M .workHead = true
+  workHeadUnique :
+    ∀ position, cfg.tape position |>.hasMarker M .workHead = true →
+      position = workHeadPosition
+  cursorRightOfWorkHead : workHeadPosition < rawCursorPosition
+
 /-- A structured configuration exposes a named marker at a tape position. -/
 def VerifierConfiguration.markerAt (M : NTM q g)
     (cfg : VerifierConfiguration q g) (marker : VerifierMarker)
@@ -1050,34 +1078,6 @@ theorem VerifierConfiguration.ext
     | mk secondControl secondHead secondTape =>
       simp only [VerifierConfiguration.mk.injEq]
       exact ⟨hControl, hHead, funext hTape⟩
-
-/--
-The three core physical markers have unique tape positions. The witness
-cursor must remain strictly to the right of the simulated work-head marker.
-This is the stable-layout invariant used while the control head scans
-between markers; marker-transfer microsteps are treated separately.
--/
-structure VerifierCoreMarkerLayout (M : NTM q g)
-    (cfg : VerifierConfiguration q g) where
-  originPosition : Int
-  rawCursorPosition : Int
-  workHeadPosition : Int
-  originAt :
-    cfg.tape originPosition |>.hasMarker M .origin = true
-  originUnique :
-    ∀ position, cfg.tape position |>.hasMarker M .origin = true →
-      position = originPosition
-  rawCursorAt :
-    cfg.tape rawCursorPosition |>.hasMarker M .rawCursor = true
-  rawCursorUnique :
-    ∀ position, cfg.tape position |>.hasMarker M .rawCursor = true →
-      position = rawCursorPosition
-  workHeadAt :
-    cfg.tape workHeadPosition |>.hasMarker M .workHead = true
-  workHeadUnique :
-    ∀ position, cfg.tape position |>.hasMarker M .workHead = true →
-      position = workHeadPosition
-  cursorRightOfWorkHead : workHeadPosition < rawCursorPosition
 
 /-- Structured view of the machine's initial raw binary input tape. -/
 def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
