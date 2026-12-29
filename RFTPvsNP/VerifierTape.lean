@@ -1371,11 +1371,14 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       simpa [original] using hProgram
     simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · change
-      (if cell.hasMarker .origin then false
+      (if original.hasMarker M .origin then false
         else cfg.control.workHeadNegative) =
       (if cell.hasMarker .origin then false
         else cfg.control.workHeadNegative)
-    rfl
+    have hOriginProjection :
+        original.hasMarker M .origin = cell.hasMarker .origin := by
+      rfl
+    rw [hOriginProjection]
 
 /-- A tape-preserving control phase emits the scanned symbol unchanged. -/
 theorem NTM.verifierControlProgram_tape_preserving
