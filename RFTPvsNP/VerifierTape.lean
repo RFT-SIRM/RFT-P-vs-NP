@@ -4424,8 +4424,7 @@ theorem VerifierConfiguration.run_copyInput_list
             refine ⟨currentBit, ?_, ?_⟩
             · simpa using hGet
             ·
-              rw [hPosition]
-              exact hWork
+              convert hWork using 1 <;> omega
 
       have hWorkPrefix :
           ∀ position,
