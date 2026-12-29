@@ -1720,6 +1720,88 @@ theorem VerifierConfiguration.initial_coreMarkersAbsent
           VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
           VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
 
+/-- Phases strictly before the first creation of a core marker. -/
+def VerifierPhase.beforeCoreMarkerCreation (phase : VerifierPhase) : Prop :=
+  phase = .initializeInput ∨
+    phase = .scanInputEnd ∨
+    phase = .returnToPrefix ∨
+    phase = .locateDelimiter
+
+/-- Phases at or before the first core-marker creation transition. -/
+def VerifierPhase.preOrigin (phase : VerifierPhase) : Prop :=
+  VerifierPhase.beforeCoreMarkerCreation phase ∨ phase = .setDataOrigin
+
+/--
+A prefix-end mark changes no core marker. This is the only marked write
+performed before setDataOrigin.
+-/
+theorem VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+    (M : NTM q g) (symbol : VerifierTapeSymbol g)
+    (marker : VerifierMarker) (hMarker : marker ≠ .prefixEnd) :
+    (symbol.updateCell M
+      (fun current => current.markPrefixEnd true)).hasMarker M marker =
+        symbol.hasMarker M marker := by
+  change ((symbol.toCell M).setMarker .prefixEnd true).hasMarker marker =
+    (symbol.toCell M).hasMarker marker
+  exact VerifierTapeCell.hasMarker_setMarker_other
+    (symbol.toCell M) .prefixEnd marker true hMarker
+
+/--
+Before the setDataOrigin phase, the finite control program does not create
+any core marker. Initialization creates only prefixCursor; delimiter
+recognition creates only prefixEnd.
+-/
+theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (nextControl : VerifierControlState q g)
+    (writtenSymbol : VerifierTapeSymbol g) (movement : Move)
+    (hPhase : VerifierPhase.beforeCoreMarkerCreation control.phase)
+    (hOrigin : symbol.hasMarker M .origin = false)
+    (hDataCursor : symbol.hasMarker M .dataCursor = false)
+    (hWorkHead : symbol.hasMarker M .workHead = false)
+    (hProgram :
+      M.verifierControlProgram control symbol =
+        some (nextControl, writtenSymbol, movement)) :
+    writtenSymbol.hasMarker M .origin = false ∧
+    writtenSymbol.hasMarker M .dataCursor = false ∧
+    writtenSymbol.hasMarker M .workHead = false := by
+  rcases hPhase with hPhase | hPhase | hPhase | hPhase
+  · cases symbol <;>
+      simp_all [NTM.verifierControlProgram, hPhase,
+        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+        VerifierTapeCell.fromRaw, VerifierTapeCell.markPrefixCursor,
+        VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+        VerifierMarker.position]
+  · cases symbol <;>
+      simp_all [NTM.verifierControlProgram, hPhase,
+        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+        VerifierTapeCell.fromRaw, VerifierTapeCell.defaultCell,
+        VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
+        VerifierMarker.position]
+  · simp_all [NTM.verifierControlProgram, hPhase]
+  · cases hRaw : symbol.rawValue with
+    | none =>
+        simp_all [NTM.verifierControlProgram, hPhase,
+          VerifierTapeSymbol.rawValue]
+    | some bit =>
+        cases bit with
+        | false =>
+            constructor
+            · have hCore := VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                M symbol .origin (by decide)
+              rw [hCore, hOrigin]
+            · constructor
+              · have hCore := VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                  M symbol .dataCursor (by decide)
+                rw [hCore, hDataCursor]
+              · have hCore := VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                  M symbol .workHead (by decide)
+                rw [hCore, hWorkHead]
+        | true =>
+            simp_all [NTM.verifierControlProgram, hPhase,
+              VerifierTapeSymbol.rawValue]
+
 /-- The DTM input convention decodes exactly to the structured raw tape. -/
 theorem NTM.decodeVerifierConfiguration_initial (M : NTM q g)
     (input : Input) :

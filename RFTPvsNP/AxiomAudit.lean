@@ -110,6 +110,8 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_restoreRawCursorAfterRead
 #print axioms RFTPvsNP.VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
 #print axioms RFTPvsNP.VerifierConfiguration.initial_coreMarkersAbsent
+#print axioms RFTPvsNP.VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+#print axioms RFTPvsNP.NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
 #print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_clearWorkHead
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
