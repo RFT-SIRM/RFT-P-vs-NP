@@ -1301,7 +1301,7 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       next.head = cfg.head ∧
       next.control.phase = .returnToWitnessCursor ∧
       next.control.workHeadNegative =
-        (if (cfg.tape cfg.head).hasMarker M .origin then
+        (if ((cfg.tape cfg.head).toCell M).hasMarker .origin then
           false else cfg.control.workHeadNegative) ∧
       next.uniqueMarkerAt M .workHead cfg.head ∧
       (∀ marker, marker ≠ .workHead → ∀ position,
@@ -1365,8 +1365,17 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
     simp [NTM.verifierControlProgram, hPhase, cell, writtenCell,
       writtenSymbol, negative, nextControl, original]
   refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved⟩
-  · simp [VerifierConfiguration.step, hProgram, next, moveHead, original]
-  · simp [next, nextControl, negative, original, VerifierTapeSymbol.hasMarker]
+  · have hProgramAtHead :
+        M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+          some (nextControl, writtenSymbol, .stay) := by
+      simpa [original] using hProgram
+    simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
+  · change
+      (if cell.hasMarker .origin then false
+        else cfg.control.workHeadNegative) =
+      (if cell.hasMarker .origin then false
+        else cfg.control.workHeadNegative)
+    rfl
 
 /-- A tape-preserving control phase emits the scanned symbol unchanged. -/
 theorem NTM.verifierControlProgram_tape_preserving
