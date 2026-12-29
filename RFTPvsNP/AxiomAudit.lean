@@ -126,6 +126,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
 #print axioms RFTPvsNP.VerifierConfiguration.run_locateDelimiter_preserves_prefixCursor
 #print axioms RFTPvsNP.VerifierConfiguration.run_add_of_all_prefix_steps
+#print axioms RFTPvsNP.VerifierConfiguration.run_all_steps_of_concat
 #print axioms RFTPvsNP.VerifierConfiguration.run_scanInputEnd_reaches_returnToPrefix
 #print axioms RFTPvsNP.VerifierConfiguration.run_returnToPrefix_reaches_locateDelimiter
 #print axioms RFTPvsNP.VerifierConfiguration.run_returnToPrefixCursor_reaches_copyInput

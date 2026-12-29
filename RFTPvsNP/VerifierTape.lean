@@ -1456,6 +1456,8 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
       next.control.phase = .returnToPrefixCursor ∧
       next.head = moveHead cfg.head .left ∧
       next.uniqueMarkerAt M .dataCursor cfg.head ∧
+      (∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position) ∧
       (∀ marker, marker ≠ .dataCursor → ∀ position,
         (next.tape position).hasMarker M marker =
           (cfg.tape position).hasMarker M marker) := by
@@ -1517,7 +1519,13 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, writtenCell, .left) := by
     simpa [original] using hProgram
-  refine ⟨next, ?_, ?_, rfl, hUniqueDataCursor, hOtherPreserved⟩
+  have hTapeOther :
+      ∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position := by
+    intro position hPosition
+    simp [next, hPosition]
+  refine ⟨next, ?_, ?_, rfl, hUniqueDataCursor, hTapeOther,
+    hOtherPreserved⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · simp [next, nextControl]
 
@@ -2624,6 +2632,50 @@ theorem VerifierConfiguration.run_add_of_all_prefix_steps
         _ = VerifierConfiguration.run M second
               (VerifierConfiguration.run M (Nat.succ first) cfg) := by
                 rw [← hRunFirst]
+
+/--
+If two bounded execution segments are concatenated, and every transition
+exists within each segment, then every transition exists in the combined
+run. This supports kernel-checked composition of finite tape scans and
+local verifier microsteps.
+-/
+theorem VerifierConfiguration.run_all_steps_of_concat
+    (M : NTM q g) (cfg middle : VerifierConfiguration q g)
+    (first second : Nat)
+    (hRunFirst : VerifierConfiguration.run M first cfg = middle)
+    (hFirstSteps : ∀ i, i < first →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next)
+    (hSecondSteps : ∀ i, i < second →
+      ∃ next,
+        (VerifierConfiguration.run M i middle).step M = some next) :
+    ∀ i, i < first + second →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next := by
+  intro i hi
+  by_cases hFirst : i < first
+  · exact hFirstSteps i hFirst
+  · let suffixSteps := i - first
+    have hSuffixBound : suffixSteps < second := by
+      dsimp [suffixSteps]
+      omega
+    have hIndex : i = first + suffixSteps := by
+      dsimp [suffixSteps]
+      omega
+    have hRunSegment :
+        VerifierConfiguration.run M i cfg =
+          VerifierConfiguration.run M suffixSteps middle := by
+      rw [hIndex]
+      calc
+        VerifierConfiguration.run M (first + suffixSteps) cfg =
+            VerifierConfiguration.run M suffixSteps
+              (VerifierConfiguration.run M first cfg) :=
+          VerifierConfiguration.run_add_of_all_prefix_steps
+            M first suffixSteps cfg hFirstSteps
+        _ = VerifierConfiguration.run M suffixSteps middle := by
+          rw [hRunFirst]
+    obtain ⟨next, hNext⟩ := hSecondSteps suffixSteps hSuffixBound
+    exact ⟨next, by rw [hRunSegment]; exact hNext⟩
 
 /--
 The scan-input-end phase consumes a finite list of raw bits, converts every
