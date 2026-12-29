@@ -2,7 +2,7 @@
 
 ## One-tape DTM realization of the functional verifier
 
-1. Prove that the finite-control run from `VerifierConfiguration.initial M (encodeInputWitness input witness)` reaches `.locateDelimiter` through `.initializeInput`, `.scanInputEnd`, and `.returnToPrefix`, preserving the raw unary prefix and zero delimiter. The subsequent bounded scan from `.locateDelimiter` to `.setDataOrigin` is already kernel-checked in `VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin`; the global absence precondition at `.setDataOrigin` is also kernel-checked conditional on reaching that phase.
+1. Compose `VerifierConfiguration.run_initial_reaches_locateDelimiter` with `VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin` for `encodeInputWitness input witness`. Derive the exact combined bounded execution from the raw initial tape to `.setDataOrigin`, transfer the raw unary-prefix/delimiter hypotheses from the input-preservation theorem, and apply `VerifierConfiguration.run_fromInitial_setDataOrigin_coreMarkersAbsent` at the reached phase.
 2. Establish the reachable hypotheses for `.seekDataCursorForWitness`, raw-cursor clearing/restoration, and work-head clearing/movement/restoration. Prove the phase-indexed relation between `workHeadNegative`, the work-head position, and `origin`, together with strict physical separation from `rawCursor` where required. Handle the empty input/witness case explicitly.
 3. Prove end-to-end acceptance equivalence between `NTM.oneTapeVerifier` and `NTM.verifyEncodedInputWitness` using the completed reachable marker invariant.
 4. Prove a polynomial upper bound on one-tape DTM transitions, including input initialization, tape scans, block parsing, and path replay.
