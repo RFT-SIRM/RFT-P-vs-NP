@@ -4069,7 +4069,9 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
           VerifierTapeSymbol.data firstCell
         else cfg₀.tape (Int.ofNat (Nat.succ n))) =
           cfg₀.tape (Int.ofNat (Nat.succ n))
-      rw [if_neg hPositionNeZero]
+      split_ifs with hZero
+      · exact False.elim (hPositionNeZero hZero)
+      · rfl
     have hCfg₀Tape :
         cfg₀.tape (Int.ofNat (Nat.succ n)) = .blank := by
       simp [cfg₀, VerifierConfiguration.initial,
