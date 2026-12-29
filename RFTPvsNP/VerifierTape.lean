@@ -3542,7 +3542,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       hTapePreserved, hReturnSteps⟩ :=
     VerifierConfiguration.run_returnToPrefixCursor_reaches_copyInput
       M initialized 0 input.length hReturnPhase
-      (by simpa using hReturnHead) hCursorAtZero hNoCursor
+      (by simpa using hReturnHead) hCursorAtZero
+      (by
+        intro i hiPositive hiBound
+        simpa [Int.zero_add] using hNoCursor i hiPositive hiBound)
   refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
     hReturnPhase, hReturnHead, hOriginUnique, hDataCursorUnique,
     hWorkHeadUnique, hReturnRun, hCopyPhase, ?_, hTapePreserved⟩
