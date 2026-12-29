@@ -969,16 +969,18 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                   (encodeVerifierTapeSymbol g writtenSymbol)
                   movement) := by
             simp [step, hAccept, hReject, hMachineTransition, hProgram]
-          have hStructured :
-              (decodeVerifierConfiguration M cfg).step M =
-                some (decodeVerifierConfiguration M
+          have hConfig :
+              ({ control := nextControl
+                 head := moveHead cfg.head movement
+                 tape := fun position =>
+                   if position = cfg.head then writtenSymbol
+                   else decodeVerifierTapeSymbol g (cfg.tape position) } :
+                  VerifierConfiguration q g) =
+                decodeVerifierConfiguration M
                   (applyAction cfg
                     (encodeVerifierControlState nextControl)
                     (encodeVerifierTapeSymbol g writtenSymbol)
-                    movement)) := by
-            simp only [decodeVerifierConfiguration, VerifierConfiguration.step]
-            rw [hProgram]
-            apply Option.some.inj
+                    movement) := by
             apply VerifierConfiguration.ext
             · simpa [applyAction] using
                 decodeVerifierControlState_encode nextControl
@@ -989,6 +991,16 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                 simp [decodeVerifierConfiguration, applyAction,
                   decodeVerifierTapeSymbol_encode]
               · simp [decodeVerifierConfiguration, applyAction, hPosition]
+          have hStructured :
+              (decodeVerifierConfiguration M cfg).step M =
+                some (decodeVerifierConfiguration M
+                  (applyAction cfg
+                    (encodeVerifierControlState nextControl)
+                    (encodeVerifierTapeSymbol g writtenSymbol)
+                    movement)) := by
+            simp only [VerifierConfiguration.step, decodeVerifierConfiguration,
+              hProgram]
+            exact congrArg some hConfig
           simp [hStep, hStructured]
 
 /-- Run the decoded finite verifier program for a bounded number of steps. -/
