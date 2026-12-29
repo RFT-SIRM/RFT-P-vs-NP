@@ -1376,8 +1376,8 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       (if cell.hasMarker .origin then false
         else cfg.control.workHeadNegative)
     have hOriginProjection :
-        VerifierTapeSymbol.hasMarker M (cfg.tape cfg.head) .origin =
-          ((cfg.tape cfg.head).toCell M).hasMarker .origin := by
+        ((cfg.tape cfg.head).toCell M).hasMarker .origin =
+          VerifierTapeSymbol.hasMarker M (cfg.tape cfg.head) .origin := by
       rfl
     rw [hOriginProjection]
 
