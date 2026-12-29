@@ -3604,7 +3604,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       · cases hValue :
           (cfg₂.tape (start + 1 + (i : Int))).hasMarker
             M .prefixCursor with
-        | false => exact hValue
+        | false => simpa using hValue
         | true => exact False.elim (hMarker hValue)
     calc
       (cfg₅.tape (start + 1 + (i : Int))).hasMarker
@@ -3646,14 +3646,27 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
     · have hAt :
           (cfg₅.tape (start + ((tailLength + 3 : Nat) : Int))).hasMarker
             M .dataCursor = true := by
-        simpa [hHead₄Data, dataPosition] using hDataAt₅
+        have hIndex :
+            start + ((tailLength + 3 : Nat) : Int) = dataPosition + 1 := by
+          dsimp [dataPosition]
+          omega
+        change cfg₅.markerAt M .dataCursor
+          (start + ((tailLength + 3 : Nat) : Int))
+        rw [hIndex]
+        exact hDataAt₅
       rw [hReturnTape]
       exact hAt
     · intro position hMarker
       rw [hReturnTape position] at hMarker
-      have hPosition := hDataUniqueAt₅ position (by
-        simpa [VerifierConfiguration.markerAt] using hMarker)
-      simpa [hHead₄Data, dataPosition] using hPosition
+      have hMarkerAt : cfg₅.markerAt M .dataCursor position := by
+        change (cfg₅.tape position).hasMarker M .dataCursor = true
+        exact hMarker
+      have hPosition := hDataUniqueAt₅ position hMarkerAt
+      calc
+        position = dataPosition + 1 := hPosition
+        _ = start + ((tailLength + 3 : Nat) : Int) := by
+          dsimp [dataPosition]
+          omega
 
   -- The next data cursor is written one cell to the right, so the copied
   -- work bit at dataPosition is not overwritten by that transition.
@@ -3717,7 +3730,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       VerifierConfiguration.run_add_of_all_prefix_steps M 1 1 cfg hSteps₁
     calc
       VerifierConfiguration.run M 2 cfg =
-          VerifierConfiguration.run M (1 + 1) cfg := by omega
+          VerifierConfiguration.run M (1 + 1) cfg := by norm_num
       _ = VerifierConfiguration.run M 1
             (VerifierConfiguration.run M 1 cfg) := hConcat
       _ = VerifierConfiguration.run M 1 cfg₁ := by rw [hRun₁]
@@ -3757,7 +3770,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = VerifierConfiguration.run M 1 cfg₃ := by
         rw [hRunThroughSeek]
       _ = cfg₄ := by
-        simpa [VerifierConfiguration.run] using hCopyStep
+        simp [VerifierConfiguration.run, hCopyStep]
 
   have hAdvanceSteps := hSingleSteps cfg₄ cfg₅ hAdvanceStep
   let beforeAdvance := beforeCopy + 1
@@ -3777,23 +3790,25 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = VerifierConfiguration.run M 1 cfg₄ := by
         rw [hRunThroughCopy]
       _ = cfg₅ := by
-        simpa [VerifierConfiguration.run] using hAdvanceStep
+        simp [VerifierConfiguration.run, hAdvanceStep]
 
+  let returnStartSteps := beforeAdvance + 1
   let returnSteps := tailLength + 2
-  have hCount : beforeAdvance + returnSteps = 2 * tailLength + 7 := by
-    dsimp [beforeAdvance, beforeCopy, seekSteps, returnSteps]
+  have hCount :
+      returnStartSteps + returnSteps = 2 * tailLength + 7 := by
+    dsimp [returnStartSteps, beforeAdvance, beforeCopy, seekSteps, returnSteps]
     omega
   have hFinalRun :
       VerifierConfiguration.run M (2 * tailLength + 7) cfg = final := by
     have hConcat :=
       VerifierConfiguration.run_add_of_all_prefix_steps
-        M beforeAdvance returnSteps cfg hStepsThroughAdvance
+        M returnStartSteps returnSteps cfg hStepsThroughAdvance
     calc
       VerifierConfiguration.run M (2 * tailLength + 7) cfg =
-          VerifierConfiguration.run M (beforeAdvance + returnSteps) cfg := by
+          VerifierConfiguration.run M (returnStartSteps + returnSteps) cfg := by
             rw [← hCount]
       _ = VerifierConfiguration.run M returnSteps
-            (VerifierConfiguration.run M beforeAdvance cfg) := hConcat
+            (VerifierConfiguration.run M returnStartSteps cfg) := hConcat
       _ = VerifierConfiguration.run M returnSteps cfg₅ := by
             rw [hRunThroughAdvance]
       _ = final := by
