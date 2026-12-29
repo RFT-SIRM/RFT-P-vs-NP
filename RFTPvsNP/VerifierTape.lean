@@ -1173,19 +1173,34 @@ theorem VerifierConfiguration.step_copyDataBit_advanceDataCursor
       tape := fun position =>
         if position = cfg.head then copiedSymbol else cfg.tape position }
   have hRawCell : decodeRawBit originalCell.raw = some bit := by
-    simpa [original, VerifierTapeSymbol.rawValue,
-      VerifierTapeSymbol.toCell] using hRawValue
+    cases hOriginal : original with
+    | blank =>
+        simpa [originalCell, original, hOriginal,
+          VerifierTapeSymbol.rawValue, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, decodeRawBit_encode] using hRawValue
+    | inputZero =>
+        simpa [originalCell, original, hOriginal,
+          VerifierTapeSymbol.rawValue, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.fromRaw, decodeRawBit_encode] using hRawValue
+    | inputOne =>
+        simpa [originalCell, original, hOriginal,
+          VerifierTapeSymbol.rawValue, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.fromRaw, decodeRawBit_encode] using hRawValue
+    | data cell =>
+        simpa [originalCell, original, hOriginal,
+          VerifierTapeSymbol.rawValue, VerifierTapeSymbol.toCell] using hRawValue
   have hCopiedRaw : copiedSymbol.rawValue = some bit := by
     simp [copiedSymbol, copiedCell, originalCell,
       VerifierTapeSymbol.rawValue, VerifierTapeCell.markDataCursor,
       VerifierTapeCell.setMarker, VerifierTapeCell.copyRawToWork,
       hRawCell]
   have hCopiedWork : copiedSymbol.workValue M = M.encodeBit bit := by
-    simp [copiedSymbol, copiedCell, originalCell,
-      VerifierTapeSymbol.workValue, VerifierTapeSymbol.toCell,
-      VerifierTapeCell.markDataCursor, VerifierTapeCell.setMarker,
-      VerifierTapeCell.copyRawToWork, VerifierTapeCell.workSymbol,
-      decodeWorkSymbol_encode, hRawCell]
+    simp only [copiedSymbol, copiedCell, VerifierTapeSymbol.workValue,
+      VerifierTapeSymbol.toCell, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.setMarker, VerifierTapeCell.copyRawToWork,
+      VerifierTapeCell.workSymbol]
+    rw [hRawCell]
+    simp [decodeWorkSymbol_encode]
   have hDataCursorCleared :
       copiedSymbol.hasMarker M .dataCursor = false := by
     simp [copiedSymbol, copiedCell, VerifierTapeSymbol.hasMarker,
@@ -1199,16 +1214,15 @@ theorem VerifierConfiguration.step_copyDataBit_advanceDataCursor
     change
       ((originalCell.copyRawToWork M).setMarker .dataCursor false).hasMarker
         marker = originalCell.hasMarker marker
-    have hOther :=
-      VerifierTapeCell.hasMarker_setMarker_other
-        (originalCell.copyRawToWork M) .dataCursor marker false hMarker
-    simpa [VerifierTapeCell.markDataCursor,
-      VerifierTapeCell.copyRawToWork, VerifierTapeSymbol.hasMarker,
-      VerifierTapeSymbol.toCell] using hOther
-  have hDataCursorCell :
-      (original.toCell M).hasMarker .dataCursor = true := by
-    simpa [original, VerifierTapeSymbol.hasMarker,
-      VerifierTapeSymbol.toCell] using hDataCursor
+    calc
+      ((originalCell.copyRawToWork M).setMarker .dataCursor false).hasMarker
+          marker =
+        (originalCell.copyRawToWork M).hasMarker marker := by
+          exact VerifierTapeCell.hasMarker_setMarker_other
+            (originalCell.copyRawToWork M) .dataCursor marker false hMarker
+      _ = originalCell.hasMarker marker := by
+        simp [VerifierTapeCell.copyRawToWork,
+          VerifierTapeCell.hasMarker]
   have hProgram :
       M.verifierControlProgram cfg.control original =
         some (nextControl, copiedSymbol, .right) := by
@@ -1242,10 +1256,14 @@ theorem VerifierConfiguration.step_copyDataBit_advanceDataCursor
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hProgramAtHead :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, copiedSymbol, .right) := by
+    simpa [original] using hProgram
   refine ⟨next, ?_, ?_, rfl, ?_, ?_, ?_, hDataCursorGone,
     hOtherPreserved⟩
-  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
-  · simp [next]
+  · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
+  · simp [next, nextControl]
   · simpa [next] using hCopiedRaw
   · simpa [next] using hCopiedWork
   · simpa [next] using hDataCursorCleared
@@ -1322,9 +1340,13 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
         some (nextControl, writtenCell, .left) := by
     simp [NTM.verifierControlProgram, hPhase, nextControl,
       writtenCell, original]
+  have hProgramAtHead :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, writtenCell, .left) := by
+    simpa [original] using hProgram
   refine ⟨next, ?_, ?_, rfl, hUniqueDataCursor, hOtherPreserved⟩
-  · simp [VerifierConfiguration.step, hProgram, next, moveHead]
-  · simp [next]
+  · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
+  · simp [next, nextControl]
 
 /--
 Reading one witness bit clears the physical raw-cursor marker and moves the
