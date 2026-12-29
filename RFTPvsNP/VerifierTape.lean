@@ -969,14 +969,14 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                   (encodeVerifierTapeSymbol g writtenSymbol)
                   movement) := by
             simp [step, hAccept, hReject, hMachineTransition, hProgram]
-          have hDecodedAction :
-              decodeVerifierConfiguration M
+          have hStructured :
+              (decodeVerifierConfiguration M cfg).step M =
+                some (decodeVerifierConfiguration M
                   (applyAction cfg
                     (encodeVerifierControlState nextControl)
                     (encodeVerifierTapeSymbol g writtenSymbol)
-                    movement) =
-                (decodeVerifierConfiguration M cfg).step M := by
-            simp only [decodeVerifierConfiguration, VerifierConfiguration.step]
+                    movement)) := by
+            unfold VerifierConfiguration.step
             rw [hProgram]
             apply Option.some.inj
             apply VerifierConfiguration.ext
@@ -989,7 +989,7 @@ theorem NTM.oneTapeVerifier_step_simulation (M : NTM q g)
                 simp [decodeVerifierConfiguration, applyAction,
                   decodeVerifierTapeSymbol_encode]
               · simp [decodeVerifierConfiguration, applyAction, hPosition]
-          simp [hStep, hDecodedAction]
+          simp [hStep, hStructured]
 
 /-- Run the decoded finite verifier program for a bounded number of steps. -/
 def VerifierConfiguration.run (M : NTM q g) :
