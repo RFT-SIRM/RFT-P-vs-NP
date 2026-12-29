@@ -954,7 +954,7 @@ theorem NTM.verifierControlProgram_tape_preserving
       M.verifierControlProgram control symbol =
         some (nextControl, symbol, movement) := by
   rcases hPhase with hPhase | hPhase
-  · by_cases hMarker : symbol.hasMarker M .prefixCursor = true
+  · by_cases hMarker : (symbol.toCell M).hasMarker .prefixCursor = true
     · exact ⟨{ control with phase := .locateDelimiter }, .stay, by
         simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
           hPhase, hMarker]⟩
@@ -962,7 +962,7 @@ theorem NTM.verifierControlProgram_tape_preserving
         simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
           hPhase, hMarker]⟩
   · rcases hPhase with hPhase | hPhase
-    · by_cases hMarker : symbol.hasMarker M .prefixCursor = true
+    · by_cases hMarker : (symbol.toCell M).hasMarker .prefixCursor = true
       · exact ⟨{ control with phase := .copyInput }, .stay, by
           simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
             hPhase, hMarker]⟩
@@ -970,7 +970,7 @@ theorem NTM.verifierControlProgram_tape_preserving
           simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
             hPhase, hMarker]⟩
     · rcases hPhase with hPhase | hPhase
-      · by_cases hMarker : symbol.hasMarker M .dataCursor = true
+      · by_cases hMarker : (symbol.toCell M).hasMarker .dataCursor = true
         · exact ⟨{ control with phase := .copyDataBit }, .stay, by
             simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
               hPhase, hMarker]⟩
@@ -978,7 +978,7 @@ theorem NTM.verifierControlProgram_tape_preserving
             simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
               hPhase, hMarker]⟩
       · rcases hPhase with hPhase | hPhase
-        · by_cases hMarker : symbol.hasMarker M .origin = true
+        · by_cases hMarker : (symbol.toCell M).hasMarker .origin = true
           · exact ⟨{ control with phase := .seekWorkHead }, .stay, by
               simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
                 hPhase, hMarker]⟩
@@ -986,18 +986,18 @@ theorem NTM.verifierControlProgram_tape_preserving
               simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
                 hPhase, hMarker]⟩
         · rcases hPhase with hPhase | hPhase
-          · by_cases hMarker : symbol.hasMarker M .workHead = true
+          · by_cases hMarker : (symbol.toCell M).hasMarker .workHead = true
             · exact ⟨{ control with phase := .checkCertificateAction }, .stay, by
                 simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
                   hPhase, hMarker]⟩
             · by_cases hNegative : control.workHeadNegative = true
               · exact ⟨control, .left, by
                   simp [NTM.verifierControlProgram,
-                    VerifierTapeSymbol.hasMarker, hPhase, hMarker, hNegative]⟩
+                    hPhase, hMarker, hNegative]⟩
               · exact ⟨control, .right, by
                   simp [NTM.verifierControlProgram,
-                    VerifierTapeSymbol.hasMarker, hPhase, hMarker, hNegative]⟩
-          · by_cases hMarker : symbol.hasMarker M .rawCursor = true
+                    hPhase, hMarker, hNegative]⟩
+          · by_cases hMarker : (symbol.toCell M).hasMarker .rawCursor = true
             · exact ⟨{ control with phase := .readCertificateBlock }, .stay, by
                 simp [NTM.verifierControlProgram, VerifierTapeSymbol.hasMarker,
                   hPhase, hMarker]⟩
@@ -1029,7 +1029,7 @@ theorem VerifierConfiguration.step_preserves_tape_of_phase
 The unique origin, raw-cursor, and work-head positions are preserved by
 all tape-preserving scan phases. Their strict ordering is preserved too.
 -/
-theorem VerifierCoreMarkerLayout.preserved_by_tape_eq
+def VerifierCoreMarkerLayout.preserved_by_tape_eq
     (M : NTM q g) {before after : VerifierConfiguration q g}
     (layout : VerifierCoreMarkerLayout M before)
     (hTape : ∀ position, after.tape position = before.tape position) :
@@ -1060,7 +1060,7 @@ theorem VerifierCoreMarkerLayout.preserved_by_tape_eq
     simpa [hTape] using hMarker
 
 /-- Marker layout is stable across a successful marker-scan transition. -/
-theorem VerifierCoreMarkerLayout.preserved_by_scan_step
+def VerifierCoreMarkerLayout.preserved_by_scan_step
     (M : NTM q g) {before after : VerifierConfiguration q g}
     (layout : VerifierCoreMarkerLayout M before)
     (hPhase : VerifierTapePreservingPhase before.control.phase)
