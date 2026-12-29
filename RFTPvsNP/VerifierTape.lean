@@ -1312,7 +1312,7 @@ theorem VerifierConfiguration.step_copyInput_clearPrefixCursor
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
   have hWorkAtHead : cleared.workValue M = original.workValue M := by
-    simpa [VerifierTapeCell.markPrefixCursor] using
+    simpa [cleared, VerifierTapeCell.markPrefixCursor] using
       (VerifierTapeSymbol.workValue_updateCell_marker
         M original .prefixCursor false)
   have hWorkTrack :
@@ -1406,7 +1406,7 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
   have hWorkAtHead : written.workValue M = original.workValue M := by
-    simpa [VerifierTapeCell.markPrefixCursor] using
+    simpa [written, VerifierTapeCell.markPrefixCursor] using
       (VerifierTapeSymbol.workValue_updateCell_marker
         M original .prefixCursor true)
   have hWorkTrack :
@@ -1417,7 +1417,7 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
     by_cases hPosition : position = cfg.head
     · subst position
       simpa [next, original] using hWorkAtHead
-    · rw [hTapeOther position hPosition]
+    · simp [next, hPosition]
   have hTapeOther :
       ∀ position, position ≠ cfg.head →
         next.tape position = cfg.tape position := by
@@ -3566,7 +3566,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   -- Move prefixCursor one cell right.
   obtain ⟨cfg₁, hStep₁, hPhase₁, hHead₁, hTapeOther₁,
-      hPrefixAbsent₁, hOther₁⟩ :=
+      hPrefixAbsent₁, hPrefixFacts₁⟩ :=
     VerifierConfiguration.step_copyInput_clearPrefixCursor
       M cfg hPhase
       (by simpa [hHead] using hPrefixEnd)
@@ -3576,6 +3576,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         calc
           position = start := hPrefixCursorUnique position hMarker
           _ = cfg.head := hHead.symm)
+  rcases hPrefixFacts₁ with ⟨hOther₁, hWorkTrack₁⟩
   have hHead₁' : cfg₁.head = start + 1 := by
     calc
       cfg₁.head = moveHead cfg.head .right := hHead₁
@@ -3583,9 +3584,10 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = start + 1 := by simp [moveHead]
 
   obtain ⟨cfg₂, hStep₂, hPhase₂, hHead₂, hPrefixUnique₂,
-      hTapeOther₂, hOther₂⟩ :=
+      hTapeOther₂, hPrefixFacts₂⟩ :=
     VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
       M cfg₁ hPhase₁ hPrefixAbsent₁
+  rcases hPrefixFacts₂ with ⟨hOther₂, hWorkTrack₂⟩
   have hHead₂' : cfg₂.head = start + 2 := by
     calc
       cfg₂.head = moveHead cfg₁.head .right := hHead₂
