@@ -37,8 +37,9 @@ theorem NTMPath.head_before_witness_cursor
     (hPath : NTMPath M steps cfg final)
     (hStart : cfg.head = 0)
     (hPositive : 0 < steps) :
-    final.head < Int.ofNat
-      (instanceLength + steps * NTMActionBitBlock.width q g) := by
+    final.head <
+      (instanceLength : Int) +
+        (steps : Int) * (NTMActionBitBlock.width q g : Int) := by
   obtain ⟨_, hHeadUpper⟩ := NTMPath.head_bounds M hPath
   have hWidth := NTMActionBitBlock.width_ge_nine M
   have hOneLtNine : 1 < 9 := by omega
@@ -58,9 +59,10 @@ theorem NTMPath.head_before_witness_cursor
     omega
   have hCursorInt :
       (steps : Int) <
-        (instanceLength + steps * NTMActionBitBlock.width q g : Int) := by
+        (instanceLength : Int) +
+          (steps : Int) * (NTMActionBitBlock.width q g : Int) := by
     exact_mod_cast hCursor
-  omega
+  exact lt_of_le_of_lt hHead hCursorInt
 
 
 /-- Blank tape symbol under the shared NTM/DTM input convention. -/
