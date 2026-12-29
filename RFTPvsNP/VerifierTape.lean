@@ -3553,8 +3553,13 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         some bit ∧
       (final.tape (start + ((tailLength + 2 : Nat) : Int))).workValue M =
         M.encodeBit bit ∧
-      (final.tape (start + ((tailLength + 3 : Nat) : Int))).rawValue =
-        (cfg.tape (start + ((tailLength + 3 : Nat) : Int))).rawValue ∧
+      (∀ position,
+        start + ((tailLength + 2 : Nat) : Int) < position →
+          (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        position < start + ((tailLength + 2 : Nat) : Int) →
+          (final.tape position).workValue M =
+            (cfg.tape position).workValue M) ∧
       (∀ position,
         (final.tape position).hasMarker M .prefixEnd =
           (cfg.tape position).hasMarker M .prefixEnd) ∧
@@ -3879,38 +3884,102 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       dataPosition + 1 ≠ cfg₃.head := by
     rw [hDataPositionAtHead₃]
     omega
-  have hRawFuture₁ :
-      (cfg₁.tape (dataPosition + 1)).rawValue =
-        (cfg.tape (dataPosition + 1)).rawValue := by
-    rw [hTapeOther₁ (dataPosition + 1) hFuturePositionNeHead]
-  have hRawFuture₂ :
-      (cfg₂.tape (dataPosition + 1)).rawValue =
-        (cfg₁.tape (dataPosition + 1)).rawValue := by
-    rw [hTapeOther₂ (dataPosition + 1) hFuturePositionNeHead₁]
-  have hRawFuture₃ :
-      (cfg₃.tape (dataPosition + 1)).rawValue =
-        (cfg₂.tape (dataPosition + 1)).rawValue := by
-    rw [hSeekTape (dataPosition + 1)]
-  have hRawFuture₄ :
-      (cfg₄.tape (dataPosition + 1)).rawValue =
-        (cfg₃.tape (dataPosition + 1)).rawValue := by
-    rw [hCopyTapeOther (dataPosition + 1) hFuturePositionNeHead₃]
-  have hRawFuture₅ :
-      (cfg₅.tape (dataPosition + 1)).rawValue =
-        (cfg₄.tape (dataPosition + 1)).rawValue := by
-    simpa [hHead₄Data] using hAdvanceRawHead
-  have hRawFutureFinal :
-      (final.tape (dataPosition + 1)).rawValue =
-        (cfg.tape (dataPosition + 1)).rawValue := by
+  have hRawSuffix₁ :
+      ∀ position, dataPosition < position →
+        (cfg₁.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position hPosition
+    have hNe : position ≠ cfg.head := by
+      rw [hHead]
+      dsimp [dataPosition] at hPosition
+      omega
+    rw [hTapeOther₁ position hNe]
+  have hRawSuffix₂ :
+      ∀ position, dataPosition < position →
+        (cfg₂.tape position).rawValue = (cfg₁.tape position).rawValue := by
+    intro position hPosition
+    have hNe : position ≠ cfg₁.head := by
+      rw [hHead₁']
+      dsimp [dataPosition] at hPosition
+      omega
+    rw [hTapeOther₂ position hNe]
+  have hRawSuffix₃ :
+      ∀ position, dataPosition < position →
+        (cfg₃.tape position).rawValue = (cfg₂.tape position).rawValue := by
+    intro position hPosition
+    rw [hSeekTape position]
+  have hRawSuffix₄ :
+      ∀ position, dataPosition < position →
+        (cfg₄.tape position).rawValue = (cfg₃.tape position).rawValue := by
+    intro position hPosition
+    have hNe : position ≠ cfg₃.head := by
+      rw [hDataPositionAtHead₃]
+      exact ne_of_gt hPosition
+    rw [hCopyTapeOther position hNe]
+  have hRawSuffix₅ :
+      ∀ position, dataPosition < position →
+        (cfg₅.tape position).rawValue = (cfg₄.tape position).rawValue := by
+    intro position hPosition
+    by_cases hAtHead : position = cfg₄.head
+    · subst position
+      exact hAdvanceRawHead
+    · rw [hAdvanceTapeOther position hAtHead]
+  have hRawSuffixFinal :
+      ∀ position, dataPosition < position →
+        (final.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position hPosition
     calc
-      (final.tape (dataPosition + 1)).rawValue =
-          (cfg₅.tape (dataPosition + 1)).rawValue := by
-            rw [hReturnTape (dataPosition + 1)]
-      _ = (cfg₄.tape (dataPosition + 1)).rawValue := hRawFuture₅
-      _ = (cfg₃.tape (dataPosition + 1)).rawValue := hRawFuture₄
-      _ = (cfg₂.tape (dataPosition + 1)).rawValue := hRawFuture₃
-      _ = (cfg₁.tape (dataPosition + 1)).rawValue := hRawFuture₂
-      _ = (cfg.tape (dataPosition + 1)).rawValue := hRawFuture₁
+      (final.tape position).rawValue =
+          (cfg₅.tape position).rawValue := by
+            rw [hReturnTape position]
+      _ = (cfg₄.tape position).rawValue := hRawSuffix₅ position hPosition
+      _ = (cfg₃.tape position).rawValue := hRawSuffix₄ position hPosition
+      _ = (cfg₂.tape position).rawValue := hRawSuffix₃ position hPosition
+      _ = (cfg₁.tape position).rawValue := hRawSuffix₂ position hPosition
+      _ = (cfg.tape position).rawValue := hRawSuffix₁ position hPosition
+
+  have hWorkPrefix₃ :
+      ∀ position, position < dataPosition →
+        (cfg₃.tape position).workValue M =
+          (cfg₂.tape position).workValue M := by
+    intro position hPosition
+    rw [hSeekTape position]
+  have hWorkPrefix₄ :
+      ∀ position, position < dataPosition →
+        (cfg₄.tape position).workValue M =
+          (cfg₃.tape position).workValue M := by
+    intro position hPosition
+    have hNe : position ≠ cfg₃.head := by
+      rw [hDataPositionAtHead₃]
+      exact ne_of_lt hPosition
+    rw [hCopyTapeOther position hNe]
+  have hWorkPrefix₅ :
+      ∀ position, position < dataPosition →
+        (cfg₅.tape position).workValue M =
+          (cfg₄.tape position).workValue M := by
+    intro position hPosition
+    have hNe : position ≠ cfg₄.head := by
+      rw [hHead₄Data]
+      omega
+    rw [hAdvanceTapeOther position hNe]
+  have hWorkPrefixFinal :
+      ∀ position, position < dataPosition →
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M := by
+    intro position hPosition
+    calc
+      (final.tape position).workValue M =
+          (cfg₅.tape position).workValue M := by
+            rw [hReturnTape position]
+      _ = (cfg₄.tape position).workValue M :=
+        hWorkPrefix₅ position hPosition
+      _ = (cfg₃.tape position).workValue M :=
+        hWorkPrefix₄ position hPosition
+      _ = (cfg₂.tape position).workValue M :=
+        hWorkPrefix₃ position hPosition
+      _ = (cfg₁.tape position).workValue M :=
+        hWorkTrack₂ position
+      _ = (cfg.tape position).workValue M :=
+        hWorkTrack₁ position
 
   have hPrefixEndTrack₂ :
       ∀ position,
@@ -4121,14 +4190,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
     hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal,
-    (by
-      have hFutureIndex :
-          dataPosition + 1 =
-            start + ((tailLength + 3 : Nat) : Int) := by
-        dsimp [dataPosition]
-        omega
-      rw [← hFutureIndex]
-      exact hRawFutureFinal),
+    hRawSuffixFinal, hWorkPrefixFinal,
     hPrefixEndTrackFinal, hAllCycleSteps⟩
 
 /--
