@@ -4857,14 +4857,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       VerifierTapeSymbol.hasMarker M (next.tape 0) .prefixCursor = true ∧
       (∀ i, 0 < i → i ≤ input.length →
         VerifierTapeSymbol.hasMarker M (next.tape (i : Int))
-          .prefixCursor = false) := by
+          .prefixCursor = false) ∧
+      (∀ i, i < input.length + witness.length →
+        (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
+          (input ++ witness)[i]?) := by
   obtain ⟨reached, hReach⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
   rcases hReach with ⟨hRun, hPhase, hHead, hRest⟩
   rcases hRest with ⟨hAbsent, hRest⟩
   rcases hRest with ⟨hPrefixEndReached, hRest⟩
-  rcases hRest with ⟨hCursorReached, hNoCursorReached⟩
+  rcases hRest with ⟨hCursorReached, hNoCursorReached, hRawSuffixReached⟩
   change
     (∀ position, (reached.tape position).hasMarker M .origin = false) ∧
     (∀ position, (reached.tape position).hasMarker M .dataCursor = false) ∧
@@ -4872,7 +4875,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       at hAbsent
   rcases hAbsent with ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent⟩
   obtain ⟨next, hStep, hNextPhase, hNextHead, hTapeOther,
-      hOriginUnique, hDataCursorUnique, hWorkHeadUnique⟩ :=
+      hOriginUnique, hDataCursorUnique, hWorkHeadUnique, hRawAtHead⟩ :=
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
   have hNextHeadInput : next.head = (input.length : Int) := by
@@ -4895,6 +4898,21 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       omega
     rw [hTapeOther 0 hPosition]
     exact hCursorReached
+  have hRawSuffixNext :
+      ∀ i, i < input.length + witness.length →
+        (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
+          (input ++ witness)[i]? := by
+    intro i hi
+    by_cases hZero : i = 0
+    · subst i
+      simpa [hHead] using
+        hRawAtHead.trans (hRawSuffixReached 0 hi)
+    · have hPosition :
+          ((input.length + 1 + i : Nat) : Int) ≠ reached.head := by
+        rw [hHead]
+        omega
+      rw [hTapeOther _ hPosition]
+      exact hRawSuffixReached i hi
   have hNoCursorNext :
       ∀ i, 0 < i → i ≤ input.length →
         VerifierTapeSymbol.hasMarker M (next.tape (i : Int))
@@ -4911,6 +4929,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
+  · exact hRawSuffixNext
 
 /--
 For the canonical encoded input/witness string, the actual verifier run reaches
@@ -4937,13 +4956,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       copied.head = 0 ∧
       VerifierTapeSymbol.hasMarker M
         (copied.tape (input.length : Int)) .prefixEnd = true ∧
-      (∀ position, copied.tape position = initialized.tape position) := by
+      (∀ position, copied.tape position = initialized.tape position) ∧
+      (∀ i, i < input.length + witness.length →
+        (copied.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
+          (input ++ witness)[i]?) := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
       hSetStep, hReturnPhase, hReturnHead,
       ⟨hOriginAt, hOriginUnique⟩,
       ⟨hDataCursorAt, hDataCursorUnique⟩,
       ⟨hWorkHeadAt, hWorkHeadUnique⟩,
-      hPrefixEndInitialized, hCursorAtZero, hNoCursor⟩ :=
+      hPrefixEndInitialized, hCursorAtZero, hNoCursor,
+      hRawSuffixInitialized⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
@@ -4959,12 +4982,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
         (copied.tape (input.length : Int)) .prefixEnd = true := by
     rw [hTapePreserved (input.length : Int)]
     exact hPrefixEndInitialized
+  have hRawSuffixCopied :
+      ∀ i, i < input.length + witness.length →
+        (copied.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
+          (input ++ witness)[i]? := by
+    intro i hi
+    rw [hTapePreserved]
+    exact hRawSuffixInitialized i hi
   refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
     hReturnPhase, hReturnHead, ⟨hOriginAt, hOriginUnique⟩,
     ⟨hDataCursorAt, hDataCursorUnique⟩,
     ⟨hWorkHeadAt, hWorkHeadUnique⟩,
     hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
-    hTapePreserved⟩
+    hTapePreserved, hRawSuffixCopied⟩
   simpa using hCopyHead
 
 /--
