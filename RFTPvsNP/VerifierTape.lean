@@ -3600,8 +3600,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     rw [hTapePreserved (input.length : Int)]
     exact hPrefixEndInitialized
   refine ⟨reached, initialized, copied, hInitialRun, hSetStep,
-    hReturnPhase, hReturnHead, hOriginUnique, hDataCursorUnique,
-    hWorkHeadUnique, hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
+    hReturnPhase, hReturnHead, ⟨hOriginAt, hOriginUnique⟩,
+    ⟨hDataCursorAt, hDataCursorUnique⟩,
+    ⟨hWorkHeadAt, hWorkHeadUnique⟩,
+    hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
     hTapePreserved⟩
   simpa using hCopyHead
 
