@@ -3204,7 +3204,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
           (encodeInputWitness input witness)) = final ∧
       final.control.phase = VerifierPhase.setDataOrigin ∧
       final.head = (input.length : Int) + 1 ∧
-      final.coreMarkersAbsent M := by
+      final.coreMarkersAbsent M ∧
+      VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true ∧
+      (∀ i, 0 < i → i ≤ input.length →
+        VerifierTapeSymbol.hasMarker M (final.tape (i : Int))
+          .prefixCursor = false) := by
   let encoded := encodeInputWitness input witness
   let first : Bool := decide (0 < input.length)
   let suffix : List Bool := encoded.drop 1
@@ -3347,6 +3351,21 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
       M atDelimiter 0 input.length hLocatePhase hLocateHead
       hPrefix hDelimiter
+  have hCursorPreserved :=
+    VerifierConfiguration.run_locateDelimiter_preserves_prefixCursor
+      M atDelimiter 0 input.length hLocatePhase hLocateHead
+      hPrefix hDelimiter
+  have hInputLeSuffix : input.length ≤ suffix.length := by
+    omega
+  have hNoCursorAtDelimiter :
+      ∀ i, 0 < i → i ≤ input.length →
+        VerifierTapeSymbol.hasMarker M (atDelimiter.tape (i : Int))
+          .prefixCursor = false := by
+    intro i hiPositive hiBound
+    have hSuffixBound : i ≤ suffix.length :=
+      le_trans hiBound hInputLeSuffix
+    simpa [Int.zero_add] using
+      hInitialNoCursor i hiPositive hSuffixBound
   have hCompose :=
     VerifierConfiguration.run_add_of_all_prefix_steps
       M initialSteps delimiterSteps
@@ -3397,7 +3416,25 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
         (by rw [hFinalRun]; exact hFinalPhase)
     rw [← hFinalRun]
     exact hAbsentRun
-  exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent⟩
+  have hFinalCursor :
+      VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true := by
+    change VerifierTapeSymbol.hasMarker M
+      ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape 0)
+      .prefixCursor = true
+    rw [hCursorPreserved 0]
+    exact hInitialCursor
+  have hFinalNoCursor :
+      ∀ i, 0 < i → i ≤ input.length →
+        VerifierTapeSymbol.hasMarker M (final.tape (i : Int))
+          .prefixCursor = false := by
+    intro i hiPositive hiBound
+    change VerifierTapeSymbol.hasMarker M
+      ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape (i : Int))
+      .prefixCursor = false
+    rw [hCursorPreserved (i : Int)]
+    exact hNoCursorAtDelimiter i hiPositive hiBound
+  exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
+    hFinalCursor, hFinalNoCursor⟩
 
 /--
 The canonical encoded input/witness execution reaches .setDataOrigin with
