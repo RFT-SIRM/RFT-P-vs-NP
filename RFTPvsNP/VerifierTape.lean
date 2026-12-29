@@ -3061,10 +3061,8 @@ theorem VerifierConfiguration.run_seekDataCursor_reaches_copyDataBit
       · rw [hRunStep]
         exact hRunTail
       · exact hFinalPhase
-      · rw [hRunStep]
-        calc
-          (VerifierConfiguration.run M (distance + 1) next).head =
-              (start + 1) + (distance : Int) := hFinalHead
+      · calc
+          final.head = (start + 1) + (distance : Int) := hFinalHead
           _ = start + (Nat.succ distance : Int) := by omega
       · intro position
         calc
