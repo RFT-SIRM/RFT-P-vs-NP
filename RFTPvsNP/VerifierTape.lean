@@ -361,6 +361,19 @@ theorem VerifierTapeSymbol.rawValue_updateCell_of_raw
       VerifierTapeSymbol.toCell, VerifierTapeCell.defaultCell,
       VerifierTapeCell.fromRaw, hRaw]
 
+/-- Marker-only cell updates do not alter the simulated work symbol. -/
+theorem VerifierTapeSymbol.workValue_updateCell_marker
+    (M : NTM q g) (symbol : VerifierTapeSymbol g)
+    (marker : VerifierMarker) (enabled : Bool) :
+    (symbol.updateCell M
+      (fun cell => cell.setMarker marker enabled)).workValue M =
+        symbol.workValue M := by
+  cases symbol <;>
+    simp [VerifierTapeSymbol.updateCell, VerifierTapeSymbol.workValue,
+      VerifierTapeSymbol.toCell, VerifierTapeCell.defaultCell,
+      VerifierTapeCell.fromRaw, VerifierTapeCell.setMarker,
+      VerifierTapeCell.workSymbol]
+
 /-- Read one named cursor or origin flag from any tape symbol. -/
 def VerifierTapeSymbol.hasMarker (M : NTM q g)
     (symbol : VerifierTapeSymbol g) (marker : VerifierMarker) : Bool :=
@@ -1230,7 +1243,10 @@ theorem VerifierConfiguration.step_copyInput_clearPrefixCursor
         (next.tape position).hasMarker M .prefixCursor = false) ∧
       (∀ marker, marker ≠ .prefixCursor → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   let original := cfg.tape cfg.head
   let cleared := original.updateCell M
     (fun current => current.markPrefixCursor false)
@@ -1295,12 +1311,25 @@ theorem VerifierConfiguration.step_copyInput_clearPrefixCursor
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hWorkAtHead : cleared.workValue M = original.workValue M := by
+    simpa [VerifierTapeCell.markPrefixCursor] using
+      (VerifierTapeSymbol.workValue_updateCell_marker
+        M original .prefixCursor false)
+  have hWorkTrack :
+      ∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hWorkAtHead
+    · rw [hTapeOther position hPosition]
   have hProgramAtHead :
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, cleared, .right) := by
     simpa [original] using hProgram
   refine ⟨next, ?_, ?_, rfl, hTapeOther, hPrefixCursorGone,
-    hOtherPreserved⟩
+    hOtherPreserved, hWorkTrack⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · simp [next, nextControl]
 
@@ -1323,7 +1352,10 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
         next.tape position = cfg.tape position) ∧
       (∀ marker, marker ≠ .prefixCursor → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   let original := cfg.tape cfg.head
   let written := original.updateCell M
     (fun current => current.markPrefixCursor true)
@@ -1373,6 +1405,19 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hWorkAtHead : written.workValue M = original.workValue M := by
+    simpa [VerifierTapeCell.markPrefixCursor] using
+      (VerifierTapeSymbol.workValue_updateCell_marker
+        M original .prefixCursor true)
+  have hWorkTrack :
+      ∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hWorkAtHead
+    · rw [hTapeOther position hPosition]
   have hTapeOther :
       ∀ position, position ≠ cfg.head →
         next.tape position = cfg.tape position := by
@@ -1384,7 +1429,7 @@ theorem VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
     simp [NTM.verifierControlProgram, hPhase, nextControl,
       written, original]
   refine ⟨next, ?_, ?_, rfl, hUniquePrefixCursor, hTapeOther,
-    hOtherPreserved⟩
+    hOtherPreserved, hWorkTrack⟩
   · simp [VerifierConfiguration.step, hProgram, next, moveHead]
   · simp [next, nextControl]
 
