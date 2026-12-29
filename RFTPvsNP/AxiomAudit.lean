@@ -100,6 +100,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.oneTapeVerifier_rejectingState_decoded
 #print axioms RFTPvsNP.NTM.oneTapeVerifier_step_simulation
 #print axioms RFTPvsNP.NTM.oneTapeVerifier_run_simulation
+#print axioms RFTPvsNP.NTM.verifierControlProgram_tape_preserving
+#print axioms RFTPvsNP.VerifierConfiguration.step_preserves_tape_of_phase
+#print axioms RFTPvsNP.VerifierCoreMarkerLayout.preserved_by_tape_eq
+#print axioms RFTPvsNP.VerifierCoreMarkerLayout.preserved_by_scan_step
 #print axioms RFTPvsNP.decodeVerifierTapeSymbol_encode
 #print axioms RFTPvsNP.encodeVerifierTapeSymbol_injective
 #print axioms RFTPvsNP.decodeMoveIndex_encodeMoveIndex

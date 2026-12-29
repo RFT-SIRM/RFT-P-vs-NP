@@ -385,6 +385,18 @@ inductive VerifierPhase where
   deriving DecidableEq, Fintype, Repr
 
 /--
+Phases in which the verifier scans the tape without changing the scanned
+symbol. Marker positions are therefore invariant during these transitions.
+-/
+inductive VerifierTapePreservingPhase : VerifierPhase → Prop where
+  | returnToPrefix : VerifierTapePreservingPhase .returnToPrefix
+  | returnToPrefixCursor : VerifierTapePreservingPhase .returnToPrefixCursor
+  | seekDataCursor : VerifierTapePreservingPhase .seekDataCursor
+  | seekOrigin : VerifierTapePreservingPhase .seekOrigin
+  | seekWorkHead : VerifierTapePreservingPhase .seekWorkHead
+  | returnToWitnessCursor : VerifierTapePreservingPhase .returnToWitnessCursor
+
+/--
 Finite control data needed by the verifier.
 
 The block buffer accumulates one fixed-width NTM action block.
@@ -892,6 +904,129 @@ def VerifierConfiguration.step (M : NTM q g)
           tape := fun position =>
             if position = cfg.head then writtenSymbol else cfg.tape position }
 
+/-- A structured configuration exposes a named marker at a tape position. -/
+def VerifierConfiguration.markerAt (M : NTM q g)
+    (cfg : VerifierConfiguration q g) (marker : VerifierMarker)
+    (position : Int) : Prop :=
+  (cfg.tape position).hasMarker M marker = true
+
+/-- A core marker has exactly one physical position on the tape. -/
+def VerifierConfiguration.uniqueMarkerAt (M : NTM q g)
+    (cfg : VerifierConfiguration q g) (marker : VerifierMarker)
+    (position : Int) : Prop :=
+  cfg.markerAt M marker position ∧
+    ∀ other, cfg.markerAt M marker other → other = position
+
+/-- A tape-preserving control phase emits the scanned symbol unchanged. -/
+theorem NTM.verifierControlProgram_tape_preserving
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (hPhase : VerifierTapePreservingPhase control.phase) :
+    ∃ nextControl movement,
+      M.verifierControlProgram control symbol =
+        some (nextControl, symbol, movement) := by
+  cases hPhase with
+  | returnToPrefix =>
+      by_cases hMarker : symbol.hasMarker M .prefixCursor = true
+      · exact ⟨{ control with phase := .locateDelimiter }, .stay, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+      · exact ⟨control, .left, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+  | returnToPrefixCursor =>
+      by_cases hMarker : symbol.hasMarker M .prefixCursor = true
+      · exact ⟨{ control with phase := .copyInput }, .stay, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+      · exact ⟨control, .left, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+  | seekDataCursor =>
+      by_cases hMarker : symbol.hasMarker M .dataCursor = true
+      · exact ⟨{ control with phase := .copyDataBit }, .stay, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+      · exact ⟨control, .right, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+  | seekOrigin =>
+      by_cases hMarker : symbol.hasMarker M .origin = true
+      · exact ⟨{ control with phase := .seekWorkHead }, .stay, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+      · exact ⟨control, .left, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+  | seekWorkHead =>
+      by_cases hMarker : symbol.hasMarker M .workHead = true
+      · exact ⟨{ control with phase := .checkCertificateAction }, .stay, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+      · by_cases hNegative : control.workHeadNegative = true
+        · exact ⟨control, .left, by
+            simp [NTM.verifierControlProgram, hMarker, hNegative]⟩
+        · exact ⟨control, .right, by
+            simp [NTM.verifierControlProgram, hMarker, hNegative]⟩
+  | returnToWitnessCursor =>
+      by_cases hMarker : symbol.hasMarker M .rawCursor = true
+      · exact ⟨{ control with phase := .readCertificateBlock }, .stay, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+      · exact ⟨control, .right, by
+          simp [NTM.verifierControlProgram, hMarker]⟩
+
+/--
+During a tape-preserving phase, one structured transition changes only the
+control head and phase; every tape cell remains exactly unchanged.
+-/
+theorem VerifierConfiguration.step_preserves_tape_of_phase
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hPhase : VerifierTapePreservingPhase cfg.control.phase)
+    (hStep : cfg.step M = some next) :
+    ∀ position, next.tape position = cfg.tape position := by
+  obtain ⟨nextControl, movement, hProgram⟩ :=
+    M.verifierControlProgram_tape_preserving
+      cfg.control (cfg.tape cfg.head) hPhase
+  simp only [VerifierConfiguration.step, hProgram] at hStep
+  cases hStep
+  intro position
+  simp [hProgram]
+
+/--
+The unique origin, raw-cursor, and work-head positions are preserved by
+all tape-preserving scan phases. Their strict ordering is preserved too.
+-/
+theorem VerifierCoreMarkerLayout.preserved_by_tape_eq
+    (M : NTM q g) {before after : VerifierConfiguration q g}
+    (layout : VerifierCoreMarkerLayout M before)
+    (hTape : ∀ position, after.tape position = before.tape position) :
+    VerifierCoreMarkerLayout M after := by
+  refine {
+    originPosition := layout.originPosition
+    rawCursorPosition := layout.rawCursorPosition
+    workHeadPosition := layout.workHeadPosition
+    originAt := ?_
+    originUnique := ?_
+    rawCursorAt := ?_
+    rawCursorUnique := ?_
+    workHeadAt := ?_
+    workHeadUnique := ?_
+    cursorRightOfWorkHead := layout.cursorRightOfWorkHead
+  }
+  · simpa [hTape] using layout.originAt
+  · intro position hMarker
+    apply layout.originUnique position
+    simpa [hTape] using hMarker
+  · simpa [hTape] using layout.rawCursorAt
+  · intro position hMarker
+    apply layout.rawCursorUnique position
+    simpa [hTape] using hMarker
+  · simpa [hTape] using layout.workHeadAt
+  · intro position hMarker
+    apply layout.workHeadUnique position
+    simpa [hTape] using hMarker
+
+/-- Marker layout is stable across a successful marker-scan transition. -/
+theorem VerifierCoreMarkerLayout.preserved_by_scan_step
+    (M : NTM q g) {before after : VerifierConfiguration q g}
+    (layout : VerifierCoreMarkerLayout M before)
+    (hPhase : VerifierTapePreservingPhase before.control.phase)
+    (hStep : before.step M = some after) :
+    VerifierCoreMarkerLayout M after := by
+  apply layout.preserved_by_tape_eq M
+  exact before.step_preserves_tape_of_phase M after hPhase hStep
+
 /-- Decode a compiled one-tape DTM configuration into its structured tracks. -/
 noncomputable def decodeVerifierConfiguration (M : NTM q g)
     (cfg : Configuration
@@ -915,6 +1050,34 @@ theorem VerifierConfiguration.ext
     | mk secondControl secondHead secondTape =>
       simp only [VerifierConfiguration.mk.injEq]
       exact ⟨hControl, hHead, funext hTape⟩
+
+/--
+The three core physical markers have unique tape positions. The witness
+cursor must remain strictly to the right of the simulated work-head marker.
+This is the stable-layout invariant used while the control head scans
+between markers; marker-transfer microsteps are treated separately.
+-/
+structure VerifierCoreMarkerLayout (M : NTM q g)
+    (cfg : VerifierConfiguration q g) where
+  originPosition : Int
+  rawCursorPosition : Int
+  workHeadPosition : Int
+  originAt :
+    cfg.tape originPosition |>.hasMarker M .origin = true
+  originUnique :
+    ∀ position, cfg.tape position |>.hasMarker M .origin = true →
+      position = originPosition
+  rawCursorAt :
+    cfg.tape rawCursorPosition |>.hasMarker M .rawCursor = true
+  rawCursorUnique :
+    ∀ position, cfg.tape position |>.hasMarker M .rawCursor = true →
+      position = rawCursorPosition
+  workHeadAt :
+    cfg.tape workHeadPosition |>.hasMarker M .workHead = true
+  workHeadUnique :
+    ∀ position, cfg.tape position |>.hasMarker M .workHead = true →
+      position = workHeadPosition
+  cursorRightOfWorkHead : workHeadPosition < rawCursorPosition
 
 /-- Structured view of the machine's initial raw binary input tape. -/
 def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
