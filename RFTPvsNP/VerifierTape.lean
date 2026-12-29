@@ -4060,13 +4060,21 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
       rw [hCast]
       omega
     have hSuffixBound : suffix.length ≤ n := by omega
+    have hPositionNeZero : Int.ofNat (Nat.succ n) ≠ 0 := by simp
+    have hCfg₁Tape :
+        cfg₁.tape (Int.ofNat (Nat.succ n)) =
+          cfg₀.tape (Int.ofNat (Nat.succ n)) := by
+      simp [cfg₁, hPositionNeZero]
+    have hCfg₀Tape :
+        cfg₀.tape (Int.ofNat (Nat.succ n)) = .blank := by
+      simp [cfg₀, VerifierConfiguration.initial,
+        List.getElem?_eq_none, hSuffixBound]
     calc
       cfg₂.tape (Int.ofNat (Nat.succ n)) =
           cfg₁.tape (Int.ofNat (Nat.succ n)) :=
         hScanRight _ hAfter
-      _ = .blank := by
-        simp [cfg₁, cfg₀, VerifierConfiguration.initial,
-          List.getElem?_eq_none, hSuffixBound]
+      _ = cfg₀.tape (Int.ofNat (Nat.succ n)) := hCfg₁Tape
+      _ = .blank := hCfg₀Tape
 
   have hCursorUniqueScan :
       ∀ position,
@@ -4086,7 +4094,10 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
             by_cases hBefore : n < suffix.length
             · have hCell := hScanCells n hBefore
               have hPosition :
-                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by simp
+                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by
+                have hCast : Int.ofNat (Nat.succ n) = (n : Int) + 1 := by simp
+                rw [hCast]
+                ring
               rw [hPosition, hCell] at hMarker
               simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                 VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker] at hMarker
@@ -4095,7 +4106,11 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     (Int.ofNat (Nat.succ n)) =
                       1 + (suffix.length : Int) := by
                   subst n
-                  simp
+                  have hCast :
+                      Int.ofNat (Nat.succ suffix.length) =
+                        (suffix.length : Int) + 1 := by simp
+                  rw [hCast]
+                  ring
                 rw [hPosition, hScanEndCell] at hMarker
                 simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                   VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker] at hMarker
@@ -4118,7 +4133,7 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
         | zero =>
             have hFirstTape :
                 cfg₂.tape (Int.ofNat 0) = cfg₁.tape (Int.ofNat 0) :=
-              hScanLeft (Int.ofNat 0) (by omega)
+              hScanLeft (Int.ofNat 0) (by norm_num)
             rw [hFirstTape]
             simp [cfg₁, firstCell, VerifierTapeSymbol.hasMarker,
               VerifierTapeSymbol.toCell, VerifierTapeCell.markPrefixCursor,
@@ -4128,7 +4143,10 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
             by_cases hBefore : n < suffix.length
             · have hCell := hScanCells n hBefore
               have hPosition :
-                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by simp
+                  (Int.ofNat (Nat.succ n)) = 1 + (n : Int) := by
+                have hCast : Int.ofNat (Nat.succ n) = (n : Int) + 1 := by simp
+                rw [hCast]
+                ring
               rw [hPosition, hCell]
               simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                 VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
@@ -4137,7 +4155,11 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     (Int.ofNat (Nat.succ n)) =
                       1 + (suffix.length : Int) := by
                   subst n
-                  simp
+                  have hCast :
+                      Int.ofNat (Nat.succ suffix.length) =
+                        (suffix.length : Int) + 1 := by simp
+                  rw [hCast]
+                  ring
                 rw [hPosition, hScanEndCell]
                 simp [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
                   VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
