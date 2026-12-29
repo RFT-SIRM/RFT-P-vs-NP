@@ -57,8 +57,8 @@ theorem NTMPath.head_before_witness_cursor
     rw [hStart] at hHeadUpper
     omega
   have hCursorInt :
-      (steps : Int) < Int.ofNat
-        (instanceLength + steps * NTMActionBitBlock.width q g) := by
+      (steps : Int) <
+        (instanceLength + steps * NTMActionBitBlock.width q g : Int) := by
     exact_mod_cast hCursor
   omega
 
