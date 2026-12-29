@@ -388,13 +388,13 @@ inductive VerifierPhase where
 Phases in which the verifier scans the tape without changing the scanned
 symbol. Marker positions are therefore invariant during these transitions.
 -/
-inductive VerifierTapePreservingPhase : VerifierPhase → Prop where
-  | returnToPrefix : VerifierTapePreservingPhase .returnToPrefix
-  | returnToPrefixCursor : VerifierTapePreservingPhase .returnToPrefixCursor
-  | seekDataCursor : VerifierTapePreservingPhase .seekDataCursor
-  | seekOrigin : VerifierTapePreservingPhase .seekOrigin
-  | seekWorkHead : VerifierTapePreservingPhase .seekWorkHead
-  | returnToWitnessCursor : VerifierTapePreservingPhase .returnToWitnessCursor
+def VerifierTapePreservingPhase (phase : VerifierPhase) : Prop :=
+  phase = .returnToPrefix ∨
+    phase = .returnToPrefixCursor ∨
+    phase = .seekDataCursor ∨
+    phase = .seekOrigin ∨
+    phase = .seekWorkHead ∨
+    phase = .returnToWitnessCursor
 
 /--
 Finite control data needed by the verifier.
@@ -916,19 +916,19 @@ structure VerifierCoreMarkerLayout (M : NTM q g)
   rawCursorPosition : Int
   workHeadPosition : Int
   originAt :
-    cfg.tape originPosition |>.hasMarker M .origin = true
+    (cfg.tape originPosition).hasMarker M .origin = true
   originUnique :
-    ∀ position, cfg.tape position |>.hasMarker M .origin = true →
+    ∀ position, (cfg.tape position).hasMarker M .origin = true →
       position = originPosition
   rawCursorAt :
-    cfg.tape rawCursorPosition |>.hasMarker M .rawCursor = true
+    (cfg.tape rawCursorPosition).hasMarker M .rawCursor = true
   rawCursorUnique :
-    ∀ position, cfg.tape position |>.hasMarker M .rawCursor = true →
+    ∀ position, (cfg.tape position).hasMarker M .rawCursor = true →
       position = rawCursorPosition
   workHeadAt :
-    cfg.tape workHeadPosition |>.hasMarker M .workHead = true
+    (cfg.tape workHeadPosition).hasMarker M .workHead = true
   workHeadUnique :
-    ∀ position, cfg.tape position |>.hasMarker M .workHead = true →
+    ∀ position, (cfg.tape position).hasMarker M .workHead = true →
       position = workHeadPosition
   cursorRightOfWorkHead : workHeadPosition < rawCursorPosition
 
@@ -953,46 +953,46 @@ theorem NTM.verifierControlProgram_tape_preserving
     ∃ nextControl movement,
       M.verifierControlProgram control symbol =
         some (nextControl, symbol, movement) := by
-  cases hPhase with
-  | returnToPrefix =>
+  rcases hPhase with hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
+  ·
       by_cases hMarker : symbol.hasMarker M .prefixCursor = true
       · exact ⟨{ control with phase := .locateDelimiter }, .stay, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
       · exact ⟨control, .left, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
   | returnToPrefixCursor =>
       by_cases hMarker : symbol.hasMarker M .prefixCursor = true
       · exact ⟨{ control with phase := .copyInput }, .stay, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
       · exact ⟨control, .left, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
   | seekDataCursor =>
       by_cases hMarker : symbol.hasMarker M .dataCursor = true
       · exact ⟨{ control with phase := .copyDataBit }, .stay, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
       · exact ⟨control, .right, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
   | seekOrigin =>
       by_cases hMarker : symbol.hasMarker M .origin = true
       · exact ⟨{ control with phase := .seekWorkHead }, .stay, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
       · exact ⟨control, .left, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
   | seekWorkHead =>
       by_cases hMarker : symbol.hasMarker M .workHead = true
       · exact ⟨{ control with phase := .checkCertificateAction }, .stay, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
       · by_cases hNegative : control.workHeadNegative = true
         · exact ⟨control, .left, by
-            simp [NTM.verifierControlProgram, hMarker, hNegative]⟩
+            simp [NTM.verifierControlProgram, hPhase, hMarker, hNegative]⟩
         · exact ⟨control, .right, by
-            simp [NTM.verifierControlProgram, hMarker, hNegative]⟩
+            simp [NTM.verifierControlProgram, hPhase, hMarker, hNegative]⟩
   | returnToWitnessCursor =>
       by_cases hMarker : symbol.hasMarker M .rawCursor = true
       · exact ⟨{ control with phase := .readCertificateBlock }, .stay, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
       · exact ⟨control, .right, by
-          simp [NTM.verifierControlProgram, hMarker]⟩
+          simp [NTM.verifierControlProgram, hPhase, hMarker]⟩
 
 /--
 During a tape-preserving phase, one structured transition changes only the
@@ -1009,7 +1009,10 @@ theorem VerifierConfiguration.step_preserves_tape_of_phase
   simp only [VerifierConfiguration.step, hProgram] at hStep
   cases hStep
   intro position
-  simp [hProgram]
+  by_cases hPosition : position = cfg.head
+  · subst position
+    simp
+  · simp [hPosition]
 
 /--
 The unique origin, raw-cursor, and work-head positions are preserved by
