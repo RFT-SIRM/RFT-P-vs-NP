@@ -1412,7 +1412,9 @@ theorem VerifierConfiguration.step_copyDataBit_advanceDataCursor
       (∀ position, (next.tape position).hasMarker M .dataCursor = false) ∧
       (∀ marker, marker ≠ .dataCursor → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position, position ≠ cfg.head →
+        next.tape position = cfg.tape position) := by
   let original := cfg.tape cfg.head
   let originalCell := original.toCell M
   let copiedCell :=
@@ -1513,7 +1515,7 @@ theorem VerifierConfiguration.step_copyDataBit_advanceDataCursor
         some (nextControl, copiedSymbol, .right) := by
     simpa [original] using hProgram
   refine ⟨next, ?_, ?_, rfl, ?_, ?_, ?_, hDataCursorGone,
-    hOtherPreserved⟩
+    hOtherPreserved, hTapeOther⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · simp [next, nextControl]
   · simpa [next] using hCopiedRaw
@@ -1539,7 +1541,8 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
         next.tape position = cfg.tape position) ∧
       (∀ marker, marker ≠ .dataCursor → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M
     (fun current => current.markDataCursor true)
@@ -1603,8 +1606,19 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
         next.tape position = cfg.tape position := by
     intro position hPosition
     simp [next, hPosition]
+  have hRawWrittenAtHead : writtenCell.rawValue = original.rawValue := by
+    change
+      (original.updateCell M
+        (fun current => current.markDataCursor true)).rawValue =
+        original.rawValue
+    apply VerifierTapeSymbol.rawValue_updateCell_of_raw
+    intro cell
+    simp [VerifierTapeCell.markDataCursor, VerifierTapeCell.setMarker]
+  have hRawAtHead :
+      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
+    simpa [next, original, writtenCell] using hRawWrittenAtHead
   refine ⟨next, ?_, ?_, rfl, hUniqueDataCursor, hTapeOther,
-    hOtherPreserved⟩
+    hOtherPreserved, hRawAtHead⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · simp [next, nextControl]
 
