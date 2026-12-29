@@ -4074,7 +4074,14 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
     hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal,
-    (by simpa [dataPosition] using hRawFutureFinal),
+    (by
+      have hFutureIndex :
+          dataPosition + 1 =
+            start + ((tailLength + 3 : Nat) : Int) := by
+        dsimp [dataPosition]
+        omega
+      rw [← hFutureIndex]
+      exact hRawFutureFinal),
     hPrefixEndTrackFinal, hAllCycleSteps⟩
 
 /--
