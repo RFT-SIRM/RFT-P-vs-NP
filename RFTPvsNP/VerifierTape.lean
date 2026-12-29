@@ -4694,7 +4694,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
           .prefixCursor = false) ∧
       (∀ i, i < input.length + witness.length →
         (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
-          (input ++ witness)[i]?) := by
+          (input ++ witness)[i]?) ∧
+      final.uniqueMarkerAt M .prefixCursor 0 ∧
+      final.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
   let encoded := encodeInputWitness input witness
   let first : Bool := decide (0 < input.length)
   let suffix : List Bool := encoded.drop 1
@@ -4828,7 +4830,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
   let initialSteps := 2 * (suffix.length + 1) + 1
   let delimiterSteps := input.length + 1
   obtain ⟨atDelimiter, hInitialRun, hLocatePhase, hLocateHead,
-      hRaw, hInitialSteps, hInitialCursor, hInitialNoCursor⟩ :=
+      hRaw, hInitialSteps, hInitialCursor, hInitialNoCursor,
+      hInitialCursorUnique, hInitialPrefixEndAbsent⟩ :=
     VerifierConfiguration.run_initial_reaches_locateDelimiter
       M first suffix
   have hInitialRunEncoded :
@@ -4885,6 +4888,27 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     VerifierConfiguration.run_locateDelimiter_preserves_tape_offDelimiter
       M atDelimiter 0 input.length hLocatePhase hLocateHead
       hPrefix hDelimiter
+  have hCursorUniqueAtDelimiter :
+      ∀ position,
+        (VerifierConfiguration.run M delimiterSteps atDelimiter).tape
+            position |>.hasMarker M .prefixCursor = true →
+          position = 0 := by
+    intro position hMarker
+    have hPreserved := hCursorPreserved position
+    rw [hPreserved] at hMarker
+    exact hInitialCursorUnique position hMarker
+  have hPrefixEndUniqueAtDelimiter :
+      ∀ position,
+        (VerifierConfiguration.run M delimiterSteps atDelimiter).tape
+            position |>.hasMarker M .prefixEnd = true →
+          position = (input.length : Int) := by
+    intro position hMarker
+    by_cases hDelimiterPosition : position = (input.length : Int)
+    · exact hDelimiterPosition
+    · have hOther := hTapeOffDelimiter position hDelimiterPosition
+      rw [hOther] at hMarker
+      rw [hInitialPrefixEndAbsent position] at hMarker
+      contradiction
   have hInputLeSuffix : input.length ≤ suffix.length := by
     omega
   have hNoCursorAtDelimiter :
@@ -4997,8 +5021,27 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
           exact congrArg VerifierTapeSymbol.rawValue hTape
       _ = encoded[position]? := hRaw
       _ = (input ++ witness)[i]? := hGetPayload i hi
+  have hFinalUniquePrefixCursor :
+      final.uniqueMarkerAt M .prefixCursor 0 := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · exact hFinalCursor
+    · intro position hMarker
+      change (final.tape position).hasMarker M .prefixCursor = true at hMarker
+      exact hCursorUniqueAtDelimiter position hMarker
+  have hFinalUniquePrefixEnd :
+      final.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · exact hFinalPrefixEnd
+    · intro position hMarker
+      change (final.tape position).hasMarker M .prefixEnd = true at hMarker
+      exact hPrefixEndUniqueAtDelimiter position hMarker
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
-    hFinalPrefixEnd, hFinalCursor, hFinalNoCursor, hFinalRawSuffix⟩
+    hFinalPrefixEnd, hFinalCursor, hFinalNoCursor, hFinalRawSuffix,
+    hFinalUniquePrefixCursor, hFinalUniquePrefixEnd⟩
 
 /--
 The canonical encoded input/witness execution reaches .setDataOrigin with
