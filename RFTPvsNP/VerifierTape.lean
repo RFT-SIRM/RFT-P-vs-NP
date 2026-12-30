@@ -4,6 +4,18 @@ import RFTPvsNP.BitCertificateVerifier
 namespace RFTPvsNP
 
 /--
+Distance from the physical work-head position immediately after one NTM
+action to the next raw-cursor marker. The work head may have moved left,
+stayed, or moved right by one cell; the raw cursor remains at the first
+cell after the consumed fixed-width block.
+-/
+def NTMActionBitBlock.returnToRawCursorDistance
+    (inputLength blockWidth : Nat) : Move → Nat
+  | .left => inputLength + blockWidth + 1
+  | .stay => inputLength + blockWidth
+  | .right => inputLength + blockWidth - 1
+
+/--
 Every selected NTM has at least two states and an alphabet of at least
 three symbols, so each action block contains at least nine bits.
 -/
@@ -2513,7 +2525,10 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       next.uniqueMarkerAt M .workHead cfg.head ∧
       (∀ marker, marker ≠ .workHead → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      next.control.simulatedState = cfg.control.simulatedState ∧
+      next.control.blockOffset = cfg.control.blockOffset ∧
+      next.control.blockBuffer = cfg.control.blockBuffer := by
   let original := cfg.tape cfg.head
   let cell := original.toCell M
   let writtenCell := cell.markWorkHead true
@@ -2571,7 +2586,8 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
         some (nextControl, writtenSymbol, .stay) := by
     simp [NTM.verifierControlProgram, hPhase, cell, writtenCell,
       writtenSymbol, negative, nextControl, original]
-  refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved⟩
+  refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved,
+    rfl, rfl, rfl⟩
   · have hProgramAtHead :
         M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
           some (nextControl, writtenSymbol, .stay) := by
@@ -10460,6 +10476,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         (M.flattenBitPathCertificate
           (M.encodePathCertificate (some action :: rest))) (some action) checked ∧
       checked.control.phase = VerifierPhase.checkCertificateAction ∧
+      checked.head = ((input.length + 1 : Nat) : Int) ∧
       checked.step M = some updated ∧
       updated.control.phase = VerifierPhase.advanceWorkHead ∧
       updated.control.simulatedState = action.1 ∧
@@ -10469,6 +10486,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       updated.step M = some restored ∧
       restored.control.phase = VerifierPhase.returnToWitnessCursor ∧
       restored.head = updated.head ∧
+      restored.control.simulatedState = action.1 ∧
+      restored.control.blockOffset.val = 0 ∧
+      (∀ bit, restored.control.blockBuffer bit = false) ∧
       restored.uniqueMarkerAt M .workHead restored.head ∧
       restored.uniqueMarkerAt M .rawCursor
         ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
@@ -10544,9 +10564,21 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       M checked action hCheckPhase hCheckedDecoded hNotAccepting hNotRejecting
       hActionValid hWorkHeadAtHead hWorkHeadUnique
   obtain ⟨restored, hRestoreStep, hRestoreHead, hReturnPhase',
-      hSideRestored, hWorkHeadUniqueRestored, hOtherRestored⟩ :=
+      hSideRestored, hWorkHeadUniqueRestored, hOtherRestored,
+      hRestoreState, hRestoreOffset, hRestoreBuffer⟩ :=
     VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       M updated hAdvancePhase hWorkHeadAbsent
+  have hRestoredState : restored.control.simulatedState = action.1 := by
+    calc
+      restored.control.simulatedState = updated.control.simulatedState := hRestoreState
+      _ = action.1 := hUpdatedState
+  have hRestoredOffset : restored.control.blockOffset.val = 0 := by
+    rw [hRestoreOffset]
+    exact hUpdatedOffset
+  have hRestoredBuffer : ∀ bit, restored.control.blockBuffer bit = false := by
+    intro bit
+    rw [hRestoreBuffer]
+    exact hBufferReset bit
   have hRestoredRawCursorTrack :
       ∀ position,
         (restored.tape position).hasMarker M .rawCursor =
@@ -10566,10 +10598,200 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       .rawCursor ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int)
       hRestoredRawCursorTrack hCheckedRawCursorUnique
   exact ⟨checked, updated, restored, hCanonicalAtResult, hCheckPhase,
-    hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
+    hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
     hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
+    hRestoredState, hRestoredOffset, hRestoredBuffer,
     (by simpa [hRestoreHead] using hWorkHeadUniqueRestored),
     hRestoredRawCursorUnique⟩
+
+/--
+After a valid first certificate action is physically executed and the unique
+work-head marker is restored, the control head returns to the unique raw
+cursor and reaches the next fixed-width block. The distance accounts for
+the selected left/stay/right NTM movement; the complete segment includes
+the action update, work-head restoration, and every successful scan step.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateActionAndReturnsToNextBlock
+    (M : NTM q g) (input : Input)
+    (action : NTMAction q g) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))) = true) :
+    ∃ (checked updated restored nextRead : VerifierConfiguration q g),
+      CanonicalFirstBlockDecodeAt M input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some action :: rest))) (some action) checked ∧
+      checked.head = ((input.length + 1 : Nat) : Int) ∧
+      checked.step M = some updated ∧
+      updated.step M = some restored ∧
+      VerifierConfiguration.run M
+        (NTMActionBitBlock.returnToRawCursorDistance
+          input.length (NTMActionBitBlock.width q g) action.2.2 + 3)
+        checked = nextRead ∧
+      nextRead.control.phase = VerifierPhase.readCertificateBlock ∧
+      nextRead.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
+      nextRead.uniqueMarkerAt M .workHead restored.head ∧
+      nextRead.control.simulatedState = action.1 ∧
+      nextRead.control.blockOffset.val = 0 ∧
+      (∀ bit, nextRead.control.blockBuffer bit = false) ∧
+      nextRead.control.workHeadNegative = restored.control.workHeadNegative ∧
+      (∀ position,
+        (nextRead.tape position).hasMarker M .origin =
+          (restored.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (nextRead.tape position).hasMarker M .workHead =
+          (restored.tape position).hasMarker M .workHead) ∧
+      (∀ position,
+        (nextRead.tape position).rawValue = (restored.tape position).rawValue) ∧
+      (∀ position,
+        (nextRead.tape position).workValue M =
+          (restored.tape position).workValue M) ∧
+      (∀ i,
+        i < NTMActionBitBlock.returnToRawCursorDistance
+              input.length (NTMActionBitBlock.width q g) action.2.2 + 3 →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next) := by
+  obtain ⟨checked, updated, restored, hCanonical, hCheckPhase,
+      hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
+      hWorkHeadAbsent, hRestoreStep, hReturnPhase, hRestoreHead,
+      hRestoredState, hRestoredOffset, hRestoredBuffer,
+      hRestoredWorkHeadUnique, hRestoredRawCursorUnique⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateAction
+      M input action rest hVerify
+  let distance :=
+    NTMActionBitBlock.returnToRawCursorDistance
+      input.length (NTMActionBitBlock.width q g) action.2.2
+  have hWidthLowerBound := NTMActionBitBlock.width_ge_nine M
+  have hCursorPosition :
+      restored.head + (distance : Int) =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    rw [hRestoreHead, hUpdatedHead, hCheckHead]
+    cases hMove : action.2.2 <;>
+      simp [distance, NTMActionBitBlock.returnToRawCursorDistance,
+        moveHead, hMove] <;> push_cast <;> omega
+  have hRestoredRawCursorAtDistance :
+      restored.uniqueMarkerAt M .rawCursor
+        (restored.head + (distance : Int)) := by
+    rw [hCursorPosition]
+    exact hRestoredRawCursorUnique
+  obtain ⟨nextRead, hReturnRun, hReadPhase, hReadHead,
+      hReturnState, hReturnOffset, hReturnBuffer, hReturnSide,
+      hReturnPhases, hReturnRawCursorUnique, hReturnOrigin,
+      hReturnWorkHead, hReturnRawValue, hReturnWorkValue,
+      hReturnSteps⟩ :=
+    VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateBlock_of_uniqueRawCursor
+      M restored distance hReturnPhase hRestoredRawCursorAtDistance
+  have hFirstRun :
+      VerifierConfiguration.run M 2 checked = restored := by
+    simp [VerifierConfiguration.run, hActionStep, hRestoreStep]
+  have hFirstSteps :
+      ∀ i, i < 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next := by
+    intro i hi
+    have hCases : i = 0 ∨ i = 1 := by omega
+    rcases hCases with hZero | hOne
+    · subst i
+      exact ⟨updated, by simpa [VerifierConfiguration.run] using hActionStep⟩
+    · subst i
+      have hRunOne :
+          VerifierConfiguration.run M 1 checked = updated := by
+        simp [VerifierConfiguration.run, hActionStep]
+      rw [hRunOne]
+      exact ⟨restored, hRestoreStep⟩
+  have hRunConcat :=
+    VerifierConfiguration.run_add_of_all_prefix_steps
+      M 2 (distance + 1) checked hFirstSteps
+  have hRun :
+      VerifierConfiguration.run M (distance + 3) checked = nextRead := by
+    calc
+      VerifierConfiguration.run M (distance + 3) checked =
+          VerifierConfiguration.run M (2 + (distance + 1)) checked := by
+            congr 1 <;> omega
+      _ = VerifierConfiguration.run M (distance + 1)
+            (VerifierConfiguration.run M 2 checked) := hRunConcat
+      _ = VerifierConfiguration.run M (distance + 1) restored := by
+            rw [hFirstRun]
+      _ = nextRead := hReturnRun
+  have hAllSteps :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M checked restored 2 (distance + 1)
+      hFirstRun hFirstSteps hReturnSteps
+  have hNextHead :
+      nextRead.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    calc
+      nextRead.head = restored.head + (distance : Int) := hReadHead
+      _ = ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) :=
+        hCursorPosition
+  have hReturnRawCursorAtTarget :
+      nextRead.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    simpa [hCursorPosition] using hReturnRawCursorUnique
+  have hNextRawCursor :
+      nextRead.uniqueMarkerAt M .rawCursor nextRead.head := by
+    rw [hNextHead]
+    exact hReturnRawCursorAtTarget
+  have hNextWorkHead :
+      nextRead.uniqueMarkerAt M .workHead restored.head :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := restored) (after := nextRead)
+      .workHead restored.head hReturnWorkHead hRestoredWorkHeadUnique
+  have hNextState :
+      nextRead.control.simulatedState = action.1 := by
+    calc
+      nextRead.control.simulatedState = restored.control.simulatedState :=
+        hReturnState
+      _ = action.1 := hRestoredState
+  have hNextOffset : nextRead.control.blockOffset.val = 0 := by
+    rw [hReturnOffset, hRestoredOffset]
+  have hNextBuffer : ∀ bit, nextRead.control.blockBuffer bit = false := by
+    intro bit
+    rw [hReturnBuffer]
+    exact hRestoredBuffer bit
+  simpa [distance, Nat.add_assoc] using
+    (show
+      ∃ (checked updated restored nextRead : VerifierConfiguration q g),
+        CanonicalFirstBlockDecodeAt M input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest))) (some action) checked ∧
+        checked.head = ((input.length + 1 : Nat) : Int) ∧
+        checked.step M = some updated ∧
+        updated.step M = some restored ∧
+        VerifierConfiguration.run M (distance + 3) checked = nextRead ∧
+        nextRead.control.phase = VerifierPhase.readCertificateBlock ∧
+        nextRead.head =
+          ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+        nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
+        nextRead.uniqueMarkerAt M .workHead restored.head ∧
+        nextRead.control.simulatedState = action.1 ∧
+        nextRead.control.blockOffset.val = 0 ∧
+        (∀ bit, nextRead.control.blockBuffer bit = false) ∧
+        nextRead.control.workHeadNegative = restored.control.workHeadNegative ∧
+        (∀ position,
+          (nextRead.tape position).hasMarker M .origin =
+            (restored.tape position).hasMarker M .origin) ∧
+        (∀ position,
+          (nextRead.tape position).hasMarker M .workHead =
+            (restored.tape position).hasMarker M .workHead) ∧
+        (∀ position,
+          (nextRead.tape position).rawValue = (restored.tape position).rawValue) ∧
+        (∀ position,
+          (nextRead.tape position).workValue M =
+            (restored.tape position).workValue M) ∧
+        (∀ i, i < distance + 3 →
+          ∃ next,
+            (VerifierConfiguration.run M i checked).step M = some next) by
+      refine ⟨checked, updated, restored, nextRead, hCanonical, hCheckHead,
+        hActionStep, hRestoreStep, hRun, hReadPhase, hNextHead, hNextRawCursor,
+        hNextWorkHead, hNextState, hNextOffset, hNextBuffer, hReturnSide,
+        hReturnOrigin, hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
+      intro i hi
+      exact hAllSteps i hi)
 
 /--
 For an accepted canonical encoded path certificate whose first symbol is
