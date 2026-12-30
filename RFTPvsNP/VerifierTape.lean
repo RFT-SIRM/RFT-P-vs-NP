@@ -4894,6 +4894,42 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
           _ = start + (Nat.succ distance : Int) := by omega
 
 /--
+Reading the raw cursor through the seekDataCursorForWitness scan preserves
+the initial block accumulator all the way to the first
+.readCertificateBlock configuration.
+-/
+theorem VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBlockAccumulator
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (distance : Nat)
+    (hPhase : cfg.control.phase = .seekDataCursorForWitness)
+    (hHead : cfg.head = start)
+    (hDataCursor :
+      cfg.uniqueMarkerAt M .dataCursor (start + (distance : Int)))
+    (hNoDataCursor : ∀ i, i < distance →
+      (cfg.tape (start + (i : Int))).hasMarker M .dataCursor = false)
+    (hRawCursorAbsent : ∀ position,
+      (cfg.tape position).hasMarker M .rawCursor = false)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control) :
+    VerifierControlState.initialBlockAccumulator M
+      (VerifierConfiguration.run M (distance + 1) cfg).control := by
+  obtain ⟨final, hRun, hFinalPhase, hFinalHead, hPrefixPhases,
+      hRawUnique, hDataGone, hOriginPreserved, hWorkHeadPreserved,
+      hSteps, hRawValuePreserved⟩ :=
+    VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
+      M cfg start distance hPhase hHead hDataCursor
+      hNoDataCursor hRawCursorAbsent
+  have hAllPhases : ∀ i, i < distance + 1 →
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M i cfg).control.phase := by
+    intro i hi
+    have hBound : i ≤ distance := by omega
+    simpa [VerifierPhase.beforeFirstCertificateRead] using
+      hPrefixPhases i hBound
+  exact VerifierConfiguration.run_preserves_initialBlockAccumulator
+    M (distance + 1) cfg hPristine hAllPhases hSteps
+
+/--
 One complete nonterminal .copyInput cycle copies one raw instance bit to the
 work track, advances prefixCursor and dataCursor by one cell, and returns to
 .copyInput. If N = tailLength + 1 is the instance length, the cycle takes
