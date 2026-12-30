@@ -2910,6 +2910,91 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
     simp [next, nextControl, reset, VerifierControlState.resetBlock]
 
 /--
+At the end of the raw witness track, an empty block accumulator together
+with the accepting simulated NTM state is the exact condition that moves
+the one-tape verifier into its accepting control phase.
+-/
+theorem VerifierConfiguration.step_readCertificateBlock_acceptAtWitnessEnd
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hRawEnd : (cfg.tape cfg.head).rawValue = none)
+    (hBlockEmpty : cfg.control.blockOffset.val = 0)
+    (hAccepting : cfg.control.simulatedState = M.acceptingState) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .accept ∧
+      next.head = cfg.head ∧
+      (∀ position, next.tape position = cfg.tape position) := by
+  let nextControl := VerifierControlState.accepting M
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := cfg.head
+      tape := cfg.tape }
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, cfg.tape cfg.head, .stay) := by
+    simp [NTM.verifierControlProgram, hPhase, hRawEnd, hBlockEmpty,
+      hAccepting, nextControl, VerifierControlState.accepting]
+  have hStep : cfg.step M = some next := by
+    simp only [VerifierConfiguration.step, hProgram]
+    apply congrArg some
+    apply VerifierConfiguration.ext
+    · rfl
+    · simp [next, moveHead]
+    · intro position
+      by_cases hPosition : position = cfg.head
+      · subst position
+        simp [next]
+      · simp [next, hPosition]
+  refine ⟨next, hStep, ?_, rfl, ?_⟩
+  · simp [next, nextControl, VerifierControlState.accepting]
+  · intro position
+    rfl
+
+/--
+At the end of the raw witness track, every case other than an empty block
+at the accepting simulated state transitions to the rejecting control phase.
+This includes a partial/truncated final block and a non-accepting final state.
+-/
+theorem VerifierConfiguration.step_readCertificateBlock_rejectAtWitnessEnd
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hRawEnd : (cfg.tape cfg.head).rawValue = none)
+    (hNotAcceptingEnd :
+      ¬ (cfg.control.blockOffset.val = 0 ∧
+        cfg.control.simulatedState = M.acceptingState)) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .reject ∧
+      next.head = cfg.head ∧
+      (∀ position, next.tape position = cfg.tape position) := by
+  let nextControl := VerifierControlState.rejecting M
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := cfg.head
+      tape := cfg.tape }
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, cfg.tape cfg.head, .stay) := by
+    simp [NTM.verifierControlProgram, hPhase, hRawEnd,
+      hNotAcceptingEnd, nextControl, VerifierControlState.rejecting]
+  have hStep : cfg.step M = some next := by
+    simp only [VerifierConfiguration.step, hProgram]
+    apply congrArg some
+    apply VerifierConfiguration.ext
+    · rfl
+    · simp [next, moveHead]
+    · intro position
+      by_cases hPosition : position = cfg.head
+      · subst position
+        simp [next]
+      · simp [next, hPosition]
+  refine ⟨next, hStep, ?_, rfl, ?_⟩
+  · simp [next, nextControl, VerifierControlState.rejecting]
+  · intro position
+    rfl
+
+/--
 At prefixEnd, .copyInput terminates the instance-copy phase and advances
 to the first witness cell, leaving the tape untouched.
 -/
