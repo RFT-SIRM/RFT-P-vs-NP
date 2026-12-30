@@ -8635,6 +8635,19 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
     VerifierConfiguration.run_readCertificateBlock_bits
       M cfg cfg.head bits hPhase rfl hRawCursor hRawBits
       consumedControl hConsume
+  have hConsumedControlFields :=
+    VerifierControlState.consumeBlockBits_preserves_control_fields
+      cfg.control consumedControl bits hConsume
+  have hFinalState' :
+      final.control.simulatedState = cfg.control.simulatedState := by
+    calc
+      final.control.simulatedState = consumedControl.simulatedState := hFinalState
+      _ = cfg.control.simulatedState := hConsumedControlFields.2.1
+  have hFinalSide' :
+      final.control.workHeadNegative = cfg.control.workHeadNegative := by
+    calc
+      final.control.workHeadNegative = consumedControl.workHeadNegative := hFinalSide
+      _ = cfg.control.workHeadNegative := hConsumedControlFields.2.2
   have hFinalPhase' : final.control.phase = VerifierPhase.seekOrigin := by
     simpa [hBitsNonempty, hConsumedOffset] using hFinalPhase
   have hFinalOffset' :
@@ -8652,7 +8665,7 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
     simpa [hBitsLength] using hFinalRawCursor
   exact ⟨consumedControl, final, hConsume, hRun, hFinalPhase',
     hFinalOffset', hFinalBuffer, hFinalHead', hFinalRawCursor',
-    hFinalState, hFinalSide, hFinalMarkers, hFinalRawValue, hAllSteps⟩
+    hFinalState', hFinalSide', hFinalMarkers, hFinalRawValue, hAllSteps⟩
 
 /-- Read an encoded finite field at one position. -/
 theorem encodeFinBits_getElem?_eq (n : Nat) (bits : Fin n → Bool)
