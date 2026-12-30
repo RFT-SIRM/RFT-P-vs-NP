@@ -10691,7 +10691,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         (restored.tape position).rawValue = (checked.tape position).rawValue) ∧
       restored.uniqueMarkerAt M .workHead restored.head ∧
       restored.uniqueMarkerAt M .rawCursor
-        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      restored.uniqueMarkerAt M .origin ((input.length : Int) + 1) := by
   have hCanonical :=
     VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
       M input (some action) rest
@@ -10805,12 +10806,29 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       (M := M) (before := checked) (after := restored)
       .rawCursor ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int)
       hRestoredRawCursorTrack hCheckedRawCursorUnique
+  have hRestoredOriginTrack :
+      ∀ position,
+        (restored.tape position).hasMarker M .origin =
+          (checked.tape position).hasMarker M .origin := by
+    intro position
+    calc
+      (restored.tape position).hasMarker M .origin =
+          (updated.tape position).hasMarker M .origin :=
+        hOtherRestored .origin (by decide) position
+      _ = (checked.tape position).hasMarker M .origin :=
+        hOtherMarkers .origin (by decide) position
+  have hRestoredOriginUnique :
+      restored.uniqueMarkerAt M .origin ((input.length : Int) + 1) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := checked) (after := restored)
+      .origin ((input.length : Int) + 1)
+      hRestoredOriginTrack hCheckedOriginUnique
   exact ⟨checked, updated, restored, hCanonicalAtResult, hCheckPhase,
     hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
     hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
     hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
     (by simpa [hRestoreHead] using hWorkHeadUniqueRestored),
-    hRestoredRawCursorUnique⟩
+    hRestoredRawCursorUnique, hRestoredOriginUnique⟩
 
 /--
 After a valid first certificate action is physically executed and the unique
