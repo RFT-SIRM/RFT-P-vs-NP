@@ -11127,7 +11127,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
           (VerifierConfiguration.run M i checked).step M = some next) := by
   obtain ⟨checked, updated, restored, firstRead, hCanonical,
       hCheckHead, hActionStep, hRestoreStep, hFirstRun,
-      hReadPhase, hFirstHead, hFirstRawCursor, hFirstWorkHead,
+      hReadPhase, hFirstReadHead, hFirstRawCursor, hFirstWorkHead,
       hFirstOriginUnique, hFirstState, hFirstOffset, hFirstBuffer, hFirstSide,
       hFirstOriginPreserved, hFirstWorkHeadPreserved,
       hFirstRawValuePreserved, hFirstWorkValuePreserved,
@@ -11161,9 +11161,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
     flattenNTMActionBitBlock_length q g
       (encodeNTMActionBitBlock q g (some second))
 
-  have hFirstHead :
+  have hFirstHeadPosition :
       firstRead.head = readBase + (firstBlock.length : Int) := by
-    rw [hFirstHead, hFirstBlockLength]
+    rw [hFirstReadHead, hFirstBlockLength]
     dsimp [readBase]
     push_cast
     omega
@@ -11374,7 +11374,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
     hSecondWorkHeadUnique, hSecondStateFromRestored,
     hSecondSideFromRestored, hSecondOriginTrack, hSecondWorkHeadTrack,
     hSecondRawValueFromRestored, hSecondRawWitness, hCombinedSteps⟩
-  rw [hSecondHead, hFirstHead, hFirstBlockLength, hSecondBlockLength]
+  rw [hSecondHead, hFirstHeadPosition, hFirstBlockLength, hSecondBlockLength]
   dsimp [readBase]
   push_cast
   omega
