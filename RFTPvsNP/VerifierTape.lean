@@ -6042,13 +6042,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
         (copied.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
       copied.uniqueMarkerAt M .prefixCursor 0 ∧
-      copied.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+      copied.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      (∀ position,
+        (copied.tape position).hasMarker M .rawCursor = false) := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
       hSetStep, hReturnPhase, hReturnHead,
       ⟨hOriginAt, hOriginUnique⟩,
       ⟨hDataCursorAt, hDataCursorUnique⟩,
       ⟨hWorkHeadAt, hWorkHeadUnique⟩,
-      hPrefixEndInitialized, hCursorAtZero, hNoCursor,
+      hRawCursorAbsent, hPrefixEndInitialized, hCursorAtZero, hNoCursor,
       hRawSuffixInitialized, hCursorUniqueInitialized,
       hPrefixEndUniqueInitialized⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
@@ -6073,6 +6075,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     intro i hi
     rw [hTapePreserved ((input.length + 1 + i : Nat) : Int)]
     exact hRawSuffixInitialized i hi
+  have hCopiedRawCursorAbsent :
+      ∀ position, (copied.tape position).hasMarker M .rawCursor = false := by
+    intro position
+    rw [hTapePreserved position]
+    exact hRawCursorAbsent position
   have hCopiedCursorUnique :
       copied.uniqueMarkerAt M .prefixCursor 0 := by
     unfold VerifierConfiguration.uniqueMarkerAt
@@ -6101,7 +6108,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     ⟨hWorkHeadAt, hWorkHeadUnique⟩,
     hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
     hTapePreserved, hRawSuffixCopied,
-    hCopiedCursorUnique, hCopiedPrefixEndUnique⟩
+    hCopiedCursorUnique, hCopiedPrefixEndUnique,
+    hCopiedRawCursorAbsent⟩
   simpa using hCopyHead
 
 /-- Indexing into the left operand of an append stays in that operand. -/
