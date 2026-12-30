@@ -7691,7 +7691,10 @@ theorem flattenNTMActionBitBlock_getElem?_symbol
     (encodeFinBits q block.stateBits)
     (encodeFinBits g block.symbolBits ++ encodeFinBits 3 block.moveBits)
     (q + i.val) (by rw [hStateLength]; omega)]
-  have hShift : q + i.val - q = i.val := by omega
+  have hShift :
+      q + i.val - (encodeFinBits q block.stateBits).length = i.val := by
+    rw [hStateLength]
+    omega
   rw [hShift]
   rw [list_getElem?_append_left_of_lt
     (encodeFinBits g block.symbolBits)
@@ -7717,13 +7720,20 @@ theorem flattenNTMActionBitBlock_getElem?_move
     (encodeFinBits q block.stateBits)
     (encodeFinBits g block.symbolBits ++ encodeFinBits 3 block.moveBits)
     (q + g + i.val) (by rw [hStateLength]; omega)]
-  have hAfterState : q + g + i.val - q = g + i.val := by omega
+  have hAfterState :
+      q + g + i.val - (encodeFinBits q block.stateBits).length =
+        g + i.val := by
+    rw [hStateLength]
+    omega
   rw [hAfterState]
   rw [list_getElem?_append_right_of_ge
     (encodeFinBits g block.symbolBits)
     (encodeFinBits 3 block.moveBits)
     (g + i.val) (by rw [hSymbolLength]; omega)]
-  have hAfterSymbol : g + i.val - g = i.val := by omega
+  have hAfterSymbol :
+      g + i.val - (encodeFinBits g block.symbolBits).length = i.val := by
+    rw [hSymbolLength]
+    omega
   rw [hAfterSymbol]
   exact encodeFinBits_getElem?_eq 3 block.moveBits i.val i.isLt
 
