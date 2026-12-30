@@ -2513,7 +2513,11 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       next.uniqueMarkerAt M .workHead cfg.head ∧
       (∀ marker, marker ≠ .workHead → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      next.control.simulatedState = cfg.control.simulatedState ∧
+      (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   let original := cfg.tape cfg.head
   let cell := original.toCell M
   let writtenCell := cell.markWorkHead true
@@ -2571,7 +2575,18 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
         some (nextControl, writtenSymbol, .stay) := by
     simp [NTM.verifierControlProgram, hPhase, cell, writtenCell,
       writtenSymbol, negative, nextControl, original]
-  refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved⟩
+  have hWorkPreserved :
+      ∀ position, (next.tape position).workValue M =
+        (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      have hWritten : next.tape cfg.head = writtenSymbol := by simp [next]
+      rw [hWritten]
+      rfl
+    · simp [next, hPosition]
+  refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved,
+    rfl, hWorkPreserved⟩
   · have hProgramAtHead :
         M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
           some (nextControl, writtenSymbol, .stay) := by
@@ -2619,7 +2634,8 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
         (next.tape position).hasMarker M .workHead = false) ∧
       (∀ marker, marker ≠ .workHead → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (next.tape cfg.head).workValue M = action.2.1 := by
   let original := cfg.tape cfg.head
   let cell := original.toCell M
   let updatedCell : VerifierTapeCell g :=
@@ -2692,8 +2708,14 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hWorkWritten : (next.tape cfg.head).workValue M = action.2.1 := by
+    have hWritten : next.tape cfg.head = writtenSymbol := by simp [next]
+    rw [hWritten]
+    change writtenCell.workSymbol M.blankSymbol = action.2.1
+    simp [writtenCell, updatedCell, VerifierTapeCell.markWorkHead,
+      VerifierTapeCell.setMarker, VerifierTapeCell.workSymbol]
   refine ⟨next, ?_, rfl, rfl, rfl, ?_, rfl, ?_, hWorkHeadAbsent,
-    hOtherPreserved⟩
+    hOtherPreserved, hWorkWritten⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · intro bit
     rfl
@@ -10005,6 +10027,81 @@ theorem NTM.oneTapeVerifier_run_from_input
         (VerifierConfiguration.initial M input) := by
   rw [NTM.oneTapeVerifier_run_simulation]
   rw [NTM.decodeVerifierConfiguration_initial]
+
+/--
+An accepted canonical certificate whose first symbol is `some action` enables
+the two one-tape steps that apply that action at the action-check
+configuration supplied by the canonical first-block decoder.
+-/
+theorem VerifierConfiguration.decodedFirstAction_executes
+    (M : NTM q g) (input : Input)
+    (action : NTMAction q g) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))) = true) :
+    ∃ checked pending after : VerifierConfiguration q g,
+      checked.control.phase = .checkCertificateAction ∧
+      checked.step M = some pending ∧
+      pending.step M = some after ∧
+      after.control.phase = .returnToWitnessCursor ∧
+      after.control.simulatedState = action.1 ∧
+      after.head = moveHead ((input.length : Int) + 1) action.2.2 ∧
+      (after.tape ((input.length : Int) + 1)).workValue M = action.2.1 ∧
+      after.uniqueMarkerAt M .workHead after.head ∧
+      after.uniqueMarkerAt M .origin ((input.length : Int) + 1) := by
+  have hValid :=
+    M.verifyEncodedInputWitness_firstAction_valid input action rest hVerify
+  obtain ⟨_, _, _, _, _, _, readEnd, checked,
+      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _,
+      _, _, _, _, _, _, _, _, _, _, hDecoded, _, hPhase, hHead, hState, hWork, hOrigin, hWorkHead,
+      _, hBuffer, _⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
+      M input (some action) rest
+  have hHead' : checked.head = (input.length : Int) + 1 := by omega
+  have hBlock :
+      checked.control.bufferedBlock = readEnd.control.bufferedBlock := by
+    unfold VerifierControlState.bufferedBlock
+    rw [hBuffer]
+  obtain ⟨pending, hStep₁, hPhase₁, hState₁, _, _, hMove, _, hAbsent,
+      hKeep₁, hWritten⟩ :=
+    VerifierConfiguration.step_checkCertificateAction_clearWorkHead
+      M checked action hPhase
+      (by rw [hBlock]; exact hDecoded)
+      (by rw [hState]; exact hValid.2.1)
+      (by rw [hState]; exact hValid.2.2)
+      (by rw [hState, hWork]; exact hValid.1)
+      (by rw [hHead']; exact hWorkHead.1)
+      (fun position hMarker => by
+        rw [hHead']; exact hWorkHead.2 position hMarker)
+  obtain ⟨after, hStep₂, hSame, hPhase₂, _, hUnique, hKeep₂, hState₂,
+      hWork₂⟩ :=
+    VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
+      M pending hPhase₁ hAbsent
+  have hOriginTrack : ∀ position,
+      (after.tape position).hasMarker M .origin =
+        (checked.tape position).hasMarker M .origin :=
+    fun position =>
+      (hKeep₂ .origin (by decide) position).trans
+        (hKeep₁ .origin (by decide) position)
+  refine ⟨checked, pending, after, hPhase, hStep₁, hStep₂, hPhase₂,
+    hState₂.trans hState₁, ?_, ?_, ?_, ?_⟩
+  · rw [hSame, hMove, hHead']
+  · rw [← hHead', hWork₂]
+    exact hWritten
+  · rw [hSame]
+    exact hUnique
+  · constructor
+    · unfold VerifierConfiguration.markerAt
+      rw [hOriginTrack]
+      exact hOrigin.1
+    · intro other hOther
+      apply hOrigin.2 other
+      unfold VerifierConfiguration.markerAt at hOther ⊢
+      rw [hOriginTrack] at hOther
+      exact hOther
 
 end RFTPvsNP
 
