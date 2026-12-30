@@ -683,7 +683,7 @@ from all later writes.
 theorem VerifierControlState.consumeBlockBits_stores
     (control next : VerifierControlState q g) (bits : List Bool)
     (hConsume : control.consumeBlockBits bits = some next) :
-    ∀ i, i < bits.length →
+    ∀ i, ∀ (hi : i < bits.length),
       next.blockBuffer
         ⟨control.blockOffset.val + i, by
           have hOffset :=
@@ -745,6 +745,8 @@ theorem VerifierControlState.consumeBlockBits_stores
                   intermediate next rest hTail position hBefore
               simpa [position] using hTailPreserves.trans hStored
           | succ j =>
+              have hj : j < rest.length := by
+                simpa using hi
               have hPositionEq :
                   (⟨control.blockOffset.val + (j + 1),
                     by
@@ -765,8 +767,7 @@ theorem VerifierControlState.consumeBlockBits_stores
                 simp [hOneOffset]
                 omega
               have hTailStored :=
-                ih intermediate next hTail j (by
-                  simpa [List.length] using hi)
+                ih intermediate next hTail j hj
               rw [hPositionEq]
               exact hTailStored
 
