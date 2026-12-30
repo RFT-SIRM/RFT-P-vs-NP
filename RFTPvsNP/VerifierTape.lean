@@ -11032,6 +11032,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       (∀ position,
         (nextRead.tape position).workValue M =
           (stopped.tape position).workValue M) ∧
+      (∀ i, i < (M.flattenBitPathCertificate
+          (M.encodePathCertificate (none :: rest))).length →
+        (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest)))[i]?) ∧
       (∀ i,
         i < input.length + NTMActionBitBlock.width q g + 2 →
         ∃ next,
@@ -11106,10 +11111,32 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
   have hNextRawCursorUnique :
       nextRead.uniqueMarkerAt M .rawCursor nextRead.head := by
     simpa [hReadHead] using hReturnRawCursorUnique
+  have hNextRawValueFromChecked :
+      ∀ position,
+        (nextRead.tape position).rawValue = (checked.tape position).rawValue := by
+    intro position
+    calc
+      (nextRead.tape position).rawValue = (stopped.tape position).rawValue :=
+        hReturnRawValue position
+      _ = (checked.tape position).rawValue := by rw [hStopTape position]
+  have hNextRawWitness :
+      ∀ i, i < (M.flattenBitPathCertificate
+          (M.encodePathCertificate (none :: rest))).length →
+        (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest)))[i]? := by
+    intro i hi
+    calc
+      (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (checked.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue :=
+        hNextRawValueFromChecked _
+      _ = (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest)))[i]? :=
+        hCanonical.rawWitness i hi
   refine ⟨checked, stopped, nextRead, hCanonical, hStopStep,
     ?_, hReadPhase, hNextHead, hNextRawCursorUnique,
     hReturnState, hNextOffset, hNextBuffer, hReturnOrigin,
-    hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
+    hReturnWorkHead, hReturnRawValue, hReturnWorkValue, hNextRawWitness, ?_⟩
   · simpa [distance] using hRun
   · intro i hi
     have hBound : i < 1 + (distance + 1) := by omega
