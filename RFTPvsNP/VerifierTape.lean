@@ -8608,6 +8608,7 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
       cfg.control.blockOffset.val + bits.length ≤
         NTMActionBitBlock.width q g := by
     rw [hOffset, hBitsLength]
+    omega
   obtain ⟨consumedControl, hConsume⟩ :=
     VerifierControlState.consumeBlockBits_succeeds
       cfg.control bits hConsumeBound
@@ -8621,7 +8622,7 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
           cfg.control.blockOffset.val + bits.length := hConsumedOffsetStep
       _ = NTMActionBitBlock.width q g := by
         rw [hOffset, hBitsLength]
-        rfl
+        omega
   obtain ⟨final, hRun, hFinalOffset, hFinalBuffer,
       hFinalState, hFinalSide, hFinalHead, hFinalRawCursor,
       hFinalPhase, hFinalMarkers, hFinalRawValue, hFinalWorkValue,
