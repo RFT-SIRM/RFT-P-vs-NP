@@ -1705,12 +1705,16 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
     ∃ next,
       cfg.step M = some next ∧
       next.control.phase = .setRawCursorAfterRead ∧
+      next.control.blockOffset = consumedControl.blockOffset ∧
+      next.control.blockBuffer = consumedControl.blockBuffer ∧
       next.head = moveHead cfg.head .right ∧
       (∀ position,
         (next.tape position).hasMarker M .rawCursor = false) ∧
       (∀ marker, marker ≠ .rawCursor → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (next.tape position).rawValue = (cfg.tape position).rawValue) := by
   let original := cfg.tape cfg.head
   let cleared := original.updateCell M
     (fun current => current.markRawCursor false)
@@ -1762,7 +1766,20 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
-  refine ⟨next, ?_, rfl, rfl, hRawAbsent, hOtherPreserved⟩
+  have hClearedRawValue : cleared.rawValue = original.rawValue := by
+    exact VerifierTapeSymbol.rawValue_updateCell_of_raw M original
+      (fun current => current.markRawCursor false) (by
+        intro cell
+        simp [VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker])
+  have hRawValueTrack :
+      ∀ position, (next.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hClearedRawValue
+    · simp [next, hPosition]
+  refine ⟨next, ?_, rfl, rfl, rfl, rfl, hRawAbsent,
+    hOtherPreserved, hRawValueTrack⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
 /--
@@ -1781,10 +1798,14 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
       next.control.phase =
         (if cfg.control.blockOffset.val = NTMActionBitBlock.width q g then
           VerifierPhase.seekOrigin else VerifierPhase.readCertificateBlock) ∧
+      next.control.blockOffset = cfg.control.blockOffset ∧
+      next.control.blockBuffer = cfg.control.blockBuffer ∧
       next.uniqueMarkerAt M .rawCursor cfg.head ∧
       (∀ marker, marker ≠ .rawCursor → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (next.tape position).rawValue = (cfg.tape position).rawValue) := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M
     (fun current => current.markRawCursor true)
@@ -1834,12 +1855,25 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hWrittenRawValue : writtenCell.rawValue = original.rawValue := by
+    exact VerifierTapeSymbol.rawValue_updateCell_of_raw M original
+      (fun current => current.markRawCursor true) (by
+        intro cell
+        simp [VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker])
+  have hRawValueTrack :
+      ∀ position, (next.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hWrittenRawValue
+    · simp [next, hPosition]
   have hProgram :
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, writtenCell, .stay) := by
     simp [NTM.verifierControlProgram, hPhase, nextPhase,
       nextControl, writtenCell, original]
-  refine ⟨next, ?_, rfl, rfl, hUniqueRaw, hOtherPreserved⟩
+  refine ⟨next, ?_, rfl, rfl, rfl, rfl,
+    hUniqueRaw, hOtherPreserved, hRawValueTrack⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
 /--
