@@ -10219,7 +10219,8 @@ def CanonicalFirstBlockDecodeAt
         (M.initialConfig input).tape (M.initialConfig input).head ∧
       checked.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       checked.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
-      checked.uniqueMarkerAt M .rawCursor readEnd.head ∧
+      checked.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
       checked.control.simulatedState = readEnd.control.simulatedState ∧
       checked.control.blockBuffer = readEnd.control.blockBuffer ∧
       checked.control.workHeadNegative = readEnd.control.workHeadNegative
@@ -10333,11 +10334,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
   have hCheckedWorkHeadUnique' :
       checked.uniqueMarkerAt M .workHead ((input.length : Int) + 1) := by
     simpa [hMarkerPosition] using hCheckedWorkHeadUnique
+  have hReadEndRawCursorAt :
+      readEnd.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    simpa [hReadEndHead] using hReadEndRawCursor
   have hCheckedRawCursorUnique :
-      checked.uniqueMarkerAt M .rawCursor readEnd.head :=
+      checked.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) :=
     VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
       (M := M) (before := readEnd) (after := checked)
-      .rawCursor readEnd.head hCheckedTape hReadEndRawCursor
+      .rawCursor ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int)
+      hCheckedTape hReadEndRawCursorAt
 
   have hReadEndInitialState :
       readEnd.control.simulatedState = (M.initialConfig input).state := by
