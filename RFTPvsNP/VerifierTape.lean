@@ -10028,6 +10028,45 @@ theorem NTM.oneTapeVerifier_run_from_input
   rw [NTM.oneTapeVerifier_run_simulation]
   rw [NTM.decodeVerifierConfiguration_initial]
 
+/-- Bounded structured runs compose, including runs that stop early. -/
+theorem VerifierConfiguration.run_add_eq
+    (M : NTM q g) (first second : Nat)
+    (cfg : VerifierConfiguration q g) :
+    VerifierConfiguration.run M (first + second) cfg =
+      VerifierConfiguration.run M second
+        (VerifierConfiguration.run M first cfg) := by
+  induction first generalizing cfg with
+  | zero => simp [VerifierConfiguration.run]
+  | succ n ih =>
+      have hCount : n + 1 + second = (n + second) + 1 := by omega
+      rw [hCount]
+      cases hStep : cfg.step M with
+      | none =>
+          have hStuck : ∀ k, VerifierConfiguration.run M k cfg = cfg := by
+            intro k
+            cases k <;> simp [VerifierConfiguration.run, hStep]
+          simp only [hStuck]
+      | some next =>
+          simp only [VerifierConfiguration.run, hStep]
+          exact ih next
+
+/-- Chain two bounded structured runs through a shared configuration. -/
+theorem VerifierConfiguration.run_chain
+    (M : NTM q g) {first second : Nat}
+    {start middle finish : VerifierConfiguration q g}
+    (hFirst : VerifierConfiguration.run M first start = middle)
+    (hSecond : VerifierConfiguration.run M second middle = finish) :
+    VerifierConfiguration.run M (first + second) start = finish := by
+  rw [VerifierConfiguration.run_add_eq, hFirst, hSecond]
+
+/-- A successful structured step is a bounded run of length one. -/
+theorem VerifierConfiguration.run_one_of_step
+    (M : NTM q g) {cfg next : VerifierConfiguration q g}
+    (hStep : cfg.step M = some next) :
+    VerifierConfiguration.run M 1 cfg = next := by
+  show VerifierConfiguration.run M (Nat.succ 0) cfg = next
+  simp [VerifierConfiguration.run, hStep]
+
 /--
 An accepted canonical certificate whose first symbol is `some action` enables
 the two one-tape steps that apply that action at the action-check
@@ -10042,6 +10081,22 @@ theorem VerifierConfiguration.decodedFirstAction_executes
           (M.flattenBitPathCertificate
             (M.encodePathCertificate (some action :: rest)))) = true) :
     ∃ checked pending after : VerifierConfiguration q g,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input
+              (M.flattenBitPathCertificate
+                (M.encodePathCertificate (some action :: rest)))).length +
+            input.length + 2 +
+          1 +
+          (input.length + 1) +
+          input.length * (2 * (input.length - 1) + 7) +
+          1 +
+          (input.length + 1) +
+          2 * NTMActionBitBlock.width q g +
+          (input.length + NTMActionBitBlock.width q g + 2))
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input
+            (M.flattenBitPathCertificate
+              (M.encodePathCertificate (some action :: rest))))) = checked ∧
       checked.control.phase = .checkCertificateAction ∧
       checked.step M = some pending ∧
       pending.step M = some after ∧
@@ -10054,10 +10109,11 @@ theorem VerifierConfiguration.decodedFirstAction_executes
   have hValid :=
     M.verifyEncodedInputWitness_firstAction_valid input action rest hVerify
   obtain ⟨_, _, _, _, _, _, readEnd, checked,
-      _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, hDecoded, _, hPhase, hHead, hState, hWork, hOrigin, hWorkHead,
-      _, hBuffer, _⟩ :=
+      hInitialRun, hSetStep, _, hReturnRun, _, _, hCopyRun, _, _, hEndStep,
+      _, hScanRun, _, _, _, _, _, _,
+      hReadRun, _, _, _, _, _, _, _, _, _,
+      _, _, hDecoded, hCheckRun, hPhase, hHead, hState, hWork, hOrigin,
+      hWorkHead, _, hBuffer, _⟩ :=
     VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
       M input (some action) rest
   have hHead' : checked.head = (input.length : Int) + 1 := by omega
@@ -10086,7 +10142,22 @@ theorem VerifierConfiguration.decodedFirstAction_executes
     fun position =>
       (hKeep₂ .origin (by decide) position).trans
         (hKeep₁ .origin (by decide) position)
-  refine ⟨checked, pending, after, hPhase, hStep₁, hStep₂, hPhase₂,
+  have hRun :=
+      (VerifierConfiguration.run_chain M
+        (VerifierConfiguration.run_chain M
+          (VerifierConfiguration.run_chain M
+            (VerifierConfiguration.run_chain M
+              (VerifierConfiguration.run_chain M
+                (VerifierConfiguration.run_chain M
+                  (VerifierConfiguration.run_chain M hInitialRun
+                    (VerifierConfiguration.run_one_of_step M hSetStep))
+                  hReturnRun)
+                hCopyRun)
+              (VerifierConfiguration.run_one_of_step M hEndStep))
+            hScanRun)
+          hReadRun)
+        hCheckRun)
+  refine ⟨checked, pending, after, hRun, hPhase, hStep₁, hStep₂, hPhase₂,
     hState₂.trans hState₁, ?_, ?_, ?_, ?_⟩
   · rw [hSame, hMove, hHead']
   · rw [← hHead', hWork₂]
@@ -10102,6 +10173,53 @@ theorem VerifierConfiguration.decodedFirstAction_executes
       unfold VerifierConfiguration.markerAt at hOther ⊢
       rw [hOriginTrack] at hOther
       exact hOther
+
+/--
+An accepted canonical certificate whose first symbol is `some action` drives
+the one-tape verifier from its initial configuration, in one bounded run,
+through the application of that action.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_executesFirstAction
+    (M : NTM q g) (input : Input)
+    (action : NTMAction q g) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))) = true) :
+    ∃ after : VerifierConfiguration q g,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input
+              (M.flattenBitPathCertificate
+                (M.encodePathCertificate (some action :: rest)))).length +
+            input.length + 2 +
+          1 +
+          (input.length + 1) +
+          input.length * (2 * (input.length - 1) + 7) +
+          1 +
+          (input.length + 1) +
+          2 * NTMActionBitBlock.width q g +
+          (input.length + NTMActionBitBlock.width q g + 2) +
+          1 + 1)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input
+            (M.flattenBitPathCertificate
+              (M.encodePathCertificate (some action :: rest))))) = after ∧
+      after.control.phase = .returnToWitnessCursor ∧
+      after.control.simulatedState = action.1 ∧
+      after.head = moveHead ((input.length : Int) + 1) action.2.2 ∧
+      (after.tape ((input.length : Int) + 1)).workValue M = action.2.1 ∧
+      after.uniqueMarkerAt M .workHead after.head ∧
+      after.uniqueMarkerAt M .origin ((input.length : Int) + 1) := by
+  obtain ⟨_, _, after, hRun, _, hStep₁, hStep₂, hRest⟩ :=
+    VerifierConfiguration.decodedFirstAction_executes
+      M input action rest hVerify
+  exact ⟨after,
+    VerifierConfiguration.run_chain M
+      (VerifierConfiguration.run_chain M hRun
+        (VerifierConfiguration.run_one_of_step M hStep₁))
+      (VerifierConfiguration.run_one_of_step M hStep₂),
+    hRest⟩
 
 end RFTPvsNP
 
