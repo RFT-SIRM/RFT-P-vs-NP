@@ -10592,6 +10592,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       checked.step M = some next ∧
       next.control.phase = VerifierPhase.returnToWitnessCursor ∧
       next.head = checked.head ∧
+      next.head = ((input.length + 1 : Nat) : Int) ∧
       (∀ position, next.tape position = checked.tape position) ∧
       next.control.simulatedState = checked.control.simulatedState ∧
       next.control.blockOffset.val = 0 ∧
@@ -10645,12 +10646,160 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       (M := M) (before := checked) (after := stopped)
       .rawCursor ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int)
       hStopTape hCheckedRawCursorUnique
+  have hStoppedHead :
+      stopped.head = ((input.length + 1 : Nat) : Int) :=
+    hStopHead.trans hCheckHead
   exact ⟨checked, stopped, hCanonicalAtResult, hStopStep, hReturnPhase',
-    hStopHead, hStopTape, hStopState, hStopOffset, hStopBuffer,
+    hStopHead, hStoppedHead, hStopTape, hStopState, hStopOffset, hStopBuffer,
     hStoppedRawCursorUnique⟩
 
 /--
-Decoding commutes with every bounded execution of the compiled DTM.
+The accepted first stop symbol is physically consumed, then the one-tape
+control head returns to the unique raw cursor and enters readCertificateBlock
+at the next fixed-width block. The composed segment has exactly
+|input| + blockWidth + 2 successful transitions: one stop-handling step,
+followed by the bounded rightward cursor scan.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificateStopAndReturnsToNextBlock
+    (M : NTM q g) (input : Input) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest)))) = true) :
+    ∃ (checked stopped nextRead : VerifierConfiguration q g),
+      CanonicalFirstBlockDecodeAt M input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate (none :: rest))) none checked ∧
+      checked.step M = some stopped ∧
+      VerifierConfiguration.run M
+        (input.length + NTMActionBitBlock.width q g + 2) checked = nextRead ∧
+      nextRead.control.phase = VerifierPhase.readCertificateBlock ∧
+      nextRead.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
+      nextRead.control.simulatedState = stopped.control.simulatedState ∧
+      nextRead.control.blockOffset.val = 0 ∧
+      (∀ bit, nextRead.control.blockBuffer bit = false) ∧
+      (∀ position,
+        (nextRead.tape position).hasMarker M .origin =
+          (stopped.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (nextRead.tape position).hasMarker M .workHead =
+          (stopped.tape position).hasMarker M .workHead) ∧
+      (∀ position,
+        (nextRead.tape position).rawValue = (stopped.tape position).rawValue) ∧
+      (∀ position,
+        (nextRead.tape position).workValue M =
+          (stopped.tape position).workValue M) ∧
+      (∀ i,
+        i < input.length + NTMActionBitBlock.width q g + 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next) := by
+  obtain ⟨checked, stopped, hCanonical, hStopStep, hReturnPhase,
+      hStopHead, hStoppedHead, hStopTape, hStopState, hStopOffset,
+      hStopBuffer, hStoppedRawCursorUnique⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificateStop
+      M input rest hVerify
+  let distance := input.length + NTMActionBitBlock.width q g
+  have hCursorPosition :
+      stopped.head + (distance : Int) =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    rw [hStoppedHead]
+    dsimp [distance]
+    push_cast
+    omega
+  have hStoppedRawCursorAtDistance :
+      stopped.uniqueMarkerAt M .rawCursor
+        (stopped.head + (distance : Int)) := by
+    rw [hCursorPosition]
+    exact hStoppedRawCursorUnique
+  obtain ⟨nextRead, hReturnRun, hReadPhase, hReadHead,
+      hReturnState, hReturnOffset, hReturnBuffer, hReturnSide,
+      hReturnPhases, hReturnRawCursorUnique, hReturnOrigin,
+      hReturnWorkHead, hReturnRawValue, hReturnWorkValue,
+      hReturnSteps⟩ :=
+    VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateBlock_of_uniqueRawCursor
+      M stopped distance hReturnPhase hStoppedRawCursorAtDistance
+  have hFirstRun :
+      VerifierConfiguration.run M 1 checked = stopped := by
+    simp [VerifierConfiguration.run, hStopStep]
+  have hFirstSteps :
+      ∀ i, i < 1 →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next := by
+    intro i hi
+    have hZero : i = 0 := by omega
+    subst i
+    exact ⟨stopped, by simpa [VerifierConfiguration.run] using hStopStep⟩
+  have hRunConcat :=
+    VerifierConfiguration.run_add_of_all_prefix_steps
+      M 1 (distance + 1) checked hFirstSteps
+  have hRun :
+      VerifierConfiguration.run M (distance + 2) checked = nextRead := by
+    calc
+      VerifierConfiguration.run M (distance + 2) checked =
+          VerifierConfiguration.run M (1 + (distance + 1)) checked := by
+            congr 1 <;> omega
+      _ = VerifierConfiguration.run M (distance + 1)
+            (VerifierConfiguration.run M 1 checked) := hRunConcat
+      _ = VerifierConfiguration.run M (distance + 1) stopped := by
+            rw [hFirstRun]
+      _ = nextRead := hReturnRun
+  have hAllSteps :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M checked stopped 1 (distance + 1)
+      hFirstRun hFirstSteps hReturnSteps
+  have hNextHead :
+      nextRead.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    calc
+      nextRead.head = stopped.head + (distance : Int) := hReadHead
+      _ = ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) :=
+        hCursorPosition
+  have hNextOffset : nextRead.control.blockOffset.val = 0 := by
+    simpa [hReturnOffset] using hStopOffset
+  have hNextBuffer : ∀ bit, nextRead.control.blockBuffer bit = false := by
+    intro bit
+    rw [hReturnBuffer]
+    exact hStopBuffer bit
+  simpa [distance, Nat.add_assoc] using
+    (show
+      ∃ (checked stopped nextRead : VerifierConfiguration q g),
+        CanonicalFirstBlockDecodeAt M input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest))) none checked ∧
+        checked.step M = some stopped ∧
+        VerifierConfiguration.run M (distance + 2) checked = nextRead ∧
+        nextRead.control.phase = VerifierPhase.readCertificateBlock ∧
+        nextRead.head =
+          ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+        nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
+        nextRead.control.simulatedState = stopped.control.simulatedState ∧
+        nextRead.control.blockOffset.val = 0 ∧
+        (∀ bit, nextRead.control.blockBuffer bit = false) ∧
+        (∀ position,
+          (nextRead.tape position).hasMarker M .origin =
+            (stopped.tape position).hasMarker M .origin) ∧
+        (∀ position,
+          (nextRead.tape position).hasMarker M .workHead =
+            (stopped.tape position).hasMarker M .workHead) ∧
+        (∀ position,
+          (nextRead.tape position).rawValue = (stopped.tape position).rawValue) ∧
+        (∀ position,
+          (nextRead.tape position).workValue M =
+            (stopped.tape position).workValue M) ∧
+        (∀ i, i < distance + 2 →
+          ∃ next,
+            (VerifierConfiguration.run M i checked).step M = some next) := by
+      refine ⟨checked, stopped, nextRead, hCanonical, hStopStep,
+        hRun, hReadPhase, hNextHead, hReturnRawCursorUnique,
+        hReturnState, hNextOffset, hNextBuffer, hReturnOrigin,
+        hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
+      intro i hi
+      exact hAllSteps i hi)
+
+
 This isolates the remaining correctness obligation to the structured
 finite-control program itself.
 -/
