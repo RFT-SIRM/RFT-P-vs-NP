@@ -199,7 +199,7 @@ theorem NTM.certificateStep_none_valid (M : NTM q g)
     | nil =>
         have hEq : cfg = next := by
           simpa [NTM.certificateStep, hTerminal, hChoices] using hStep
-        exact ⟨hEq.symm, Or.inr (Or.inr hChoices)⟩
+        exact ⟨hEq.symm, Or.inr (Or.inr rfl)⟩
     | cons first rest =>
         simp [NTM.certificateStep, hTerminal, hChoices] at hStep
 
@@ -225,28 +225,6 @@ theorem NTM.replayPathCertificate_cons_none_valid (M : NTM q g)
       simp [hStep] at hReplay
   | some next =>
       exact (M.certificateStep_none_valid cfg next hStep).2
-
-/--
-A typed path certificate beginning with a stop symbol can replay only when
-the initial NTM configuration is accepting, rejecting, or transitionless.
--/
-theorem NTM.verifyPathCertificate_firstStop_valid
-    (M : NTM q g) (input : Input)
-    (rest : NTMPathCertificate q g)
-    (hVerify :
-      M.verifyPathCertificate input (none :: rest) = true) :
-    (M.initialConfig input).state = M.acceptingState ∨
-      (M.initialConfig input).state = M.rejectingState ∨
-      M.transition (M.initialConfig input).state
-        ((M.initialConfig input).tape (M.initialConfig input).head) = [] := by
-  unfold NTM.verifyPathCertificate at hVerify
-  cases hReplay :
-      M.replayPathCertificate (M.initialConfig input) (none :: rest) with
-  | none =>
-      simp [hReplay] at hVerify
-  | some final =>
-      exact M.replayPathCertificate_cons_none_valid
-        (M.initialConfig input) rest final hReplay
 
 /--
 A successfully replayed certificate yields a genuine NTM path.
@@ -306,6 +284,28 @@ def NTM.verifyPathCertificate (M : NTM q g)
   match M.replayPathCertificate (M.initialConfig input) certificate with
   | none => false
   | some final => decide (final.state = M.acceptingState)
+
+/--
+A typed path certificate beginning with a stop symbol can replay only when
+the initial NTM configuration is accepting, rejecting, or transitionless.
+-/
+theorem NTM.verifyPathCertificate_firstStop_valid
+    (M : NTM q g) (input : Input)
+    (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyPathCertificate input (none :: rest) = true) :
+    (M.initialConfig input).state = M.acceptingState ∨
+      (M.initialConfig input).state = M.rejectingState ∨
+      M.transition (M.initialConfig input).state
+        ((M.initialConfig input).tape (M.initialConfig input).head) = [] := by
+  unfold NTM.verifyPathCertificate at hVerify
+  cases hReplay :
+      M.replayPathCertificate (M.initialConfig input) (none :: rest) with
+  | none =>
+      simp [hReplay] at hVerify
+  | some final =>
+      exact M.replayPathCertificate_cons_none_valid
+        (M.initialConfig input) rest final hReplay
 
 /--
 An input has an accepting NTM path of exactly the given length iff it has
