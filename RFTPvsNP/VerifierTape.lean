@@ -7536,10 +7536,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
         simpa [Int.zero_add] using hNoCursor i hiPositive hiBound)
   have hCopiedPristine :
       VerifierControlState.initialBlockAccumulator M copied.control := by
-    rw [← hReturnRun]
-    exact VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
-      M (input.length + 1) initialized hInitializedPristine hReturnSteps
-      (by simp [VerifierPhase.beforeFirstCertificateRead, hCopyPhase])
+    have hCopyPhaseOnRun :
+        VerifierPhase.beforeFirstCertificateRead
+          (VerifierConfiguration.run M (input.length + 1) initialized).control.phase := by
+      rw [hReturnRun]
+      simp [VerifierPhase.beforeFirstCertificateRead, hCopyPhase]
+    have hPristineRun :=
+      VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+        M (input.length + 1) initialized hInitializedPristine
+        hReturnSteps hCopyPhaseOnRun
+    rw [hReturnRun] at hPristineRun
+    exact hPristineRun
   have hPrefixEndCopied :
       VerifierTapeSymbol.hasMarker M
         (copied.tape (input.length : Int)) .prefixEnd = true := by
@@ -7862,11 +7869,18 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       simpa [tailLength] using hListSteps i hIndex
     have hAfterCopyPristine :
         VerifierControlState.initialBlockAccumulator M afterCopy.control := by
-      rw [← hAfterCopyRun]
-      exact VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
-        M (input.length * (2 * (input.length - 1) + 7))
-        copied hCopiedPristine hAfterCopySteps
-        (by simp [VerifierPhase.beforeFirstCertificateRead, hListPhase])
+      have hListPhaseOnRun :
+          VerifierPhase.beforeFirstCertificateRead
+            (VerifierConfiguration.run M
+              (input.length * (2 * (input.length - 1) + 7)) copied).control.phase := by
+        rw [hAfterCopyRun]
+        simp [VerifierPhase.beforeFirstCertificateRead, hListPhase]
+      have hPristineRun :=
+        VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+          M (input.length * (2 * (input.length - 1) + 7))
+          copied hCopiedPristine hAfterCopySteps hListPhaseOnRun
+      rw [hAfterCopyRun] at hPristineRun
+      exact hPristineRun
     have hAfterCopyHead :
         afterCopy.head = (input.length : Int) := by
       simpa using hListHead
@@ -8297,13 +8311,12 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       readStart.control bits (by simpa [width] using hCapacity)
 
   have hStartPosition :
-      ∀ i, start + (i : Int) =
+      ∀ (i : Nat), start + (i : Int) =
         ((2 * input.length + 1 + i : Nat) : Int) := by
     intro i
     dsimp [start]
-    exact_mod_cast
-      (show 2 * input.length + 1 + i =
-        2 * input.length + 1 + i from rfl)
+    push_cast
+    omega
 
   have hRawBits :
       ∀ i, i < bits.length →
