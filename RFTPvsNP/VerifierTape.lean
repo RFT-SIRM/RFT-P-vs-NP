@@ -1177,6 +1177,104 @@ def NTM.verifierControlProgram (M : NTM q g) :
     | .accept => none
     | .reject => none
 
+/-- Phases strictly before the first raw witness bit is read. -/
+def VerifierPhase.beforeFirstCertificateRead
+    (phase : VerifierPhase) : Prop :=
+  phase = .initializeInput ∨
+    phase = .scanInputEnd ∨
+    phase = .returnToPrefix ∨
+    phase = .locateDelimiter ∨
+    phase = .setDataOrigin ∨
+    phase = .returnToPrefixCursor ∨
+    phase = .copyInput ∨
+    phase = .advancePrefixCursor ∨
+    phase = .seekDataCursor ∨
+    phase = .copyDataBit ∨
+    phase = .advanceDataCursor ∨
+    phase = .seekDataCursorForWitness
+
+/--
+The block accumulator remains at its initial state before the first
+certificate bit is read: simulated NTM state unchanged, zero block offset,
+empty buffer, and the work-head side flag unset.
+-/
+def VerifierControlState.initialBlockAccumulator
+    (M : NTM q g) (control : VerifierControlState q g) : Prop :=
+  control.simulatedState = M.initialState ∧
+  control.blockOffset = 0 ∧
+  control.blockBuffer = (fun _ => false) ∧
+  control.workHeadNegative = false
+
+/--
+Every successful transition of the finite-control program before its first
+certificate read preserves the initial block accumulator. Rejecting control
+records also satisfy the accumulator fields because they are derived from
+the canonical initial record.
+-/
+theorem NTM.verifierControlProgram_preserves_initialBlockAccumulator
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (nextControl : VerifierControlState q g)
+    (writtenSymbol : VerifierTapeSymbol g) (movement : Move)
+    (hPhase :
+      VerifierPhase.beforeFirstCertificateRead control.phase)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M control)
+    (hProgram :
+      M.verifierControlProgram control symbol =
+        some (nextControl, writtenSymbol, movement)) :
+    VerifierControlState.initialBlockAccumulator M nextControl := by
+  rcases hPristine with ⟨hState, hOffset, hBuffer, hSide⟩
+  rcases hPhase with hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
+      | hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
+  all_goals
+    simp only [NTM.verifierControlProgram, hPhase] at hProgram
+    repeat' first
+      | split at hProgram
+    all_goals
+      first
+      | have hNextControl :=
+          congrArg Prod.fst (Option.some.inj hProgram)
+        cases hNextControl
+        simp [VerifierControlState.initialBlockAccumulator,
+          VerifierControlState.rejecting, VerifierControlState.initial,
+          hState, hOffset, hBuffer, hSide]
+      | simp at hProgram
+
+/--
+After the first certificate-read phase has been entered, the control program
+can never return to any input-preparation or witness-cursor setup phase.
+-/
+theorem NTM.verifierControlProgram_afterFirstCertificateRead_neverBefore
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (nextControl : VerifierControlState q g)
+    (writtenSymbol : VerifierTapeSymbol g) (movement : Move)
+    (hAfter :
+      ¬ VerifierPhase.beforeFirstCertificateRead control.phase)
+    (hProgram :
+      M.verifierControlProgram control symbol =
+        some (nextControl, writtenSymbol, movement)) :
+    ¬ VerifierPhase.beforeFirstCertificateRead nextControl.phase := by
+  cases hPhase : control.phase <;>
+    simp_all [VerifierPhase.beforeFirstCertificateRead]
+  all_goals
+    simp only [NTM.verifierControlProgram, hPhase] at hProgram
+    repeat' first
+      | split at hProgram
+    all_goals
+      first
+      | have hNextControl :=
+          congrArg Prod.fst (Option.some.inj hProgram)
+        have hNextPhase :=
+          congrArg VerifierControlState.phase hNextControl
+        rw [← hNextPhase]
+        simp [hPhase, VerifierPhase.beforeFirstCertificateRead,
+          VerifierControlState.rejecting,
+          VerifierControlState.accepting,
+          VerifierControlState.initial]
+      | simp at hProgram
+
 /-- The selected one-tape DTM obtained from the finite NTM verifier program. -/
 noncomputable def NTM.oneTapeVerifier (M : NTM q g) :
     DTM (VerifierControlState.count q g) (VerifierTapeAlphabetSize g) :=
@@ -1223,6 +1321,81 @@ def VerifierConfiguration.step (M : NTM q g)
           head := moveHead cfg.head movement
           tape := fun position =>
             if position = cfg.head then writtenSymbol else cfg.tape position }
+
+/--
+A successful structured machine step preserves the initial block accumulator
+whenever the current control phase is strictly before the first certificate
+read. The control-program lemma supplies the finite-control part; the tape
+write and head movement are irrelevant to these fields.
+-/
+theorem VerifierConfiguration.step_preserves_initialBlockAccumulator
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hPhase :
+      VerifierPhase.beforeFirstCertificateRead cfg.control.phase)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control)
+    (hStep : cfg.step M = some next) :
+    VerifierControlState.initialBlockAccumulator M next.control := by
+  cases hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none =>
+      simp [VerifierConfiguration.step, hProgram] at hStep
+  | some action =>
+      rcases action with ⟨nextControl, writtenSymbol, movement⟩
+      have hProgramExact :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (nextControl, writtenSymbol, movement) := hProgram
+      have hFields :=
+        M.verifierControlProgram_preserves_initialBlockAccumulator
+          cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
+          hPhase hPristine hProgramExact
+      have hStructuredStep :
+          some
+            ({ control := nextControl
+               head := moveHead cfg.head movement
+               tape := fun position =>
+                 if position = cfg.head then writtenSymbol else cfg.tape position } :
+              VerifierConfiguration q g) = some next := by
+        simpa [VerifierConfiguration.step, hProgramExact] using hStep
+      have hConfig := Option.some.inj hStructuredStep
+      have hControl := congrArg VerifierConfiguration.control hConfig
+      rw [← hControl]
+      exact hFields
+
+/--
+A successful structured machine step cannot return to an input-preparation
+phase once the first certificate-read phase has been reached.
+-/
+theorem VerifierConfiguration.step_afterFirstCertificateRead_neverBefore
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hAfter :
+      ¬ VerifierPhase.beforeFirstCertificateRead cfg.control.phase)
+    (hStep : cfg.step M = some next) :
+    ¬ VerifierPhase.beforeFirstCertificateRead next.control.phase := by
+  cases hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none =>
+      simp [VerifierConfiguration.step, hProgram] at hStep
+  | some action =>
+      rcases action with ⟨nextControl, writtenSymbol, movement⟩
+      have hProgramExact :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (nextControl, writtenSymbol, movement) := hProgram
+      have hNotBefore :=
+        M.verifierControlProgram_afterFirstCertificateRead_neverBefore
+          cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
+          hAfter hProgramExact
+      have hConfig :
+          ({ control := nextControl
+             head := moveHead cfg.head movement
+             tape := fun position =>
+               if position = cfg.head then writtenSymbol else cfg.tape position } :
+              VerifierConfiguration q g) = next := by
+        apply Option.some.inj
+        simpa [VerifierConfiguration.step, hProgramExact] using hStep
+      have hControl := congrArg VerifierConfiguration.control hConfig
+      rw [← hControl]
+      exact hNotBefore
 
 /--
 The three core physical markers have unique tape positions. The witness
@@ -3116,6 +3289,159 @@ def VerifierConfiguration.run (M : NTM q g) :
 
 
 /--
+A bounded structured run preserves the initial block accumulator when every
+executed configuration remains in a phase strictly before the first
+certificate read. The explicit successful-step premise prevents the
+bounded-run convention from silently stuttering after a missing transition.
+-/
+theorem VerifierConfiguration.run_preserves_initialBlockAccumulator
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control)
+    (hPhases : ∀ i, i < steps →
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M i cfg).control.phase)
+    (hSteps : ∀ i, i < steps →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next) :
+    VerifierControlState.initialBlockAccumulator M
+      (VerifierConfiguration.run M steps cfg).control := by
+  induction steps generalizing cfg with
+  | zero =>
+      exact hPristine
+  | succ steps ih =>
+      have hPhaseZero :
+          VerifierPhase.beforeFirstCertificateRead cfg.control.phase := by
+        simpa [VerifierConfiguration.run] using
+          hPhases 0 (by omega)
+      obtain ⟨next, hFirst⟩ := hSteps 0 (by omega)
+      have hConfigStep : cfg.step M = some next := by
+        simpa [VerifierConfiguration.run] using hFirst
+      have hNextPristine :=
+        VerifierConfiguration.step_preserves_initialBlockAccumulator
+          M cfg next hPhaseZero hPristine hConfigStep
+      have hRunIndex (i : Nat) :
+          VerifierConfiguration.run M (i + 1) cfg =
+            VerifierConfiguration.run M i next := by
+        simp [VerifierConfiguration.run, hConfigStep]
+      have hTailPhases : ∀ i, i < steps →
+          VerifierPhase.beforeFirstCertificateRead
+            (VerifierConfiguration.run M i next).control.phase := by
+        intro i hi
+        have hPhase := hPhases (i + 1) (by omega)
+        rw [hRunIndex i] at hPhase
+        exact hPhase
+      have hTailSteps : ∀ i, i < steps →
+          ∃ later,
+            (VerifierConfiguration.run M i next).step M = some later := by
+        intro i hi
+        obtain ⟨later, hLater⟩ := hSteps (i + 1) (by omega)
+        rw [hRunIndex i] at hLater
+        exact ⟨later, hLater⟩
+      have hRun :
+          VerifierConfiguration.run M (Nat.succ steps) cfg =
+            VerifierConfiguration.run M steps next := by
+        simpa using hRunIndex steps
+      rw [hRun]
+      exact ih next hNextPristine hTailPhases hTailSteps
+
+/--
+If a bounded run has a successful transition at every intermediate index and
+ends in a phase strictly before the first certificate read, then every
+configuration in that run was also before the first certificate read.
+Once the control has entered the post-read phases, no successful transition
+can return to an input-preparation phase.
+-/
+theorem VerifierConfiguration.run_beforeFirstCertificateRead_of_final
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hSteps : ∀ i, i < steps →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next)
+    (hFinal :
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M steps cfg).control.phase) :
+    ∀ i, i ≤ steps →
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M i cfg).control.phase := by
+  induction steps generalizing cfg with
+  | zero =>
+      intro i hi
+      have hIndex : i = 0 := by omega
+      subst i
+      simpa [VerifierConfiguration.run] using hFinal
+  | succ steps ih =>
+      obtain ⟨next, hFirst⟩ := hSteps 0 (by omega)
+      have hFirstStep : cfg.step M = some next := by
+        simpa [VerifierConfiguration.run] using hFirst
+      have hTailSteps : ∀ i, i < steps →
+          ∃ later,
+            (VerifierConfiguration.run M i next).step M = some later := by
+        intro i hi
+        obtain ⟨later, hLater⟩ := hSteps (i + 1) (by omega)
+        have hRun :
+            VerifierConfiguration.run M (i + 1) cfg =
+              VerifierConfiguration.run M i next := by
+          simp [VerifierConfiguration.run, hFirstStep]
+        rw [hRun] at hLater
+        exact ⟨later, hLater⟩
+      have hRunTail :
+          VerifierConfiguration.run M (Nat.succ steps) cfg =
+            VerifierConfiguration.run M steps next := by
+        simp [VerifierConfiguration.run, hFirstStep]
+      have hFinalTail :
+          VerifierPhase.beforeFirstCertificateRead
+            (VerifierConfiguration.run M steps next).control.phase := by
+        rw [← hRunTail]
+        exact hFinal
+      have hTail := ih next hTailSteps hFinalTail
+      have hNextBefore := hTail 0 (by omega)
+      have hCfgBefore :
+          VerifierPhase.beforeFirstCertificateRead cfg.control.phase := by
+        by_contra hNot
+        have hAfterStep :=
+          VerifierConfiguration.step_afterFirstCertificateRead_neverBefore
+            M cfg next hNot hFirstStep
+        exact hAfterStep hNextBefore
+      intro i hi
+      cases i with
+      | zero =>
+          exact hCfgBefore
+      | succ i =>
+          have hRun :
+              VerifierConfiguration.run M (i + 1) cfg =
+                VerifierConfiguration.run M i next := by
+            simp [VerifierConfiguration.run, hFirstStep]
+          rw [hRun]
+          exact hTail i (by omega)
+
+/--
+A bounded successful run that starts with a pristine block accumulator and
+ends before the first certificate read preserves that accumulator throughout.
+The endpoint phase condition supplies the intermediate pre-read phase
+invariant via the one-way phase boundary above.
+-/
+theorem VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control)
+    (hSteps : ∀ i, i < steps →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next)
+    (hFinal :
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M steps cfg).control.phase) :
+    VerifierControlState.initialBlockAccumulator M
+      (VerifierConfiguration.run M steps cfg).control := by
+  have hAllPhases :=
+    VerifierConfiguration.run_beforeFirstCertificateRead_of_final
+      M steps cfg hSteps hFinal
+  apply VerifierConfiguration.run_preserves_initialBlockAccumulator
+    M steps cfg hPristine
+  · intro i hi
+    exact hAllPhases i (by omega)
+  · exact hSteps
+
+/--
 One raw witness bit is read and the raw cursor is restored on the next cell.
 The two transitions preserve the raw value at every position and every
 non-raw marker, while carrying the updated block buffer and offset unchanged
@@ -4372,6 +4698,9 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
       VerifierConfiguration.run M (distance + 1) cfg = final ∧
       final.control.phase = .readCertificateBlock ∧
       final.head = start + (distance : Int) ∧
+      (∀ i, i ≤ distance →
+        (VerifierConfiguration.run M i cfg).control.phase =
+          VerifierPhase.seekDataCursorForWitness) ∧
       final.uniqueMarkerAt M .rawCursor (start + (distance : Int)) ∧
       (∀ position,
         (final.tape position).hasMarker M .dataCursor = false) ∧
@@ -4416,11 +4745,15 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
       have hRawUniqueAtStart :
           next.uniqueMarkerAt M .rawCursor (start + (0 : Int)) := by
         simpa [hHead] using hRawUnique
-      refine ⟨next, ?_, hNextPhase, ?_, hRawUniqueAtStart,
+      refine ⟨next, ?_, hNextPhase, ?_, ?_, hRawUniqueAtStart,
         hDataGone, hOriginPreserved, hWorkHeadPreserved, ?_,
         hRawValuePreserved⟩
       · exact hRun
       · simpa [hHead] using hNextHead
+      · intro i hi
+        have hIndex : i = 0 := by omega
+        subst i
+        simpa [VerifierConfiguration.run] using hPhase
       · intro i hi
         cases i with
         | zero =>
@@ -4501,8 +4834,9 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         intro position
         simpa [next] using hRawCursorAbsent position
       obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
-          hTailRawUnique, hFinalDataGone, hTailOriginPreserved,
-          hTailWorkHeadPreserved, hTailSteps, hTailRawValuePreserved⟩ :=
+          hTailPhases, hTailRawUnique, hFinalDataGone,
+          hTailOriginPreserved, hTailWorkHeadPreserved,
+          hTailSteps, hTailRawValuePreserved⟩ :=
         ih next (start + 1) hNextPhase hNextHead
           hDataCursorNext hNoDataCursorNext hRawCursorAbsentNext
       have hRunStep :
@@ -4561,14 +4895,66 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
               (next.tape position).rawValue :=
             hTailRawValuePreserved position
           _ = (cfg.tape position).rawValue := rfl
-      refine ⟨final, ?_, hFinalPhase, ?_, hFinalRawUnique,
-        hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
-        hSteps, hFinalRawValuePreserved⟩
+      have hPrefixPhases :
+          ∀ i, i ≤ Nat.succ distance →
+            (VerifierConfiguration.run M i cfg).control.phase =
+              VerifierPhase.seekDataCursorForWitness := by
+        intro i hi
+        cases i with
+        | zero =>
+            simpa [VerifierConfiguration.run] using hPhase
+        | succ i =>
+            have hIndex : i ≤ distance := by omega
+            have hRun :
+                VerifierConfiguration.run M (i + 1) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            rw [hRun]
+            exact hTailPhases i hIndex
+      refine ⟨final, ?_, hFinalPhase, ?_, hPrefixPhases,
+        hFinalRawUnique, hFinalDataGone, hFinalOriginPreserved,
+        hFinalWorkHeadPreserved, hSteps, hFinalRawValuePreserved⟩
       · rw [hRunStep]
         exact hRunTail
       · calc
           final.head = (start + 1) + (distance : Int) := hFinalHead
           _ = start + (Nat.succ distance : Int) := by omega
+
+/--
+Reading the raw cursor through the seekDataCursorForWitness scan preserves
+the initial block accumulator all the way to the first
+.readCertificateBlock configuration.
+-/
+theorem VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBlockAccumulator
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (distance : Nat)
+    (hPhase : cfg.control.phase = .seekDataCursorForWitness)
+    (hHead : cfg.head = start)
+    (hDataCursor :
+      cfg.uniqueMarkerAt M .dataCursor (start + (distance : Int)))
+    (hNoDataCursor : ∀ i, i < distance →
+      (cfg.tape (start + (i : Int))).hasMarker M .dataCursor = false)
+    (hRawCursorAbsent : ∀ position,
+      (cfg.tape position).hasMarker M .rawCursor = false)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control) :
+    VerifierControlState.initialBlockAccumulator M
+      (VerifierConfiguration.run M (distance + 1) cfg).control := by
+  obtain ⟨final, hRun, hFinalPhase, hFinalHead, hPrefixPhases,
+      hRawUnique, hDataGone, hOriginPreserved, hWorkHeadPreserved,
+      hSteps, hRawValuePreserved⟩ :=
+    VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
+      M cfg start distance hPhase hHead hDataCursor
+      hNoDataCursor hRawCursorAbsent
+  have hAllPhases : ∀ i, i < distance + 1 →
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M i cfg).control.phase := by
+    intro i hi
+    have hBound : i ≤ distance := by omega
+    simpa [VerifierPhase.beforeFirstCertificateRead,
+      hPrefixPhases i hBound]
+  exact VerifierConfiguration.run_preserves_initialBlockAccumulator
+    M (distance + 1) cfg hPristine hAllPhases hSteps
 
 /--
 One complete nonterminal .copyInput cycle copies one raw instance bit to the
@@ -6380,7 +6766,10 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
         start + Int.ofNat prefixLength + 1 ∧
       VerifierTapeSymbol.hasMarker M
         ((VerifierConfiguration.run M (prefixLength + 1) cfg).tape
-          (start + (prefixLength : Int))) .prefixEnd = true := by
+          (start + (prefixLength : Int))) .prefixEnd = true ∧
+      (∀ i, i < prefixLength + 1 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
   induction prefixLength generalizing cfg start with
   | zero =>
       have hDelimiterAtHead :
@@ -6401,11 +6790,16 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
       · simp [VerifierConfiguration.run, hStep, next]
       constructor
       · simp [VerifierConfiguration.run, hStep, next, hHead, moveHead]
+      constructor
       · simp [VerifierConfiguration.run, hStep, next, delimiter, hHead,
           moveHead, VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.updateCell,
           VerifierTapeSymbol.toCell, VerifierTapeCell.markPrefixEnd,
           VerifierTapeCell.setMarker, VerifierTapeCell.hasMarker,
           VerifierMarker.position]
+      · intro i hi
+        have hIndex : i = 0 := by omega
+        subst i
+        exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
   | succ prefixLength ih =>
       have hTrueAtHead :
           (cfg.tape cfg.head).rawValue = some true := by
@@ -6458,22 +6852,41 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
           VerifierConfiguration.run M (Nat.succ prefixLength + 1) cfg =
             VerifierConfiguration.run M (prefixLength + 1) next := by
         simp [VerifierConfiguration.run, hStep]
-      have hResult :=
-        ih next (start + 1) hNextPhase hNextHead hPrefixNext hDelimiterNext
+      rcases ih next (start + 1) hNextPhase hNextHead
+          hPrefixNext hDelimiterNext with
+        ⟨hTailPhase, hTailHead, hTailPrefixEnd, hTailSteps⟩
+      have hSteps : ∀ i, i < Nat.succ prefixLength + 1 →
+          ∃ later,
+            (VerifierConfiguration.run M i cfg).step M = some later := by
+        intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            have hiTail : i < prefixLength + 1 := by omega
+            obtain ⟨later, hLater⟩ := hTailSteps i hiTail
+            have hRun :
+                VerifierConfiguration.run M (Nat.succ i) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            refine ⟨later, ?_⟩
+            rw [hRun]
+            exact hLater
       have hNatCast :
           Int.ofNat (Nat.succ prefixLength) =
             Int.ofNat prefixLength + 1 := by
         rfl
       constructor
-      · simpa [hRun] using hResult.1
+      · simpa [hRun] using hTailPhase
       constructor
       · rw [hRun]
         calc
           (VerifierConfiguration.run M (prefixLength + 1) next).head =
-              (start + 1) + Int.ofNat prefixLength + 1 := hResult.2.1
+              (start + 1) + Int.ofNat prefixLength + 1 := hTailHead
           _ = start + (Int.ofNat prefixLength + 1) + 1 := by ring
           _ = start + Int.ofNat (Nat.succ prefixLength) + 1 := by
             rw [← hNatCast]
+      constructor
       · rw [hRun]
         have hMarkerPosition :
             start + ((prefixLength + 1 : Nat) : Int) =
@@ -6483,7 +6896,8 @@ theorem VerifierConfiguration.run_locateDelimiter_reaches_setDataOrigin
           rw [hNatCast]
           ring
         rw [hMarkerPosition]
-        exact hResult.2.2
+        exact hTailPrefixEnd
+      · exact hSteps
 
 /--
 The canonical one-string input/witness encoding reaches .setDataOrigin
@@ -6512,7 +6926,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
         (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
       final.uniqueMarkerAt M .prefixCursor 0 ∧
-      final.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+      final.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      (∀ i, i < 2 * (encodeInputWitness input witness).length +
+          input.length + 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i
+            (VerifierConfiguration.initial M
+              (encodeInputWitness input witness))).step M = some next) := by
   let encoded := encodeInputWitness input witness
   let first : Bool := decide (0 < input.length)
   let suffix : List Bool := encoded.drop 1
@@ -6743,6 +7163,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     VerifierConfiguration.run_add_of_all_prefix_steps
       M initialSteps delimiterSteps
       (VerifierConfiguration.initial M encoded) hInitialStepsEncoded
+  have hDelimiterSteps :
+      ∀ i, i < delimiterSteps →
+        ∃ next,
+          (VerifierConfiguration.run M i atDelimiter).step M = some next := by
+    simpa [delimiterSteps] using hDelimiterRun.2.2.2
+  have hAllSteps :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M (VerifierConfiguration.initial M encoded) atDelimiter
+      initialSteps delimiterSteps hInitialRunEncoded
+      hInitialStepsEncoded hDelimiterSteps
   have hRunToSetDataOrigin :
       VerifierConfiguration.run M (initialSteps + delimiterSteps)
         (VerifierConfiguration.initial M encoded) =
@@ -6761,6 +7191,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     dsimp [initialSteps, delimiterSteps]
     rw [hSuffixLength]
     omega
+  have hFinalSteps :
+      ∀ i, i < 2 * encoded.length + input.length + 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i
+            (VerifierConfiguration.initial M encoded)).step M = some next := by
+    intro i hi
+    have hBound : i < initialSteps + delimiterSteps := by
+      rw [hCount]
+      exact hi
+    exact hAllSteps i hBound
   let final :=
     VerifierConfiguration.run M delimiterSteps atDelimiter
   have hFinalRun :
@@ -6795,7 +7235,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     change VerifierTapeSymbol.hasMarker M
       ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape
         (input.length : Int)) .prefixEnd = true
-    simpa [Int.zero_add] using hDelimiterRun.2.2
+    simpa [Int.zero_add] using hDelimiterRun.2.2.1
   have hFinalCursor :
       VerifierTapeSymbol.hasMarker M (final.tape 0) .prefixCursor = true := by
     change VerifierTapeSymbol.hasMarker M
@@ -6860,7 +7300,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       exact hPrefixEndUniqueAtDelimiter position hMarker
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
     hFinalPrefixEnd, hFinalCursor, hFinalNoCursor, hFinalRawSuffix,
-    hFinalUniquePrefixCursor, hFinalUniquePrefixEnd⟩
+    hFinalUniquePrefixCursor, hFinalUniquePrefixEnd,
+    (by simpa [encoded] using hFinalSteps)⟩
 
 /--
 The canonical encoded input/witness execution reaches .setDataOrigin with
@@ -6896,7 +7337,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
         (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
       next.uniqueMarkerAt M .prefixCursor 0 ∧
-      next.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+      next.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      VerifierControlState.initialBlockAccumulator M next.control := by
   obtain ⟨reached, hReach⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
@@ -6904,7 +7346,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   rcases hRest with ⟨hAbsent, hRest⟩
   rcases hRest with ⟨hPrefixEndReached, hRest⟩
   rcases hRest with ⟨hCursorReached, hNoCursorReached, hRawSuffixReached,
-    hPrefixCursorUniqueReached, hPrefixEndUniqueReached⟩
+    hPrefixCursorUniqueReached, hPrefixEndUniqueReached, hInitialSteps⟩
   rcases hPrefixCursorUniqueReached with ⟨_, hPrefixCursorUniqueAtReached⟩
   rcases hPrefixEndUniqueReached with ⟨_, hPrefixEndUniqueAtReached⟩
   change
@@ -6921,6 +7363,30 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
       hRawCursorAbsent
+  have hInitialPristine :
+      VerifierControlState.initialBlockAccumulator M
+        (VerifierConfiguration.initial M (encodeInputWitness input witness)).control := by
+    simp [VerifierConfiguration.initial,
+      VerifierControlState.initialBlockAccumulator,
+      VerifierControlState.initial]
+  have hReachBeforeRead :
+      VerifierPhase.beforeFirstCertificateRead reached.control.phase := by
+    simp [VerifierPhase.beforeFirstCertificateRead, hPhase]
+  have hReachedPristine :
+      VerifierControlState.initialBlockAccumulator M reached.control := by
+    rw [← hRun]
+    exact VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+      M (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+      (VerifierConfiguration.initial M (encodeInputWitness input witness))
+      hInitialPristine hInitialSteps (by
+        rw [hRun]
+        exact hReachBeforeRead)
+  have hInitializedPristine :=
+    VerifierConfiguration.step_preserves_initialBlockAccumulator
+      M reached next
+      (by simp [VerifierPhase.beforeFirstCertificateRead, hPhase])
+      hReachedPristine hStep
   have hNextHeadInput : next.head = (input.length : Int) := by
     calc
       next.head = moveHead reached.head .left := hNextHead
@@ -7010,7 +7476,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
     hNextPhase, hNextHeadInput, ?_, ?_, ?_, hRawCursorTrack,
     hPrefixEndNext, hCursorNext, hNoCursorNext, ?_, hNextCursorUnique,
-    hNextPrefixEndUnique⟩
+    hNextPrefixEndUnique, hInitializedPristine⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
@@ -7048,7 +7514,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       copied.uniqueMarkerAt M .prefixCursor 0 ∧
       copied.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       (∀ position,
-        (copied.tape position).hasMarker M .rawCursor = false) := by
+        (copied.tape position).hasMarker M .rawCursor = false) ∧
+      VerifierControlState.initialBlockAccumulator M copied.control := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
       hSetStep, hReturnPhase, hReturnHead,
       ⟨hOriginAt, hOriginUnique⟩,
@@ -7056,7 +7523,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       ⟨hWorkHeadAt, hWorkHeadUnique⟩,
       hRawCursorAbsent, hPrefixEndInitialized, hCursorAtZero, hNoCursor,
       hRawSuffixInitialized, hCursorUniqueInitialized,
-      hPrefixEndUniqueInitialized⟩ :=
+      hPrefixEndUniqueInitialized, hInitializedPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
@@ -7067,6 +7534,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       (by
         intro i hiPositive hiBound
         simpa [Int.zero_add] using hNoCursor i hiPositive hiBound)
+  have hCopiedPristine :
+      VerifierControlState.initialBlockAccumulator M copied.control := by
+    have hCopyPhaseOnRun :
+        VerifierPhase.beforeFirstCertificateRead
+          (VerifierConfiguration.run M (input.length + 1) initialized).control.phase := by
+      rw [hReturnRun]
+      simp [VerifierPhase.beforeFirstCertificateRead, hCopyPhase]
+    have hPristineRun :=
+      VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+        M (input.length + 1) initialized hInitializedPristine
+        hReturnSteps hCopyPhaseOnRun
+    rw [hReturnRun] at hPristineRun
+    exact hPristineRun
   have hPrefixEndCopied :
       VerifierTapeSymbol.hasMarker M
         (copied.tape (input.length : Int)) .prefixEnd = true := by
@@ -7113,7 +7593,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
     hTapePreserved, hRawSuffixCopied,
     hCopiedCursorUnique, hCopiedPrefixEndUnique,
-    hCopiedRawCursorAbsent⟩
+    hCopiedRawCursorAbsent, hCopiedPristine⟩
   simpa using hCopyHead
 
 /-- Indexing into the left operand of an append stays in that operand. -/
@@ -7197,14 +7677,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       afterCopy.step M = some next ∧
       next.control.phase = .seekDataCursorForWitness ∧
       next.head = ((input.length + 1 : Nat) : Int) ∧
-      (∀ position, next.tape position = afterCopy.tape position) := by
+      (∀ position, next.tape position = afterCopy.tape position) ∧
+      VerifierControlState.initialBlockAccumulator M next.control := by
   obtain ⟨reached, initialized, copied, hInitialRun, hSetStep,
       hReturnPhase, hReturnHead,
       hOriginUnique, hDataUnique, hWorkUnique,
       hReturnRun, hCopyPhase, hCopyHead, hPrefixEndAtCopied,
       hTapePreserved, hRawSuffixCopied,
       hPrefixCursorUnique, hPrefixEndUnique,
-      hCopiedRawCursorAbsent⟩ :=
+      hCopiedRawCursorAbsent, hCopiedPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       M input witness
   have hCopiedDataUnique :
@@ -7262,6 +7743,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
     have hAfterRawCursorAbsent :
         ∀ position, (copied.tape position).hasMarker M .rawCursor = false :=
       hCopiedRawCursorAbsent
+    have hAfterCopySteps :
+        ∀ i, i < input.length * (2 * (input.length - 1) + 7) →
+          ∃ later,
+            (VerifierConfiguration.run M i copied).step M = some later := by
+      intro i hi
+      simp [hInputEmpty] at hi
+    have hAfterCopyPristine :
+        VerifierControlState.initialBlockAccumulator M copied.control :=
+      hCopiedPristine
     have hAfterCopiedBits :
         ∀ i, i < input.length →
           ∃ bit, input[i]? = some bit ∧
@@ -7296,6 +7786,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
         _ = moveHead 0 .right := by rw [hCopyHead]
         _ = ((input.length + 1 : Nat) : Int) := by
           simp [hInputEmpty, moveHead]
+    have hNextPristine :=
+      VerifierConfiguration.step_preserves_initialBlockAccumulator
+        M copied next
+        (by simp [VerifierPhase.beforeFirstCertificateRead, hCopyPhase])
+        hAfterCopyPristine hEndStep
     exact ⟨reached, initialized, copied, copied, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -7303,7 +7798,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterCopyRun, hCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterRawCursorAbsent, hAfterCopiedBits,
-      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
+      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
+      hNextPristine⟩
   · let tailLength := input.length - 1
     have hTailLengthPlusTwo :
         tailLength + 2 = input.length + 1 := by
@@ -7363,6 +7859,28 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
           (input.length * (2 * (input.length - 1) + 7)) copied =
             afterCopy := by
       simpa [tailLength] using hListRun
+    have hAfterCopySteps :
+        ∀ i, i < input.length * (2 * (input.length - 1) + 7) →
+          ∃ later,
+            (VerifierConfiguration.run M i copied).step M = some later := by
+      intro i hi
+      have hIndex : i < input.length * (2 * tailLength + 7) := by
+        simpa [tailLength] using hi
+      simpa [tailLength] using hListSteps i hIndex
+    have hAfterCopyPristine :
+        VerifierControlState.initialBlockAccumulator M afterCopy.control := by
+      have hListPhaseOnRun :
+          VerifierPhase.beforeFirstCertificateRead
+            (VerifierConfiguration.run M
+              (input.length * (2 * (input.length - 1) + 7)) copied).control.phase := by
+        rw [hAfterCopyRun]
+        simp [VerifierPhase.beforeFirstCertificateRead, hListPhase]
+      have hPristineRun :=
+        VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+          M (input.length * (2 * (input.length - 1) + 7))
+          copied hCopiedPristine hAfterCopySteps hListPhaseOnRun
+      rw [hAfterCopyRun] at hPristineRun
+      exact hPristineRun
     have hAfterCopyHead :
         afterCopy.head = (input.length : Int) := by
       simpa using hListHead
@@ -7470,6 +7988,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
             ((input.length + 1 : Nat) : Int)
           exact_mod_cast
             (show input.length + 1 = input.length + 1 from rfl)
+    have hNextPristine :=
+      VerifierConfiguration.step_preserves_initialBlockAccumulator
+        M afterCopy next
+        (by simp [VerifierPhase.beforeFirstCertificateRead, hListPhase])
+        hAfterCopyPristine hEndStep
     exact ⟨reached, initialized, copied, afterCopy, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -7477,7 +8000,46 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterCopyRun, hListPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterRawCursorAbsent, hAfterCopiedBits,
-      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
+      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
+      hNextPristine⟩
+
+/-- Taking at least as many elements as a list contains preserves its length. -/
+theorem list_length_take_eq_of_le {α : Type} (values : List α)
+    (count : Nat) (hCount : count ≤ values.length) :
+    (values.take count).length = count := by
+  induction values generalizing count with
+  | nil =>
+      simp at hCount
+      simp [hCount]
+  | cons head tail ih =>
+      cases count with
+      | zero =>
+          simp
+      | succ count =>
+          have hTail : count ≤ tail.length := by
+            simp at hCount
+            omega
+          change (head :: tail.take count).length = Nat.succ count
+          simp [ih count hTail]
+
+/-- Taking a prefix does not change an indexed element inside that prefix. -/
+theorem list_getElem?_take_of_lt {α : Type} (values : List α)
+    (count index : Nat) (hIndex : index < count) :
+    (values.take count)[index]? = values[index]? := by
+  induction values generalizing count index with
+  | nil =>
+      simp
+  | cons head tail ih =>
+      cases count with
+      | zero =>
+          omega
+      | succ count =>
+          cases index with
+          | zero =>
+              rfl
+          | succ index =>
+              change (tail.take count)[index]? = tail[index]?
+              exact ih count index (by omega)
 
 /--
 For the canonical encoded input/witness string, after copying the instance
@@ -7536,7 +8098,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
           witness[i]?) ∧
       (∀ i, i < input.length + 1 →
         ∃ later,
-          (VerifierConfiguration.run M i next).step M = some later) := by
+          (VerifierConfiguration.run M i next).step M = some later) ∧
+      VerifierControlState.initialBlockAccumulator M final.control := by
   obtain ⟨reached, initialized, copied, afterCopy, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -7544,7 +8107,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
       hAfterRawCursorAbsent, _, hWitnessRaw,
-      hEndStep, hSeekPhase, hSeekHead, hNextTape⟩ :=
+      hEndStep, hSeekPhase, hSeekHead, hNextTape, hNextPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
       M input witness
 
@@ -7604,12 +8167,21 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     rw [hNextTape position]
     exact hAfterRawCursorAbsent position
 
-  obtain ⟨final, hScanRun, hFinalPhase, hScanHead,
+  obtain ⟨final, hScanRun, hFinalPhase, hScanHead, hScanPhases,
       hFinalRawUnique, hFinalDataGone, hScanOriginPreserved,
       hScanWorkHeadPreserved, hScanSteps, hScanRawValuePreserved⟩ :=
     VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
       M next start input.length hSeekPhase hStartHead
       hNextDataUnique hNoDataCursor hNextRawCursorAbsent
+
+  have hFinalPristine :
+      VerifierControlState.initialBlockAccumulator M final.control := by
+    have hScanPristine :=
+      VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBlockAccumulator
+        M next start input.length hSeekPhase hStartHead hNextDataUnique
+        hNoDataCursor hNextRawCursorAbsent hNextPristine
+    rw [← hScanRun]
+    exact hScanPristine
 
   have hFinalHead :
       final.head = ((2 * input.length + 1 : Nat) : Int) := by
@@ -7677,7 +8249,227 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
     hScanRun, hFinalPhase, hFinalHead, hFinalRawCursorUnique,
     hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
-    hFinalRawValuePreserved, hFinalWitnessRaw, hScanSteps⟩
+    hFinalRawValuePreserved, hFinalWitnessRaw, hScanSteps,
+    hFinalPristine⟩
+
+/--
+For a canonical encoded input/witness whose witness contains at least one
+complete action block, the actual one-tape run reads the first fixed-width
+block from the raw witness track. The finite-control accumulator enters with
+zero offset and an all-false buffer; after the read/restore cycles, each
+buffer position contains exactly the corresponding witness bit and the
+control enters .seekOrigin.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
+    (M : NTM q g) (input witness : Input)
+    (hEnough :
+      NTMActionBitBlock.width q g ≤ witness.length) :
+    ∃ reached initialized copied afterCopy next readStart readEnd,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.step M = some initialized ∧
+      initialized.control.phase = VerifierPhase.returnToPrefixCursor ∧
+      VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
+      copied.control.phase = VerifierPhase.copyInput ∧
+      copied.head = 0 ∧
+      VerifierConfiguration.run M
+        (input.length * (2 * (input.length - 1) + 7)) copied = afterCopy ∧
+      afterCopy.control.phase = VerifierPhase.copyInput ∧
+      afterCopy.head = (input.length : Int) ∧
+      afterCopy.step M = some next ∧
+      next.control.phase = VerifierPhase.seekDataCursorForWitness ∧
+      VerifierConfiguration.run M (input.length + 1) next = readStart ∧
+      readStart.control.phase = VerifierPhase.readCertificateBlock ∧
+      readStart.head =
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      readStart.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      VerifierControlState.initialBlockAccumulator M readStart.control ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
+      (∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i readStart).step M = some next) ∧
+      readEnd.control.phase = VerifierPhase.seekOrigin ∧
+      readEnd.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      readEnd.uniqueMarkerAt M .rawCursor readEnd.head ∧
+      readEnd.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (readEnd.tape position).hasMarker M marker =
+          (readStart.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (readEnd.tape position).rawValue =
+          (readStart.tape position).rawValue) ∧
+      (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) := by
+  obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
+      hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
+      hCopiedDataUnique, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+      hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
+      hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
+      hScanRun, hReadPhase, hReadHead, hRawCursorUnique, hDataGone,
+      hOriginPreserved, hWorkHeadPreserved, hRawTrackPreserved,
+      hWitnessRaw, hScanSteps, hReadStartPristine⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
+      M input witness
+
+  let width := NTMActionBitBlock.width q g
+  let bits := witness.take width
+  let start : Int := ((2 * input.length + 1 : Nat) : Int)
+  have hBitsLength : bits.length = width := by
+    dsimp [bits, width]
+    exact list_length_take_eq_of_le witness
+      (NTMActionBitBlock.width q g) hEnough
+  have hReadHeadStart : readStart.head = start := by
+    simpa [start] using hReadHead
+  have hOffsetValue : readStart.control.blockOffset.val = 0 := by
+    rcases hReadStartPristine with ⟨_, hOffset, _, _⟩
+    have hValue := congrArg Fin.val hOffset
+    simpa using hValue
+  have hCapacity :
+      readStart.control.blockOffset.val + bits.length ≤ width := by
+    rw [hOffsetValue, hBitsLength]
+    omega
+  obtain ⟨consumedControl, hConsume⟩ :=
+    VerifierControlState.consumeBlockBits_succeeds
+      readStart.control bits (by simpa [width] using hCapacity)
+
+  have hStartPosition :
+      ∀ (i : Nat), start + (i : Int) =
+        ((2 * input.length + 1 + i : Nat) : Int) := by
+    intro i
+    simp [start, Nat.cast_add]
+
+  have hRawBits :
+      ∀ i, i < bits.length →
+        (readStart.tape (start + (i : Int))).rawValue = bits[i]? := by
+    intro i hi
+    have hIndex : i < width := by
+      simpa [hBitsLength] using hi
+    have hPosition := hStartPosition i
+    have hWitnessAt := hWitnessRaw i (by omega)
+    have hTakeAt :=
+      list_getElem?_take_of_lt witness width i (by simpa [width] using hIndex)
+    calc
+      (readStart.tape (start + (i : Int))).rawValue =
+          (readStart.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
+            rw [hPosition]
+      _ = witness[i]? := hWitnessAt
+      _ = bits[i]? := hTakeAt.symm
+
+  obtain ⟨readEnd, hRunRead, hOffsetAtEnd, hBufferAtEnd,
+      hHeadAfterRead, hCursorAfterRead, hPhaseAfterRead,
+      hOtherMarkersAfterRead, hRawTrackAfterRead, hReadStepProgress⟩ :=
+    VerifierConfiguration.run_readCertificateBlock_bits
+      M readStart start bits hReadPhase hReadHeadStart
+      (by simpa [start] using hRawCursorUnique)
+      hRawBits consumedControl hConsume
+
+  have hConsumedOffset :
+      consumedControl.blockOffset.val = width := by
+    have hOffset :=
+      VerifierControlState.consumeBlockBits_offset
+        readStart.control consumedControl bits hConsume
+    rw [hOffsetValue, hBitsLength] at hOffset
+    simpa [width] using hOffset
+
+  have hWidthPositive : 0 < width := by
+    have hLowerBound := NTMActionBitBlock.width_ge_nine M
+    dsimp [width]
+    omega
+  have hLengthPositive : 0 < bits.length := by
+    rw [hBitsLength]
+    exact hWidthPositive
+  have hBitsNeNil : bits ≠ [] := by
+    intro hNil
+    have hLengthZero : bits.length = 0 := by
+      simp [hNil]
+    omega
+  have hBitsNonempty : bits.isEmpty = false := by
+    cases hBits : bits with
+    | nil =>
+        exact False.elim (hBitsNeNil hBits)
+    | cons bit tail =>
+        rfl
+
+  have hReadEndPhase : readEnd.control.phase = VerifierPhase.seekOrigin := by
+    rw [hPhaseAfterRead]
+    simp [hBitsNonempty, hConsumedOffset, width]
+
+  have hRunReadWidth :
+      VerifierConfiguration.run M (2 * width) readStart = readEnd := by
+    simpa [hBitsLength, width] using hRunRead
+
+  have hReadEndHead :
+      readEnd.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    calc
+      readEnd.head = start + (bits.length : Int) := hHeadAfterRead
+      _ = ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+        dsimp [start]
+        have hNat :
+            2 * input.length + 1 + bits.length =
+              2 * input.length + 1 + NTMActionBitBlock.width q g := by
+          rw [hBitsLength]
+        exact_mod_cast hNat
+
+  have hReadEndOffset :
+      readEnd.control.blockOffset.val = NTMActionBitBlock.width q g := by
+    rw [hOffsetAtEnd]
+    simpa [width] using hConsumedOffset
+
+  have hReadEndRawCursor :
+      readEnd.uniqueMarkerAt M .rawCursor readEnd.head := by
+    rw [hHeadAfterRead]
+    exact hCursorAfterRead
+
+
+  have hStoredBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        consumedControl.blockBuffer ⟨i, hIndex⟩ = witness[i]? := by
+    intro i hIndex
+    have hStored := VerifierControlState.consumeBlockBits_stores
+      readStart.control consumedControl bits hConsume i
+      (by simpa [width, hBitsLength] using hIndex)
+    have hTake := list_getElem?_take_of_lt
+      witness width i (by simpa [width] using hIndex)
+    have hStoredAtPosition :
+        consumedControl.blockBuffer ⟨i, hIndex⟩ = bits[i]? := by
+      simpa [hOffsetValue] using hStored
+    exact hStoredAtPosition.trans hTake
+
+  have hFinalBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]? := by
+    intro i hIndex
+    rw [hBufferAtEnd]
+    exact hStoredBuffer i hIndex
+
+  have hReadStepsWidth :
+      ∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i readStart).step M = some next := by
+    intro i hi
+    have hBound : i < 2 * bits.length := by
+      simpa [hBitsLength, width] using hi
+    exact hReadStepProgress i hBound
+  exact ⟨reached, initialized, copied, afterCopy, next,
+    readStart, readEnd,
+    hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+    hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
+    hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
+    hReadPhase,
+    (by simpa [start] using hReadHead),
+    (by simpa [start] using hRawCursorUnique),
+    hReadStartPristine, hRunReadWidth, hReadStepsWidth,
+    hReadEndPhase, hReadEndHead,
+    hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
+    hRawTrackAfterRead, hFinalBuffer⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
