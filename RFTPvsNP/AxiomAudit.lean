@@ -42,6 +42,15 @@ import RFTPvsNP
 #print axioms RFTPvsNP.decodeFlatNTMActionBitBlockPrefix_flatten_append
 #print axioms RFTPvsNP.encodeFinBits_length
 #print axioms RFTPvsNP.flattenNTMActionBitBlock_length
+#print axioms RFTPvsNP.encodeFinBits_getElem?_eq
+#print axioms RFTPvsNP.flattenNTMActionBitBlock_getElem?_tag
+#print axioms RFTPvsNP.flattenNTMActionBitBlock_getElem?_state
+#print axioms RFTPvsNP.flattenNTMActionBitBlock_getElem?_symbol
+#print axioms RFTPvsNP.flattenNTMActionBitBlock_getElem?_move
+#print axioms RFTPvsNP.VerifierControlState.bufferedBlock_eq_of_flatten
+#print axioms RFTPvsNP.list_take_append_left_eq
+#print axioms RFTPvsNP.NTM.flattenBitPathCertificate_take_cons
+#print axioms RFTPvsNP.NTM.flattenBitPathCertificate_encodePathCertificate_take_head
 #print axioms RFTPvsNP.NTM.flattenBitPathCertificate_length
 #print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificateAux_flatten
 #print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificate_flatten
@@ -123,6 +132,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_setDataOrigin
 #print axioms RFTPvsNP.VerifierConfiguration.step_seekDataCursorForWitness
 #print axioms RFTPvsNP.list_getElem?_append_right_of_ge
+#print axioms RFTPvsNP.list_getElem?_append_left_of_lt
 #print axioms RFTPvsNP.VerifierConfiguration.step_copyInput_clearPrefixCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_advancePrefixCursor_setPrefixCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_copyInput_reaches_seekDataCursorForWitness
@@ -175,3 +185,6 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyBitPathCertificate
 #print axioms RFTPvsNP.NTMDecidesWithin.acceptingBitCertificate_iff
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_verified_bit_witness
+#print axioms RFTPvsNP.CanonicalFirstBlockDecode
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep

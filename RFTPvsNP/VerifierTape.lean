@@ -7631,6 +7631,235 @@ theorem list_getElem?_append_right_of_ge
             omega
           simpa [List.cons_append, List.length, hOffset] using ih i hRest
 
+/-- Read an encoded finite field at one position. -/
+theorem encodeFinBits_getElem?_eq (n : Nat) (bits : Fin n → Bool)
+    (index : Nat) (hIndex : index < n) :
+    (encodeFinBits n bits)[index]? =
+      some (bits ⟨index, hIndex⟩) := by
+  induction n generalizing index with
+  | zero =>
+      omega
+  | succ n ih =>
+      cases index with
+      | zero =>
+          simp [encodeFinBits]
+      | succ index =>
+          have hTail : index < n := by omega
+          simpa [encodeFinBits] using
+            (ih (fun i => bits i.succ) index hTail)
+
+/-- The first flattened action-block bit is its tag. -/
+theorem flattenNTMActionBitBlock_getElem?_tag
+    (q g : Nat) (block : NTMActionBitBlock q g) :
+    (flattenNTMActionBitBlock q g block)[0]? = some block.tag := by
+  simp [flattenNTMActionBitBlock]
+
+/-- The state field occupies the q positions immediately after the tag. -/
+theorem flattenNTMActionBitBlock_getElem?_state
+    (q g : Nat) (block : NTMActionBitBlock q g) (i : Fin q) :
+    (flattenNTMActionBitBlock q g block)[i.val + 1]? =
+      some (block.stateBits i) := by
+  simp only [flattenNTMActionBitBlock, Nat.add_one,
+    List.getElem?_cons_succ]
+  rw [List.append_assoc]
+  have hStateLength :
+      (encodeFinBits q block.stateBits).length = q :=
+    encodeFinBits_length q block.stateBits
+  have hIndex : i.val < (encodeFinBits q block.stateBits).length := by
+    simpa [hStateLength] using i.isLt
+  rw [list_getElem?_append_left_of_lt
+    (encodeFinBits q block.stateBits)
+    (encodeFinBits g block.symbolBits ++ encodeFinBits 3 block.moveBits)
+    i.val hIndex]
+  exact encodeFinBits_getElem?_eq q block.stateBits i.val i.isLt
+
+/-- The symbol field follows the q-bit state field. -/
+theorem flattenNTMActionBitBlock_getElem?_symbol
+    (q g : Nat) (block : NTMActionBitBlock q g) (i : Fin g) :
+    (flattenNTMActionBitBlock q g block)[q + i.val + 1]? =
+      some (block.symbolBits i) := by
+  simp only [flattenNTMActionBitBlock, Nat.add_one,
+    List.getElem?_cons_succ]
+  rw [List.append_assoc]
+  have hStateLength :
+      (encodeFinBits q block.stateBits).length = q :=
+    encodeFinBits_length q block.stateBits
+  have hSymbolLength :
+      (encodeFinBits g block.symbolBits).length = g :=
+    encodeFinBits_length g block.symbolBits
+  rw [list_getElem?_append_right_of_ge
+    (encodeFinBits q block.stateBits)
+    (encodeFinBits g block.symbolBits ++ encodeFinBits 3 block.moveBits)
+    (q + i.val) (by rw [hStateLength]; omega)]
+  have hShift :
+      q + i.val - (encodeFinBits q block.stateBits).length = i.val := by
+    rw [hStateLength]
+    omega
+  rw [hShift]
+  rw [list_getElem?_append_left_of_lt
+    (encodeFinBits g block.symbolBits)
+    (encodeFinBits 3 block.moveBits) i.val (by
+      simpa [hSymbolLength] using i.isLt)]
+  exact encodeFinBits_getElem?_eq g block.symbolBits i.val i.isLt
+
+/-- The movement field follows the q-bit state and g-bit symbol fields. -/
+theorem flattenNTMActionBitBlock_getElem?_move
+    (q g : Nat) (block : NTMActionBitBlock q g) (i : Fin 3) :
+    (flattenNTMActionBitBlock q g block)[q + g + i.val + 1]? =
+      some (block.moveBits i) := by
+  simp only [flattenNTMActionBitBlock, Nat.add_one,
+    List.getElem?_cons_succ]
+  rw [List.append_assoc]
+  have hStateLength :
+      (encodeFinBits q block.stateBits).length = q :=
+    encodeFinBits_length q block.stateBits
+  have hSymbolLength :
+      (encodeFinBits g block.symbolBits).length = g :=
+    encodeFinBits_length g block.symbolBits
+  rw [list_getElem?_append_right_of_ge
+    (encodeFinBits q block.stateBits)
+    (encodeFinBits g block.symbolBits ++ encodeFinBits 3 block.moveBits)
+    (q + g + i.val) (by rw [hStateLength]; omega)]
+  have hAfterState :
+      q + g + i.val - (encodeFinBits q block.stateBits).length =
+        g + i.val := by
+    rw [hStateLength]
+    omega
+  rw [hAfterState]
+  rw [list_getElem?_append_right_of_ge
+    (encodeFinBits g block.symbolBits)
+    (encodeFinBits 3 block.moveBits)
+    (g + i.val) (by rw [hSymbolLength]; omega)]
+  have hAfterSymbol :
+      g + i.val - (encodeFinBits g block.symbolBits).length = i.val := by
+    rw [hSymbolLength]
+    omega
+  rw [hAfterSymbol]
+  exact encodeFinBits_getElem?_eq 3 block.moveBits i.val i.isLt
+
+/--
+A finite-control buffer whose positions match the flattened fixed-width
+block reconstructs exactly that NTM action-block structure.
+-/
+theorem VerifierControlState.bufferedBlock_eq_of_flatten
+    (control : VerifierControlState q g)
+    (block : NTMActionBitBlock q g)
+    (hBuffer : ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+      (flattenNTMActionBitBlock q g block)[i]? =
+        some (control.blockBuffer ⟨i, hIndex⟩)) :
+    control.bufferedBlock = block := by
+  cases block with
+  | mk tag stateBits symbolBits moveBits =>
+      have hZero : 0 < NTMActionBitBlock.width q g := by
+        simp [NTMActionBitBlock.width]
+      have hTag :
+          control.blockBuffer ⟨0, by omega⟩ = tag := by
+        have hFlat := flattenNTMActionBitBlock_getElem?_tag q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩
+        have hStored := hBuffer 0 hZero
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      have hState :
+          (fun i : Fin q =>
+            control.blockBuffer ⟨i.val + 1, by
+              have hi := i.isLt
+              simp [NTMActionBitBlock.width]
+              omega⟩) = stateBits := by
+        funext i
+        have hIndex : i.val + 1 < NTMActionBitBlock.width q g := by
+          simp [NTMActionBitBlock.width]
+          omega
+        have hFlat := flattenNTMActionBitBlock_getElem?_state q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩ i
+        have hStored := hBuffer (i.val + 1) hIndex
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      have hSymbol :
+          (fun i : Fin g =>
+            control.blockBuffer ⟨q + i.val + 1, by
+              have hi := i.isLt
+              simp [NTMActionBitBlock.width]
+              omega⟩) = symbolBits := by
+        funext i
+        have hIndex : q + i.val + 1 < NTMActionBitBlock.width q g := by
+          simp [NTMActionBitBlock.width]
+          omega
+        have hFlat := flattenNTMActionBitBlock_getElem?_symbol q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩ i
+        have hStored := hBuffer (q + i.val + 1) hIndex
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      have hMove :
+          (fun i : Fin 3 =>
+            control.blockBuffer ⟨q + g + i.val + 1, by
+              have hi := i.isLt
+              change q + g + i.val + 1 < q + g + 4
+              omega⟩) = moveBits := by
+        funext i
+        have hIndex : q + g + i.val + 1 < NTMActionBitBlock.width q g := by
+          have hi := i.isLt
+          change q + g + i.val + 1 < q + g + 4
+          omega
+        have hFlat := flattenNTMActionBitBlock_getElem?_move q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩ i
+        have hStored := hBuffer (q + g + i.val + 1) hIndex
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      simp [VerifierControlState.bufferedBlock, hTag, hState,
+        hSymbol, hMove]
+
+/-- Taking the full left operand of an append returns that operand. -/
+theorem list_take_append_left_eq {α : Type} (left right : List α) :
+    (left ++ right).take left.length = left := by
+  induction left with
+  | nil =>
+      simp
+  | cons head tail ih =>
+      simp [ih]
+
+/--
+The flattened encoding of a nonempty block certificate begins with exactly
+the flattened encoding of its first block.
+-/
+theorem NTM.flattenBitPathCertificate_take_cons
+    (M : NTM q g) (block : NTMActionBitBlock q g)
+    (rest : NTMBitPathCertificate q g) :
+    (M.flattenBitPathCertificate (block :: rest)).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g block := by
+  change
+    (flattenNTMActionBitBlock q g block ++
+      M.flattenBitPathCertificate rest).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g block
+  rw [← flattenNTMActionBitBlock_length q g block]
+  exact list_take_append_left_eq
+    (flattenNTMActionBitBlock q g block)
+    (M.flattenBitPathCertificate rest)
+
+/--
+For the canonical path-level encoding, the first |block|-bit prefix of its
+flat serialization is exactly the first path symbol's flattened block.
+-/
+theorem NTM.flattenBitPathCertificate_encodePathCertificate_take_head
+    (M : NTM q g) (choice : Option (NTMAction q g))
+    (rest : NTMPathCertificate q g) :
+    (M.flattenBitPathCertificate
+      (M.encodePathCertificate (choice :: rest))).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g
+        (encodeNTMActionBitBlock q g choice) := by
+  change
+    (M.flattenBitPathCertificate
+      (encodeNTMActionBitBlock q g choice ::
+        M.encodePathCertificate rest)).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g
+        (encodeNTMActionBitBlock q g choice)
+  exact NTM.flattenBitPathCertificate_take_cons M
+    (encodeNTMActionBitBlock q g choice)
+    (M.encodePathCertificate rest)
+
 /--
 The canonical encoded instance reaches .seekDataCursorForWitness after the
 instance bits have been copied to the work track. For a nonempty instance,
@@ -8470,6 +8699,180 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     hReadEndPhase, hReadEndHead,
     hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
     hRawTrackAfterRead, hFinalBuffer⟩
+
+/--
+The complete canonical execution chain, together with the first fixed-width
+block read and its decoded certificate symbol. Keeping this proposition as a
+named interface prevents downstream theorems from dropping the reachability
+and successful-transition premises when they specialize the witness.
+-/
+def CanonicalFirstBlockDecode
+    (M : NTM q g) (input witness : Input)
+    (choice : Option (NTMAction q g)) : Prop :=
+    ∃ reached initialized copied afterCopy next readStart readEnd,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.step M = some initialized ∧
+      initialized.control.phase = VerifierPhase.returnToPrefixCursor ∧
+      VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
+      copied.control.phase = VerifierPhase.copyInput ∧
+      copied.head = 0 ∧
+      VerifierConfiguration.run M
+        (input.length * (2 * (input.length - 1) + 7)) copied = afterCopy ∧
+      afterCopy.control.phase = VerifierPhase.copyInput ∧
+      afterCopy.head = (input.length : Int) ∧
+      afterCopy.step M = some next ∧
+      next.control.phase = VerifierPhase.seekDataCursorForWitness ∧
+      VerifierConfiguration.run M (input.length + 1) next = readStart ∧
+      readStart.control.phase = VerifierPhase.readCertificateBlock ∧
+      readStart.head =
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      readStart.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      VerifierControlState.initialBlockAccumulator M readStart.control ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
+      (∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i readStart).step M = some next) ∧
+      readEnd.control.phase = VerifierPhase.seekOrigin ∧
+      readEnd.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      readEnd.uniqueMarkerAt M .rawCursor readEnd.head ∧
+      readEnd.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (readEnd.tape position).hasMarker M marker =
+          (readStart.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (readEnd.tape position).rawValue =
+          (readStart.tape position).rawValue) ∧
+      (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) ∧
+      readEnd.control.bufferedBlock =
+        encodeNTMActionBitBlock q g choice ∧
+      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
+        some choice
+
+/--
+Once the witness prefix is the canonical flattened encoding of one action
+block, the canonical bounded execution reads that block into finite control,
+reconstructs the exact block structure, and decodes the original transition
+or stop symbol. The conclusion retains the full preparation and read chain
+from the canonical encoded-input initial configuration.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
+    (M : NTM q g) (input witness : Input)
+    (choice : Option (NTMAction q g))
+    (hEnough :
+      NTMActionBitBlock.width q g ≤ witness.length)
+    (hPrefix :
+      witness.take (NTMActionBitBlock.width q g) =
+        flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice)) :
+    CanonicalFirstBlockDecode M input witness choice := by
+  obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
+      readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
+      hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
+      hReadPhase, hReadHead, hRawCursorUnique, hReadStartPristine,
+      hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
+      hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
+      hRawTrackAfterRead, hFinalBuffer⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
+      M input witness hEnough
+
+  have hBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice))[i]? =
+          some (readEnd.control.blockBuffer ⟨i, hIndex⟩) := by
+    intro i hIndex
+    have hFlatTake :
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice))[i]? =
+          (witness.take (NTMActionBitBlock.width q g))[i]? := by
+      rw [← hPrefix]
+    have hTake :
+        (witness.take (NTMActionBitBlock.width q g))[i]? =
+          witness[i]? :=
+      list_getElem?_take_of_lt witness
+        (NTMActionBitBlock.width q g) i hIndex
+    have hStored := hFinalBuffer i hIndex
+    calc
+      (flattenNTMActionBitBlock q g
+        (encodeNTMActionBitBlock q g choice))[i]? =
+          (witness.take (NTMActionBitBlock.width q g))[i]? := hFlatTake
+      _ = witness[i]? := hTake
+      _ = some (readEnd.control.blockBuffer ⟨i, hIndex⟩) := by
+        simpa using hStored.symm
+
+  have hBufferedBlock :=
+    VerifierControlState.bufferedBlock_eq_of_flatten
+      readEnd.control (encodeNTMActionBitBlock q g choice) hBuffer
+  have hDecode :
+      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
+        some choice := by
+    rw [hBufferedBlock]
+    exact decodeNTMActionBitBlock_encode q g choice
+  exact ⟨reached, initialized, copied, afterCopy, next, readStart,
+    readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+    hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
+    hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
+    hReadPhase, hReadHead, hRawCursorUnique, hReadStartPristine,
+    hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
+    hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
+    hRawTrackAfterRead, hFinalBuffer, hBufferedBlock, hDecode⟩
+
+/--
+For a nonempty canonical NTM path certificate, the actual encoded-input
+execution reads and decodes its first path symbol. This includes the final
+stop symbol: it is decoded as none, but acceptance of that symbol is handled
+by a separate verifier-phase proof obligation.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
+    (M : NTM q g) (input : Input)
+    (choice : Option (NTMAction q g))
+    (rest : NTMPathCertificate q g) :
+    CanonicalFirstBlockDecode M input
+      (M.flattenBitPathCertificate
+        (M.encodePathCertificate (choice :: rest))) choice := by
+  let witness :=
+    M.flattenBitPathCertificate
+      (M.encodePathCertificate (choice :: rest))
+  have hBlockLength :
+      (M.encodePathCertificate (choice :: rest)).length =
+        (choice :: rest).length :=
+    NTM.encodePathCertificate_length M (choice :: rest)
+  have hWitnessLength :
+      witness.length =
+        NTMActionBitBlock.width q g * (rest.length + 1) := by
+    dsimp [witness]
+    rw [NTM.flattenBitPathCertificate_length, hBlockLength]
+    simp
+  have hWidthPositive :
+      0 < NTMActionBitBlock.width q g := by
+    have hLowerBound := NTMActionBitBlock.width_ge_nine M
+    omega
+  have hEnough :
+      NTMActionBitBlock.width q g ≤ witness.length := by
+    rw [hWitnessLength]
+    have hAtLeastOne : 1 ≤ rest.length + 1 := by omega
+    have hMul :=
+      Nat.mul_le_mul_left (NTMActionBitBlock.width q g) hAtLeastOne
+    simpa using hMul
+  have hPrefix :
+      witness.take (NTMActionBitBlock.width q g) =
+        flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice) := by
+    dsimp [witness]
+    exact NTM.flattenBitPathCertificate_encodePathCertificate_take_head
+      M choice rest
+  simpa [witness] using
+    (VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
+      M input witness choice hEnough hPrefix)
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
