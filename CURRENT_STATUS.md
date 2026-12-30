@@ -1,10 +1,10 @@
 # Current status
 
-**Snapshot date:** 29 December 2026
+**Snapshot date:** 30 December 2026
 
-**Verified working-branch source commit:** `e54a9cd9903b13e3e89ab66e65f00444082380cb`
+**Verified working-branch source commit:** `e385d8fcc3b5540749af8e3b0b8a2dbd0d970163`
 
-**GitHub Actions:** [push run 52631823730](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52631823730)
+**GitHub Actions:** [restored-source push run 52706857779](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52706857779)
 
 ## CI baseline
 
