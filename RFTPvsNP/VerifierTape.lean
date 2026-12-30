@@ -4671,6 +4671,9 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
       VerifierConfiguration.run M (distance + 1) cfg = final ∧
       final.control.phase = .readCertificateBlock ∧
       final.head = start + (distance : Int) ∧
+      (∀ i, i ≤ distance →
+        (VerifierConfiguration.run M i cfg).control.phase =
+          VerifierPhase.seekDataCursorForWitness) ∧
       final.uniqueMarkerAt M .rawCursor (start + (distance : Int)) ∧
       (∀ position,
         (final.tape position).hasMarker M .dataCursor = false) ∧
@@ -4715,11 +4718,15 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
       have hRawUniqueAtStart :
           next.uniqueMarkerAt M .rawCursor (start + (0 : Int)) := by
         simpa [hHead] using hRawUnique
-      refine ⟨next, ?_, hNextPhase, ?_, hRawUniqueAtStart,
+      refine ⟨next, ?_, hNextPhase, ?_, ?_, hRawUniqueAtStart,
         hDataGone, hOriginPreserved, hWorkHeadPreserved, ?_,
         hRawValuePreserved⟩
       · exact hRun
       · simpa [hHead] using hNextHead
+      · intro i hi
+        have hIndex : i = 0 := by omega
+        subst i
+        simpa [VerifierConfiguration.run] using hPhase
       · intro i hi
         cases i with
         | zero =>
@@ -4800,8 +4807,9 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         intro position
         simpa [next] using hRawCursorAbsent position
       obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
-          hTailRawUnique, hFinalDataGone, hTailOriginPreserved,
-          hTailWorkHeadPreserved, hTailSteps, hTailRawValuePreserved⟩ :=
+          hTailPhases, hTailRawUnique, hFinalDataGone,
+          hTailOriginPreserved, hTailWorkHeadPreserved,
+          hTailSteps, hTailRawValuePreserved⟩ :=
         ih next (start + 1) hNextPhase hNextHead
           hDataCursorNext hNoDataCursorNext hRawCursorAbsentNext
       have hRunStep :
@@ -4860,9 +4868,25 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
               (next.tape position).rawValue :=
             hTailRawValuePreserved position
           _ = (cfg.tape position).rawValue := rfl
-      refine ⟨final, ?_, hFinalPhase, ?_, hFinalRawUnique,
-        hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
-        hSteps, hFinalRawValuePreserved⟩
+      have hPrefixPhases :
+          ∀ i, i ≤ Nat.succ distance →
+            (VerifierConfiguration.run M i cfg).control.phase =
+              VerifierPhase.seekDataCursorForWitness := by
+        intro i hi
+        cases i with
+        | zero =>
+            simpa [VerifierConfiguration.run] using hPhase
+        | succ i =>
+            have hIndex : i ≤ distance := by omega
+            have hRun :
+                VerifierConfiguration.run M (i + 1) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            rw [hRun]
+            exact hTailPhases i hIndex
+      refine ⟨final, ?_, hFinalPhase, ?_, hPrefixPhases,
+        hFinalRawUnique, hFinalDataGone, hFinalOriginPreserved,
+        hFinalWorkHeadPreserved, hSteps, hFinalRawValuePreserved⟩
       · rw [hRunStep]
         exact hRunTail
       · calc
