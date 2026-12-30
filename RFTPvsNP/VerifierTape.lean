@@ -9964,6 +9964,7 @@ theorem VerifierConfiguration.run_seekOriginAndSeekWorkHead_reaches_checkCertifi
       final.control.workHeadNegative = cfg.control.workHeadNegative ∧
       (final.tape (start - (distance : Int))).workValue M =
         (cfg.tape (start - (distance : Int))).workValue M ∧
+      (∀ position, final.tape position = cfg.tape position) ∧
       (∀ i, i < distance + 2 →
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) := by
@@ -10048,8 +10049,14 @@ theorem VerifierConfiguration.run_seekOriginAndSeekWorkHead_reaches_checkCertifi
       (final.tape (start - (distance : Int))).workValue M =
         (cfg.tape (start - (distance : Int))).workValue M := by
     rw [hFinalTape, hOriginTape]
+  have hTapePreserved :
+      ∀ position, final.tape position = cfg.tape position := by
+    intro position
+    calc
+      final.tape position = atOrigin.tape position := hFinalTape position
+      _ = cfg.tape position := hOriginTape position
   refine ⟨final, hRun, hFinalPhase, hFinalHead', hFinalOriginUnique,
-    hFinalWorkHeadUnique, ?_, ?_, ?_, hWorkValue, hAllSteps⟩
+    hFinalWorkHeadUnique, ?_, ?_, ?_, hWorkValue, hTapePreserved, hAllSteps⟩
   · exact hFinalSimulatedState.trans hSimulatedState
   · exact hFinalBuffer.trans hBuffer
   · exact hFinalNegative.trans hNegative
