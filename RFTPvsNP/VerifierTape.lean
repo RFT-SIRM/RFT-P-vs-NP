@@ -526,6 +526,58 @@ theorem VerifierControlState.consumeBlockBit_stores
   dsimp [VerifierControlState.consumeBlockBit]
   simp [hOffset]
 
+/--
+Consume a finite sequence of witness bits into consecutive block-buffer
+positions, returning none if the remaining block width is insufficient.
+-/
+def VerifierControlState.consumeBlockBits
+    (control : VerifierControlState q g) :
+    List Bool → Option (VerifierControlState q g)
+  | [] => some control
+  | bit :: rest =>
+      match control.consumeBlockBit bit with
+      | none => none
+      | some next => next.consumeBlockBits rest
+
+/-- A successful single-bit consume advances the block offset by one. -/
+theorem VerifierControlState.consumeBlockBit_offset
+    (control : VerifierControlState q g) (bit : Bool)
+    (next : VerifierControlState q g)
+    (hConsume : control.consumeBlockBit bit = some next) :
+    next.blockOffset.val = control.blockOffset.val + 1 := by
+  by_cases hOffset :
+      control.blockOffset.val < NTMActionBitBlock.width q g
+  · simp [VerifierControlState.consumeBlockBit, hOffset] at hConsume
+    subst next
+    rfl
+  · simp [VerifierControlState.consumeBlockBit, hOffset] at hConsume
+
+/-- A successful block consume advances the offset by the number of bits. -/
+theorem VerifierControlState.consumeBlockBits_offset
+    (control next : VerifierControlState q g) (bits : List Bool)
+    (hConsume : control.consumeBlockBits bits = some next) :
+    next.blockOffset.val = control.blockOffset.val + bits.length := by
+  induction bits generalizing control with
+  | nil =>
+      simp [VerifierControlState.consumeBlockBits] at hConsume
+      cases hConsume
+      simp
+  | cons bit rest ih =>
+      simp only [VerifierControlState.consumeBlockBits] at hConsume
+      cases hOne : control.consumeBlockBit bit with
+      | none =>
+          simp [hOne] at hConsume
+      | some intermediate =>
+          have hTail :
+              intermediate.consumeBlockBits rest = some next := by
+            simpa [VerifierControlState.consumeBlockBits, hOne] using hConsume
+          have hOneOffset :=
+            VerifierControlState.consumeBlockBit_offset
+              control bit intermediate hOne
+          have hTailOffset := ih intermediate hTail
+          rw [hTailOffset, hOneOffset]
+          simp [List.length, Nat.add_assoc]
+
 /-- The block reader is complete exactly at the fixed width. -/
 def VerifierControlState.blockComplete
     (control : VerifierControlState q g) : Bool :=
