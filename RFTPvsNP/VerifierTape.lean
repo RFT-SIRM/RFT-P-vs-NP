@@ -580,6 +580,67 @@ theorem VerifierControlState.consumeBlockBits_offset
           rw [hTailOffset, hOneOffset]
           omega
 
+/--
+Consuming later bits never changes a buffer position strictly before the
+starting block offset. Each write is made at the current cursor and the
+cursor advances monotonically.
+-/
+theorem VerifierControlState.consumeBlockBits_preserves_buffer_below
+    (control next : VerifierControlState q g) (bits : List Bool)
+    (hConsume : control.consumeBlockBits bits = some next)
+    (position : Fin (NTMActionBitBlock.width q g))
+    (hBefore : position.val < control.blockOffset.val) :
+    next.blockBuffer position = control.blockBuffer position := by
+  induction bits generalizing control with
+  | nil =>
+      simp [VerifierControlState.consumeBlockBits] at hConsume
+      cases hConsume
+      rfl
+  | cons bit rest ih =>
+      simp only [VerifierControlState.consumeBlockBits] at hConsume
+      cases hOne : control.consumeBlockBit bit with
+      | none =>
+          simp [hOne] at hConsume
+      | some intermediate =>
+          have hTail :
+              intermediate.consumeBlockBits rest = some next := by
+            simpa [VerifierControlState.consumeBlockBits, hOne] using hConsume
+          have hOneOffset :=
+            VerifierControlState.consumeBlockBit_offset
+              control bit intermediate hOne
+          have hOffsetBound :
+              control.blockOffset.val < NTMActionBitBlock.width q g := by
+            have hPositionBound := position.isLt
+            omega
+          let writePosition : Fin (NTMActionBitBlock.width q g) :=
+            ⟨control.blockOffset.val, hOffsetBound⟩
+          have hPositionNe : position ≠ writePosition := by
+            intro hEqual
+            have hValues := congrArg Fin.val hEqual
+            dsimp [writePosition] at hValues
+            omega
+          have hIntermediate :
+              ({ control with
+                  blockBuffer := Function.update control.blockBuffer
+                    writePosition bit
+                  blockOffset := ⟨control.blockOffset.val + 1, by
+                    have hWidth := control.blockOffset.isLt
+                    omega⟩ } : VerifierControlState q g) = intermediate := by
+            simpa [VerifierControlState.consumeBlockBit, hOffsetBound,
+              writePosition] using hOne
+          have hOneBuffer :
+              intermediate.blockBuffer position =
+                control.blockBuffer position := by
+            rw [← hIntermediate]
+            simp [hPositionNe]
+          have hBeforeIntermediate :
+              position.val < intermediate.blockOffset.val := by
+            rw [hOneOffset]
+            omega
+          have hTailBuffer :=
+            ih intermediate hTail position hBeforeIntermediate
+          exact hTailBuffer.trans hOneBuffer
+
 /-- A consumed bit changes only the buffer and block offset. -/
 theorem VerifierControlState.consumeBlockBit_preserves_control_fields
     (control next : VerifierControlState q g) (bit : Bool)
