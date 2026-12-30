@@ -3062,6 +3062,299 @@ theorem VerifierConfiguration.run_all_steps_of_concat
     obtain ⟨next, hNext⟩ := hSecondSteps suffixSteps hSuffixBound
     exact ⟨next, by rw [hRunSegment]; exact hNext⟩
 
+
+/--
+Read a finite sequence of raw witness bits through the two-microstep
+read/restore cycle. The buffer and offset are exactly those returned by
+consumeBlockBits; the rawCursor advances one cell per bit, all other marker
+tracks and every raw value are preserved, and all bounded transitions exist.
+A nonempty sequence enters seekOrigin exactly when it completes the fixed
+transition-block width.
+-/
+theorem VerifierConfiguration.run_readCertificateBlock_bits
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (bits : List Bool)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hHead : cfg.head = start)
+    (hRawCursor : cfg.uniqueMarkerAt M .rawCursor start)
+    (hRawBits : ∀ i, i < bits.length →
+      (cfg.tape (start + (i : Int))).rawValue = bits[i]?)
+    (consumedControl : VerifierControlState q g)
+    (hConsume : cfg.control.consumeBlockBits bits = some consumedControl) :
+    ∃ final,
+      VerifierConfiguration.run M (2 * bits.length) cfg = final ∧
+      final.control.blockOffset = consumedControl.blockOffset ∧
+      final.control.blockBuffer = consumedControl.blockBuffer ∧
+      final.head = start + (bits.length : Int) ∧
+      final.uniqueMarkerAt M .rawCursor
+        (start + (bits.length : Int)) ∧
+      final.control.phase =
+        (if bits.isEmpty then VerifierPhase.readCertificateBlock
+         else if consumedControl.blockOffset.val =
+             NTMActionBitBlock.width q g then
+           VerifierPhase.seekOrigin else VerifierPhase.readCertificateBlock) ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (final.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ i, i < 2 * bits.length →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  induction bits generalizing cfg start consumedControl with
+  | nil =>
+      have hControl : cfg.control = consumedControl := by
+        simpa [VerifierControlState.consumeBlockBits] using hConsume
+      subst consumedControl
+      refine ⟨cfg, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · simp [VerifierConfiguration.run]
+      · simpa using hHead
+      · exact hRawCursor
+      · rfl
+      · intro marker hMarker position
+        rfl
+      · intro position
+        rfl
+      · intro i hi
+        simp at hi
+  | cons bit tail ih =>
+      simp only [VerifierControlState.consumeBlockBits] at hConsume
+      cases hOne : cfg.control.consumeBlockBit bit with
+      | none =>
+          simp [hOne] at hConsume
+      | some intermediate =>
+          have hTailConsume :
+              intermediate.consumeBlockBits tail = some consumedControl := by
+            simpa [VerifierControlState.consumeBlockBits, hOne] using hConsume
+
+          rcases hRawCursor with ⟨hRawCursorAt, hRawCursorUnique⟩
+          have hRawCursorUniqueAtHead :
+              ∀ position,
+                (cfg.tape position).hasMarker M .rawCursor = true →
+                  position = cfg.head := by
+            intro position hMarker
+            have hMarkerAt : cfg.markerAt M .rawCursor position := by
+              simpa [VerifierConfiguration.markerAt] using hMarker
+            calc
+              position = start := hRawCursorUnique position hMarkerAt
+              _ = cfg.head := hHead.symm
+          have hRawAtHead :
+              (cfg.tape cfg.head).rawValue = some bit := by
+            simpa [hHead] using hRawBits 0 (by simp)
+
+          obtain ⟨afterOne, hOneRun, hOnePhase, hOneOffset,
+              hOneBuffer, hOneHead, hOneRawUnique, hOneOther,
+              hOneRawTrack, hOneSteps⟩ :=
+            VerifierConfiguration.run_readCertificateBlock_oneBit
+              M cfg bit hPhase hRawAtHead hRawCursorUniqueAtHead
+              intermediate hOne
+
+          have hMoveRight :
+              moveHead cfg.head .right = start + 1 := by
+            simp [hHead, moveHead]
+          have hAfterOneHead : afterOne.head = start + 1 := by
+            rw [hOneHead, hMoveRight]
+          have hAfterOneRawUnique :
+              afterOne.uniqueMarkerAt M .rawCursor (start + 1) := by
+            simpa [hMoveRight] using hOneRawUnique
+
+          have hTailRawBits :
+              ∀ i, i < tail.length →
+                (afterOne.tape (start + 1 + (i : Int))).rawValue =
+                  tail[i]? := by
+            intro i hi
+            have hPosition :
+                start + 1 + (i : Int) =
+                  start + ((i + 1 : Nat : Int)) := by
+              omega
+            have hSameCell :
+                cfg.tape (start + 1 + (i : Int)) =
+                  cfg.tape (start + ((i + 1 : Nat : Int))) :=
+              congrArg cfg.tape hPosition
+            calc
+              (afterOne.tape (start + 1 + (i : Int))).rawValue =
+                  (cfg.tape (start + 1 + (i : Int))).rawValue :=
+                hOneRawTrack (start + 1 + (i : Int))
+              _ = (cfg.tape (start + ((i + 1 : Nat : Int)))).rawValue :=
+                congrArg VerifierTapeSymbol.rawValue hSameCell
+              _ = (bit :: tail)[i + 1]? :=
+                hRawBits (i + 1) (by simp; omega)
+              _ = tail[i]? := rfl
+
+          cases tail with
+          | nil =>
+              have hTailControl : intermediate = consumedControl := by
+                simpa [VerifierControlState.consumeBlockBits] using hTailConsume
+              have hFinalPhase :
+                  afterOne.control.phase =
+                    (if (bit :: []).isEmpty then
+                        VerifierPhase.readCertificateBlock
+                     else if consumedControl.blockOffset.val =
+                        NTMActionBitBlock.width q g then
+                       VerifierPhase.seekOrigin
+                     else VerifierPhase.readCertificateBlock) := by
+                simpa [hTailControl] using hOnePhase
+              have hFinalHead :
+                  afterOne.head = start + ((bit :: []).length : Int) := by
+                simpa using hAfterOneHead
+              refine ⟨afterOne, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+              · simpa using hOneRun
+              · exact hOneOffset.trans (by rw [hTailControl])
+              · exact hOneBuffer.trans (by rw [hTailControl])
+              · exact hFinalHead
+              · simpa [List.length] using hAfterOneRawUnique
+              · exact hFinalPhase
+              · exact hOneOther
+              · exact hOneRawTrack
+              · intro i hi
+                simpa [List.length] using hOneSteps i (by omega)
+          | cons nextBit rest =>
+              have hConsumedOffset :=
+                VerifierControlState.consumeBlockBits_offset
+                  cfg.control consumedControl (bit :: nextBit :: rest) hConsume
+              have hOneOffsetValue :=
+                VerifierControlState.consumeBlockBit_offset
+                  cfg.control bit intermediate hOne
+              have hIntermediateOffset :
+                  intermediate.blockOffset.val =
+                    cfg.control.blockOffset.val + 1 := hOneOffsetValue
+              have hConsumedOffsetFromIntermediate :
+                  consumedControl.blockOffset.val =
+                    intermediate.blockOffset.val + (nextBit :: rest).length := by
+                have hConsLength :
+                    (bit :: nextBit :: rest).length =
+                      (nextBit :: rest).length + 1 := by simp
+                omega
+              have hTailNonempty : 0 < (nextBit :: rest).length := by simp
+              have hIntermediateNotComplete :
+                  intermediate.blockOffset.val <
+                    NTMActionBitBlock.width q g := by
+                have hFinalBound := consumedControl.blockOffset.isLt
+                omega
+              have hAfterOnePhase :
+                  afterOne.control.phase = .readCertificateBlock := by
+                rw [hOnePhase]
+                simp [ne_of_lt hIntermediateNotComplete]
+
+              obtain ⟨final, hTailRun, hTailOffset, hTailBuffer,
+                  hTailHead, hTailRawUnique, hTailPhase,
+                  hTailOther, hTailRawTrack, hTailSteps⟩ :=
+                ih afterOne (start + 1) hAfterOnePhase hAfterOneHead
+                  hAfterOneRawUnique hTailRawBits consumedControl hTailConsume
+
+              have hTailStepsAll :
+                  ∀ i, i < 2 * (nextBit :: rest).length →
+                    ∃ later,
+                      (VerifierConfiguration.run M i afterOne).step M =
+                        some later := hTailSteps
+              have hRunCycle :
+                  VerifierConfiguration.run M 2 cfg = afterOne := by
+                simpa using hOneRun
+              have hCycleSteps :
+                  ∀ i, i < 2 →
+                    ∃ later,
+                      (VerifierConfiguration.run M i cfg).step M =
+                        some later := by
+                simpa using hOneSteps
+              have hRunConcat :=
+                VerifierConfiguration.run_add_of_all_prefix_steps
+                  M 2 (2 * (nextBit :: rest).length) cfg hCycleSteps
+              have hCount :
+                  2 * (bit :: nextBit :: rest).length =
+                    2 + 2 * (nextBit :: rest).length := by
+                simp [Nat.succ_mul]
+                omega
+              have hRunFinal :
+                  VerifierConfiguration.run M
+                    (2 * (bit :: nextBit :: rest).length) cfg = final := by
+                rw [hCount]
+                calc
+                  VerifierConfiguration.run M
+                      (2 + 2 * (nextBit :: rest).length) cfg =
+                    VerifierConfiguration.run M
+                      (2 * (nextBit :: rest).length)
+                      (VerifierConfiguration.run M 2 cfg) := hRunConcat
+                  _ = VerifierConfiguration.run M
+                      (2 * (nextBit :: rest).length) afterOne := by
+                        rw [hRunCycle]
+                  _ = final := hTailRun
+
+              have hAllStepsConcat :=
+                VerifierConfiguration.run_all_steps_of_concat
+                  M cfg afterOne 2
+                  (2 * (nextBit :: rest).length) hRunCycle
+                  hCycleSteps hTailStepsAll
+              have hAllSteps :
+                  ∀ i, i < 2 * (bit :: nextBit :: rest).length →
+                    ∃ later,
+                      (VerifierConfiguration.run M i cfg).step M =
+                        some later := by
+                intro i hi
+                have hBound :
+                    i < 2 + 2 * (nextBit :: rest).length := by
+                  rw [← hCount]
+                  exact hi
+                exact hAllStepsConcat i hBound
+
+              have hFinalHead :
+                  final.head =
+                    start + ((bit :: nextBit :: rest).length : Int) := by
+                calc
+                  final.head = start + 1 +
+                      ((nextBit :: rest).length : Int) := hTailHead
+                  _ = start + ((bit :: nextBit :: rest).length : Int) := by
+                    simp [List.length]
+                    omega
+
+              have hFinalRawCursorUnique :
+                  final.uniqueMarkerAt M .rawCursor
+                    (start + ((bit :: nextBit :: rest).length : Int)) := by
+                have hIndex :
+                    start + 1 + ((nextBit :: rest).length : Int) =
+                      start + ((bit :: nextBit :: rest).length : Int) := by
+                  simp [List.length]
+                  omega
+                rw [← hIndex]
+                exact hTailRawUnique
+
+              have hOtherPreserved :
+                  ∀ marker, marker ≠ .rawCursor → ∀ position,
+                    (final.tape position).hasMarker M marker =
+                      (cfg.tape position).hasMarker M marker := by
+                intro marker hMarker position
+                calc
+                  (final.tape position).hasMarker M marker =
+                      (afterOne.tape position).hasMarker M marker :=
+                    hTailOther marker hMarker position
+                  _ = (cfg.tape position).hasMarker M marker :=
+                    hOneOther marker hMarker position
+
+              have hRawValuePreserved :
+                  ∀ position,
+                    (final.tape position).rawValue =
+                      (cfg.tape position).rawValue := by
+                intro position
+                calc
+                  (final.tape position).rawValue =
+                      (afterOne.tape position).rawValue :=
+                    hTailRawTrack position
+                  _ = (cfg.tape position).rawValue :=
+                    hOneRawTrack position
+
+              have hFinalPhase :
+                  final.control.phase =
+                    (if (bit :: nextBit :: rest).isEmpty then
+                        VerifierPhase.readCertificateBlock
+                     else if consumedControl.blockOffset.val =
+                        NTMActionBitBlock.width q g then
+                       VerifierPhase.seekOrigin
+                     else VerifierPhase.readCertificateBlock) := by
+                simpa using hTailPhase
+
+              exact ⟨final, hRunFinal, hTailOffset, hTailBuffer,
+                hFinalHead, hFinalRawCursorUnique, hFinalPhase,
+                hOtherPreserved, hRawValuePreserved, hAllSteps⟩
+
 /--
 The scan-input-end phase consumes a finite list of raw bits, converts every
 scanned symbol to its structured raw/work cell without changing the raw
