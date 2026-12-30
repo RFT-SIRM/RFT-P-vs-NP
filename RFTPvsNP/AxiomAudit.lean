@@ -200,3 +200,4 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_encodePathCertificate
 #print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_firstAction_valid
 #print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_firstAction_valid
+#print axioms RFTPvsNP.VerifierConfiguration.decodedFirstAction_executes
