@@ -7669,14 +7669,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       afterCopy.step M = some next ∧
       next.control.phase = .seekDataCursorForWitness ∧
       next.head = ((input.length + 1 : Nat) : Int) ∧
-      (∀ position, next.tape position = afterCopy.tape position) := by
+      (∀ position, next.tape position = afterCopy.tape position) ∧
+      VerifierControlState.initialBlockAccumulator M next.control := by
   obtain ⟨reached, initialized, copied, hInitialRun, hSetStep,
       hReturnPhase, hReturnHead,
       hOriginUnique, hDataUnique, hWorkUnique,
       hReturnRun, hCopyPhase, hCopyHead, hPrefixEndAtCopied,
       hTapePreserved, hRawSuffixCopied,
       hPrefixCursorUnique, hPrefixEndUnique,
-      hCopiedRawCursorAbsent⟩ :=
+      hCopiedRawCursorAbsent, hCopiedPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       M input witness
   have hCopiedDataUnique :
@@ -7734,6 +7735,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
     have hAfterRawCursorAbsent :
         ∀ position, (copied.tape position).hasMarker M .rawCursor = false :=
       hCopiedRawCursorAbsent
+    have hAfterCopySteps :
+        ∀ i, i < input.length * (2 * (input.length - 1) + 7) →
+          ∃ later,
+            (VerifierConfiguration.run M i copied).step M = some later := by
+      intro i hi
+      simp [hInputEmpty] at hi
+    have hAfterCopyPristine :
+        VerifierControlState.initialBlockAccumulator M copied.control :=
+      hCopiedPristine
     have hAfterCopiedBits :
         ∀ i, i < input.length →
           ∃ bit, input[i]? = some bit ∧
@@ -7768,6 +7778,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
         _ = moveHead 0 .right := by rw [hCopyHead]
         _ = ((input.length + 1 : Nat) : Int) := by
           simp [hInputEmpty, moveHead]
+    have hNextPristine :=
+      VerifierConfiguration.step_preserves_initialBlockAccumulator
+        M copied next
+        (by simpa [VerifierPhase.beforeFirstCertificateRead] using hCopyPhase)
+        hAfterCopyPristine hEndStep
     exact ⟨reached, initialized, copied, copied, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -7775,7 +7790,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterCopyRun, hCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterRawCursorAbsent, hAfterCopiedBits,
-      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
+      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
+      hNextPristine⟩
   · let tailLength := input.length - 1
     have hTailLengthPlusTwo :
         tailLength + 2 = input.length + 1 := by
@@ -7835,6 +7851,20 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
           (input.length * (2 * (input.length - 1) + 7)) copied =
             afterCopy := by
       simpa [tailLength] using hListRun
+    have hAfterCopySteps :
+        ∀ i, i < input.length * (2 * (input.length - 1) + 7) →
+          ∃ later,
+            (VerifierConfiguration.run M i copied).step M = some later := by
+      intro i hi
+      have hIndex : i < input.length * (2 * tailLength + 7) := by
+        simpa [tailLength] using hi
+      simpa [tailLength] using hListSteps i hIndex
+    have hAfterCopyPristine :
+        VerifierControlState.initialBlockAccumulator M afterCopy.control :=
+      VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+        M (input.length * (2 * (input.length - 1) + 7))
+        copied hCopiedPristine hAfterCopySteps
+        (by simpa [VerifierPhase.beforeFirstCertificateRead] using hListPhase)
     have hAfterCopyHead :
         afterCopy.head = (input.length : Int) := by
       simpa using hListHead
@@ -7942,6 +7972,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
             ((input.length + 1 : Nat) : Int)
           exact_mod_cast
             (show input.length + 1 = input.length + 1 from rfl)
+    have hNextPristine :=
+      VerifierConfiguration.step_preserves_initialBlockAccumulator
+        M afterCopy next
+        (by simpa [VerifierPhase.beforeFirstCertificateRead] using hListPhase)
+        hAfterCopyPristine hEndStep
     exact ⟨reached, initialized, copied, afterCopy, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -7949,7 +7984,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterCopyRun, hListPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterRawCursorAbsent, hAfterCopiedBits,
-      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
+      hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
+      hNextPristine⟩
 
 /--
 For the canonical encoded input/witness string, after copying the instance
