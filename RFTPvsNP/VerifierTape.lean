@@ -10223,7 +10223,7 @@ configuration. Keeping this proposition as a named interface prevents
 downstream theorems from dropping the reachability and successful-transition
 premises when they specialize the witness.
 -/
-def CanonicalFirstBlockDecodeAt
+def CanonicalFirstBlockDecodeAtTrace
     (M : NTM q g) (input witness : Input)
     (choice : Option (NTMAction q g))
     (checked : VerifierConfiguration q g) : Prop :=
@@ -10294,6 +10294,20 @@ def CanonicalFirstBlockDecodeAt
       checked.control.workHeadNegative = readEnd.control.workHeadNegative
 
 /--
+The canonical first-block package records the complete execution trace and
+retains the raw witness bits at their absolute one-tape positions. Downstream
+physical transitions can therefore preserve the unconsumed witness suffix.
+-/
+structure CanonicalFirstBlockDecodeAt
+    (M : NTM q g) (input witness : Input)
+    (choice : Option (NTMAction q g))
+    (checked : VerifierConfiguration q g) : Prop where
+  trace : CanonicalFirstBlockDecodeAtTrace M input witness choice checked
+  rawWitness : ∀ i, i < witness.length →
+    (checked.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+      witness[i]?
+
+/--
 The canonical first-block package existentially exposes its exact checked
 configuration while preserving the complete bounded execution chain.
 -/
@@ -10330,7 +10344,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
       hReadEndOffset, hOtherMarkersAfterRead,
       hRawTrackAfterRead, hReadEndWorkValuePreserved,
       hReadEndSimulatedState, hReadEndWorkHeadNegative,
-      hReadEndInitialWork, hFinalBuffer⟩ :=
+      hReadEndInitialWork, hFinalBuffer, hReadEndWitnessRaw⟩ :=
     VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       M input witness hEnough
 
@@ -10422,6 +10436,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
       _ = M.initialState := hReadStartPristine.1
       _ = (M.initialConfig input).state := by rfl
 
+  have hCheckedWitnessRaw :
+      ∀ i, i < witness.length →
+        (checked.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          witness[i]? := by
+    intro i hi
+    calc
+      (checked.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (readEnd.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
+            rw [hCheckedTape]
+      _ = witness[i]? := hReadEndWitnessRaw i hi
+
   have hCheckedInitialState :
       checked.control.simulatedState = (M.initialConfig input).state :=
     hCheckedState.trans hReadEndInitialState
@@ -10444,7 +10469,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
       _ = (M.initialConfig input).tape (M.initialConfig input).head :=
         hReadEndInitialWork
 
-  exact ⟨checked, ⟨reached, initialized, copied, afterCopy, next, readStart,
+  refine ⟨checked, ?_⟩
+  refine ⟨?_, hCheckedWitnessRaw⟩
+  exact ⟨reached, initialized, copied, afterCopy, next, readStart,
     readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
     hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
     hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
@@ -10458,7 +10485,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
     hCheckRun, hCheckPhase, hCheckHead',
     hCheckedInitialState, hCheckedInitialWork,
     hCheckedOriginUnique', hCheckedWorkHeadUnique', hCheckedRawCursorUnique,
-    hCheckedState, hCheckedBuffer, hCheckedNegative⟩⟩
+    hCheckedState, hCheckedBuffer, hCheckedNegative⟩
 
 /--
 For a nonempty canonical NTM path certificate, the actual encoded-input
