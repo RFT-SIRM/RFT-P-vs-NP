@@ -10697,6 +10697,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       updated.step M = some restored ∧
       restored.control.phase = VerifierPhase.returnToWitnessCursor ∧
       restored.head = updated.head ∧
+      restored.control.workHeadNegative = decide (action.2.2 = .left) ∧
       restored.control.simulatedState = action.1 ∧
       restored.control.blockOffset.val = 0 ∧
       (∀ bit, restored.control.blockBuffer bit = false) ∧
@@ -10763,6 +10764,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     have hPosition :=
       hCheckedWorkHeadUnique.2 position hMarker'
     exact hPosition.trans hCheckedHeadPosition.symm
+  have hCheckedOriginAtHead :
+      (checked.tape checked.head).hasMarker M .origin = true := by
+    have hAt := hCheckedOriginUnique.1
+    change
+      (checked.tape ((input.length : Int) + 1)).hasMarker M .origin = true
+      at hAt
+    simpa [hCheckedHeadPosition] using hAt
+
   have hCheckedBufferedBlock :
       checked.control.bufferedBlock = readEnd.control.bufferedBlock := by
     simp [VerifierControlState.bufferedBlock, hCheckedBuffer]
@@ -10782,6 +10791,103 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       hRestoreRawValue, hRestoreState, hRestoreOffset, hRestoreBuffer⟩ :=
     VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       M updated hAdvancePhase hWorkHeadAbsent
+  have hUpdatedOriginAtHead :
+      (updated.tape updated.head).hasMarker M .origin =
+        decide (action.2.2 = .stay) := by
+    cases hMove : action.2.2 with
+    | left =>
+        have hCheckedOriginAbsent :
+            (checked.tape (checked.head - 1)).hasMarker M .origin = false := by
+          cases hAt : (checked.tape (checked.head - 1)).hasMarker M .origin with
+          | false => exact hAt
+          | true =>
+              have hPosition :=
+                hCheckedOriginUnique.2 (checked.head - 1) (by
+                  simpa [VerifierConfiguration.markerAt] using hAt)
+              have hDifferent :
+                  checked.head - 1 ≠ (input.length : Int) + 1 := by
+                rw [← hCheckedHeadPosition]
+                omega
+              exact False.elim (hDifferent hPosition)
+        have hUpdatedHeadLeft : updated.head = checked.head - 1 := by
+          rw [hUpdatedHead, hMove]
+          simp [moveHead]
+        rw [hUpdatedHeadLeft]
+        calc
+          (updated.tape (checked.head - 1)).hasMarker M .origin =
+              (checked.tape (checked.head - 1)).hasMarker M .origin :=
+            hOtherMarkers .origin (by decide) (checked.head - 1)
+          _ = false := hCheckedOriginAbsent
+    | stay =>
+        have hUpdatedHeadStay : updated.head = checked.head := by
+          rw [hUpdatedHead, hMove]
+          simp [moveHead]
+        rw [hUpdatedHeadStay]
+        calc
+          (updated.tape checked.head).hasMarker M .origin =
+              (checked.tape checked.head).hasMarker M .origin :=
+            hOtherMarkers .origin (by decide) checked.head
+          _ = true := hCheckedOriginAtHead
+    | right =>
+        have hCheckedOriginAbsent :
+            (checked.tape (checked.head + 1)).hasMarker M .origin = false := by
+          cases hAt : (checked.tape (checked.head + 1)).hasMarker M .origin with
+          | false => exact hAt
+          | true =>
+              have hPosition :=
+                hCheckedOriginUnique.2 (checked.head + 1) (by
+                  simpa [VerifierConfiguration.markerAt] using hAt)
+              have hDifferent :
+                  checked.head + 1 ≠ (input.length : Int) + 1 := by
+                rw [← hCheckedHeadPosition]
+                omega
+              exact False.elim (hDifferent hPosition)
+        have hUpdatedHeadRight : updated.head = checked.head + 1 := by
+          rw [hUpdatedHead, hMove]
+          simp [moveHead]
+        rw [hUpdatedHeadRight]
+        calc
+          (updated.tape (checked.head + 1)).hasMarker M .origin =
+              (checked.tape (checked.head + 1)).hasMarker M .origin :=
+            hOtherMarkers .origin (by decide) (checked.head + 1)
+          _ = false := hCheckedOriginAbsent
+
+  have hRestoredSide :
+      restored.control.workHeadNegative = decide (action.2.2 = .left) := by
+    cases hMove : action.2.2 with
+    | left =>
+        have hSideUpdated' :
+            updated.control.workHeadNegative = true := by
+          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            hCheckedOriginAtHead, hMove] using hSideUpdated
+        have hSideRestored' :
+            restored.control.workHeadNegative = updated.control.workHeadNegative := by
+          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            hUpdatedOriginAtHead, hMove] using hSideRestored
+        rw [hSideRestored', hSideUpdated']
+        rfl
+    | stay =>
+        have hSideUpdated' :
+            updated.control.workHeadNegative = false := by
+          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            hCheckedOriginAtHead, hMove] using hSideUpdated
+        have hSideRestored' :
+            restored.control.workHeadNegative = false := by
+          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            hUpdatedOriginAtHead, hMove] using hSideRestored
+        exact hSideRestored'
+    | right =>
+        have hSideUpdated' :
+            updated.control.workHeadNegative = false := by
+          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            hCheckedOriginAtHead, hMove] using hSideUpdated
+        have hSideRestored' :
+            restored.control.workHeadNegative = updated.control.workHeadNegative := by
+          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            hUpdatedOriginAtHead, hMove] using hSideRestored
+        rw [hSideRestored', hSideUpdated']
+        rfl
+
   have hRestoredRawValue :
       ∀ position,
         (restored.tape position).rawValue = (checked.tape position).rawValue := by
@@ -10839,7 +10945,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
   exact ⟨checked, updated, restored, hCanonicalAtResult, hCheckPhase,
     hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
     hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
-    hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
+    hRestoredSide, hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
     (by simpa [hRestoreHead] using hWorkHeadUniqueRestored),
     hRestoredRawCursorUnique, hRestoredOriginUnique⟩
 
