@@ -8264,7 +8264,24 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     (M : NTM q g) (input witness : Input)
     (hEnough :
       NTMActionBitBlock.width q g ≤ witness.length) :
-    ∃ readStart readEnd,
+    ∃ reached initialized copied afterCopy next readStart readEnd,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.step M = some initialized ∧
+      initialized.control.phase = VerifierPhase.returnToPrefixCursor ∧
+      VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
+      copied.control.phase = VerifierPhase.copyInput ∧
+      copied.head = 0 ∧
+      VerifierConfiguration.run M
+        (input.length * (2 * (input.length - 1) + 7)) copied = afterCopy ∧
+      afterCopy.control.phase = VerifierPhase.copyInput ∧
+      afterCopy.head = (input.length : Int) ∧
+      afterCopy.step M = some next ∧
+      next.control.phase = VerifierPhase.seekDataCursorForWitness ∧
+      VerifierConfiguration.run M (input.length + 1) next = readStart ∧
       readStart.control.phase = VerifierPhase.readCertificateBlock ∧
       readStart.head =
         ((2 * input.length + 1 : Nat) : Int) ∧
@@ -8441,7 +8458,12 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     have hBound : i < 2 * bits.length := by
       simpa [hBitsLength, width] using hi
     exact hReadStepProgress i hBound
-  exact ⟨readStart, readEnd, hReadPhase,
+  exact ⟨reached, initialized, copied, afterCopy, next,
+    readStart, readEnd,
+    hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+    hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
+    hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
+    hReadPhase,
     (by simpa [start] using hReadHead),
     (by simpa [start] using hRawCursorUnique),
     hReadStartPristine, hRunReadWidth, hReadStepsWidth,
