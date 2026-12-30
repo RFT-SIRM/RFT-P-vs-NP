@@ -10007,7 +10007,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       M updated hAdvancePhase hWorkHeadAbsent
   exact ⟨checked, updated, restored, hCheckPhase, hActionStep,
     hAdvancePhase, hUpdatedState, hUpdatedHead, hWorkHeadAbsent,
-    hRestoreStep, hReturnPhase', hRestoreHead, hWorkHeadUniqueRestored⟩
+    hRestoreStep, hReturnPhase', hRestoreHead,
+    by simpa [hRestoreHead] using hWorkHeadUniqueRestored⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
