@@ -5838,6 +5838,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       next.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       next.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
       next.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
+      (∀ position,
+        (next.tape position).hasMarker M .rawCursor = false) ∧
       VerifierTapeSymbol.hasMarker M (next.tape (input.length : Int))
         .prefixEnd = true ∧
       VerifierTapeSymbol.hasMarker M (next.tape 0) .prefixCursor = true ∧
@@ -5862,14 +5864,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   change
     (∀ position, (reached.tape position).hasMarker M .origin = false) ∧
     (∀ position, (reached.tape position).hasMarker M .dataCursor = false) ∧
-    (∀ position, (reached.tape position).hasMarker M .workHead = false)
+    (∀ position, (reached.tape position).hasMarker M .workHead = false) ∧
+    (∀ position, (reached.tape position).hasMarker M .rawCursor = false)
       at hAbsent
-  rcases hAbsent with ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent⟩
+  rcases hAbsent with
+    ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent, hRawCursorAbsent⟩
   obtain ⟨next, hStep, hNextPhase, hNextHead, hTapeOther,
       hOriginUnique, hDataCursorUnique, hWorkHeadUnique, hRawAtHead,
-      hPrefixCursorTrack, hPrefixEndTrack⟩ :=
+      hPrefixCursorTrack, hPrefixEndTrack, hRawCursorTrack⟩ :=
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
+      hRawCursorAbsent
   have hNextHeadInput : next.head = (input.length : Int) := by
     calc
       next.head = moveHead reached.head .left := hNextHead
@@ -5957,8 +5962,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
           _ = true := hMarker
       exact hPrefixEndUniqueAtReached position hReachedMarker
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
-    hNextPhase, hNextHeadInput, ?_, ?_, ?_, hPrefixEndNext,
-    hCursorNext, hNoCursorNext, ?_, hNextCursorUnique,
+    hNextPhase, hNextHeadInput, ?_, ?_, ?_, hRawCursorTrack,
+    hPrefixEndNext, hCursorNext, hNoCursorNext, ?_, hNextCursorUnique,
     hNextPrefixEndUnique⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
