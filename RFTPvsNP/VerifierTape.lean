@@ -8635,6 +8635,77 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     hRawTrackAfterRead, hFinalBuffer⟩
 
 /--
+Once the witness prefix is the canonical flattened encoding of one action
+block, the first-block run reconstructs that block in finite control and the
+existing structural decoder returns the original transition or stop symbol.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
+    (M : NTM q g) (input witness : Input)
+    (choice : Option (NTMAction q g))
+    (hEnough :
+      NTMActionBitBlock.width q g ≤ witness.length)
+    (hPrefix :
+      witness.take (NTMActionBitBlock.width q g) =
+        flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice)) :
+    ∃ readStart readEnd,
+      readStart.control.phase = VerifierPhase.readCertificateBlock ∧
+      VerifierControlState.initialBlockAccumulator M readStart.control ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
+      readEnd.control.phase = VerifierPhase.seekOrigin ∧
+      readEnd.control.bufferedBlock =
+        encodeNTMActionBitBlock q g choice ∧
+      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
+        some choice := by
+  obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
+      readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
+      hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
+      hReadPhase, hReadHead, hRawCursorUnique, hReadStartPristine,
+      hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
+      hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
+      hRawTrackAfterRead, hFinalBuffer⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
+      M input witness hEnough
+
+  have hBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice))[i]? =
+          some (readEnd.control.blockBuffer ⟨i, hIndex⟩) := by
+    intro i hIndex
+    have hFlatTake :
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice))[i]? =
+          (witness.take (NTMActionBitBlock.width q g))[i]? := by
+      rw [← hPrefix]
+    have hTake :
+        (witness.take (NTMActionBitBlock.width q g))[i]? =
+          witness[i]? :=
+      list_getElem?_take_of_lt witness
+        (NTMActionBitBlock.width q g) i hIndex
+    have hStored := hFinalBuffer i hIndex
+    calc
+      (flattenNTMActionBitBlock q g
+        (encodeNTMActionBitBlock q g choice))[i]? =
+          (witness.take (NTMActionBitBlock.width q g))[i]? := hFlatTake
+      _ = witness[i]? := hTake
+      _ = some (readEnd.control.blockBuffer ⟨i, hIndex⟩) := by
+        simpa using hStored.symm
+
+  have hBufferedBlock :=
+    VerifierControlState.bufferedBlock_eq_of_flatten
+      readEnd.control (encodeNTMActionBitBlock q g choice) hBuffer
+  have hDecode :
+      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
+        some choice := by
+    rw [hBufferedBlock]
+    exact decodeNTMActionBitBlock_encode q g choice
+  exact ⟨readStart, readEnd, hReadPhase, hReadStartPristine,
+    hRunReadWidth, hReadEndPhase, hBufferedBlock, hDecode⟩
+
+/--
 Decoding commutes with every bounded execution of the compiled DTM.
 This isolates the remaining correctness obligation to the structured
 finite-control program itself.
