@@ -3109,8 +3109,8 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
       refine ⟨cfg, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
-      · exact hRawCursor
-      · rfl
+      · simpa using hRawCursor
+      · simpa using hPhase
       · intro marker hMarker position
         rfl
       · intro position
@@ -3179,7 +3179,8 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
                 congrArg VerifierTapeSymbol.rawValue hSameCell
               _ = (bit :: tail)[i + 1]? :=
                 hRawBits (i + 1) (by simp; omega)
-              _ = tail[i]? := rfl
+              _ = tail[i]? :=
+                list_get?_cons_succ_local bit tail i
 
           cases tail with
           | nil =>
