@@ -177,6 +177,78 @@ theorem NTM.replayPathCertificate_cons_some_action_valid (M : NTM q g)
       exact hActionValid
 
 /--
+A stop symbol is successful only at a terminal state or at a nonterminal
+configuration with no outgoing transition. In every successful case it
+leaves the NTM configuration unchanged.
+-/
+theorem NTM.certificateStep_none_valid (M : NTM q g)
+    (cfg next : Configuration q g)
+    (hStep : M.certificateStep cfg none = some next) :
+    next = cfg ∧
+      (cfg.state = M.acceptingState ∨
+        cfg.state = M.rejectingState ∨
+        M.transition cfg.state (cfg.tape cfg.head) = []) := by
+  by_cases hTerminal :
+      cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
+  · have hEq : cfg = next := by
+      simpa [NTM.certificateStep, hTerminal] using hStep
+    rcases hTerminal with hAccept | hReject
+    · exact ⟨hEq.symm, Or.inl hAccept⟩
+    · exact ⟨hEq.symm, Or.inr (Or.inl hReject)⟩
+  · cases hChoices : M.transition cfg.state (cfg.tape cfg.head) with
+    | nil =>
+        have hEq : cfg = next := by
+          simpa [NTM.certificateStep, hTerminal, hChoices] using hStep
+        exact ⟨hEq.symm, Or.inr (Or.inr hChoices)⟩
+    | cons first rest =>
+        simp [NTM.certificateStep, hTerminal, hChoices] at hStep
+
+/--
+A successfully replayed certificate whose first symbol is a stop symbol
+must start at a terminal or transitionless NTM configuration.
+-/
+theorem NTM.replayPathCertificate_cons_none_valid (M : NTM q g)
+    (cfg : Configuration q g) (rest : NTMPathCertificate q g)
+    (final : Configuration q g)
+    (hReplay :
+      M.replayPathCertificate cfg (none :: rest) = some final) :
+    cfg.state = M.acceptingState ∨
+      cfg.state = M.rejectingState ∨
+      M.transition cfg.state (cfg.tape cfg.head) = [] := by
+  change
+    (match M.certificateStep cfg none with
+    | none => none
+    | some next => M.replayPathCertificate next rest) = some final
+    at hReplay
+  cases hStep : M.certificateStep cfg none with
+  | none =>
+      simp [hStep] at hReplay
+  | some next =>
+      exact (M.certificateStep_none_valid cfg next hStep).2
+
+/--
+A typed path certificate beginning with a stop symbol can replay only when
+the initial NTM configuration is accepting, rejecting, or transitionless.
+-/
+theorem NTM.verifyPathCertificate_firstStop_valid
+    (M : NTM q g) (input : Input)
+    (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyPathCertificate input (none :: rest) = true) :
+    (M.initialConfig input).state = M.acceptingState ∨
+      (M.initialConfig input).state = M.rejectingState ∨
+      M.transition (M.initialConfig input).state
+        ((M.initialConfig input).tape (M.initialConfig input).head) = [] := by
+  unfold NTM.verifyPathCertificate at hVerify
+  cases hReplay :
+      M.replayPathCertificate (M.initialConfig input) (none :: rest) with
+  | none =>
+      simp [hReplay] at hVerify
+  | some final =>
+      exact M.replayPathCertificate_cons_none_valid
+        (M.initialConfig input) rest final hReplay
+
+/--
 A successfully replayed certificate yields a genuine NTM path.
 The number of certificate symbols is exactly the number of transitions.
 -/
