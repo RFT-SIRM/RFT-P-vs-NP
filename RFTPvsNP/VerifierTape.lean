@@ -591,7 +591,7 @@ theorem VerifierControlState.consumeBlockBits_preserves_buffer_below
     (position : Fin (NTMActionBitBlock.width q g))
     (hBefore : position.val < control.blockOffset.val) :
     next.blockBuffer position = control.blockBuffer position := by
-  induction bits generalizing control with
+  induction bits generalizing control position with
   | nil =>
       simp [VerifierControlState.consumeBlockBits] at hConsume
       cases hConsume
