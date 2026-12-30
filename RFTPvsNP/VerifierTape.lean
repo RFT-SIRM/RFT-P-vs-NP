@@ -1241,6 +1241,40 @@ theorem NTM.verifierControlProgram_preserves_initialBlockAccumulator
           hState, hOffset, hBuffer, hSide]
       | simp at hProgram
 
+/--
+After the first certificate-read phase has been entered, the control program
+can never return to any input-preparation or witness-cursor setup phase.
+-/
+theorem NTM.verifierControlProgram_afterFirstCertificateRead_neverBefore
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (nextControl : VerifierControlState q g)
+    (writtenSymbol : VerifierTapeSymbol g) (movement : Move)
+    (hAfter :
+      ¬ VerifierPhase.beforeFirstCertificateRead control.phase)
+    (hProgram :
+      M.verifierControlProgram control symbol =
+        some (nextControl, writtenSymbol, movement)) :
+    ¬ VerifierPhase.beforeFirstCertificateRead nextControl.phase := by
+  cases hPhase : control.phase <;>
+    simp_all [VerifierPhase.beforeFirstCertificateRead]
+  all_goals
+    simp only [NTM.verifierControlProgram, hPhase] at hProgram
+    repeat' first
+      | split at hProgram
+    all_goals
+      first
+      | have hNextControl :=
+          congrArg Prod.fst (Option.some.inj hProgram)
+        have hNextPhase :=
+          congrArg VerifierControlState.phase hNextControl
+        rw [← hNextPhase]
+        simp [hPhase, VerifierPhase.beforeFirstCertificateRead,
+          VerifierControlState.rejecting,
+          VerifierControlState.accepting,
+          VerifierControlState.initial]
+      | simp at hProgram
+
 /-- The selected one-tape DTM obtained from the finite NTM verifier program. -/
 noncomputable def NTM.oneTapeVerifier (M : NTM q g) :
     DTM (VerifierControlState.count q g) (VerifierTapeAlphabetSize g) :=
