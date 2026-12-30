@@ -7514,7 +7514,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       copied.uniqueMarkerAt M .prefixCursor 0 ∧
       copied.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       (∀ position,
-        (copied.tape position).hasMarker M .rawCursor = false) := by
+        (copied.tape position).hasMarker M .rawCursor = false) ∧
+      VerifierControlState.initialBlockAccumulator M copied.control := by
   obtain ⟨reached, initialized, hInitialRun, hReachedHead, hSetPhase,
       hSetStep, hReturnPhase, hReturnHead,
       ⟨hOriginAt, hOriginUnique⟩,
@@ -7522,7 +7523,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       ⟨hWorkHeadAt, hWorkHeadUnique⟩,
       hRawCursorAbsent, hPrefixEndInitialized, hCursorAtZero, hNoCursor,
       hRawSuffixInitialized, hCursorUniqueInitialized,
-      hPrefixEndUniqueInitialized⟩ :=
+      hPrefixEndUniqueInitialized, hInitializedPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
@@ -7533,6 +7534,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       (by
         intro i hiPositive hiBound
         simpa [Int.zero_add] using hNoCursor i hiPositive hiBound)
+  have hCopiedPristine :
+      VerifierControlState.initialBlockAccumulator M copied.control :=
+    VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+      M (input.length + 1) initialized hInitializedPristine hReturnSteps
+      (by simpa using hCopyPhase)
   have hPrefixEndCopied :
       VerifierTapeSymbol.hasMarker M
         (copied.tape (input.length : Int)) .prefixEnd = true := by
@@ -7579,7 +7585,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
     hTapePreserved, hRawSuffixCopied,
     hCopiedCursorUnique, hCopiedPrefixEndUnique,
-    hCopiedRawCursorAbsent⟩
+    hCopiedRawCursorAbsent, hCopiedPristine⟩
   simpa using hCopyHead
 
 /-- Indexing into the left operand of an append stays in that operand. -/
