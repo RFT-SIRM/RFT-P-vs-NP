@@ -7994,6 +7994,44 @@ Because rawCursor is absent throughout that scan, the terminal transition
 creates the unique rawCursor at the first witness cell and enters
 .readCertificateBlock. The dataCursor is removed globally.
 -/
+/-- Taking at least as many elements as a list contains preserves its length. -/
+theorem list_length_take_eq_of_le {α : Type} (values : List α)
+    (count : Nat) (hCount : count ≤ values.length) :
+    (values.take count).length = count := by
+  induction values generalizing count with
+  | nil =>
+      simp at hCount
+      simp [hCount]
+  | cons head tail ih =>
+      cases count with
+      | zero =>
+          simp
+      | succ count =>
+          have hTail : count ≤ tail.length := by
+            simp at hCount
+            omega
+          change (head :: tail.take count).length = Nat.succ count
+          simp [ih count hTail]
+
+/-- Taking a prefix does not change an indexed element inside that prefix. -/
+theorem list_getElem?_take_of_lt {α : Type} (values : List α)
+    (count index : Nat) (hIndex : index < count) :
+    (values.take count)[index]? = values[index]? := by
+  induction values generalizing count index with
+  | nil =>
+      simp
+  | cons head tail ih =>
+      cases count with
+      | zero =>
+          omega
+      | succ count =>
+          cases index with
+          | zero =>
+              rfl
+          | succ index =>
+              change (tail.take count)[index]? = tail[index]?
+              exact ih count index (by omega)
+
 theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
     (M : NTM q g) (input witness : Input) :
     ∃ reached initialized copied afterCopy next final,
@@ -8197,6 +8235,151 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
     hFinalRawValuePreserved, hFinalWitnessRaw, hScanSteps,
     hFinalPristine⟩
+
+/--
+For a canonical encoded input/witness whose witness contains at least one
+complete action block, the actual one-tape run reads the first fixed-width
+block from the raw witness track. The finite-control accumulator enters with
+zero offset and an all-false buffer; after the read/restore cycles, each
+buffer position contains exactly the corresponding witness bit and the
+control enters .seekOrigin.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
+    (M : NTM q g) (input witness : Input)
+    (hEnough :
+      NTMActionBitBlock.width q g ≤ witness.length) :
+    ∃ readStart readEnd,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = readStart ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
+      readEnd.control.phase = VerifierPhase.seekOrigin ∧
+      readEnd.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      readEnd.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) := by
+  obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
+      hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
+      hCopiedDataUnique, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+      hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
+      hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
+      hScanRun, hReadPhase, hReadHead, hRawCursorUnique, hDataGone,
+      hOriginPreserved, hWorkHeadPreserved, hRawTrackPreserved,
+      hWitnessRaw, hScanSteps, hReadStartPristine⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
+      M input witness
+
+  let width := NTMActionBitBlock.width q g
+  let bits := witness.take width
+  have hBitsLength : bits.length = width := by
+    dsimp [bits, width]
+    exact list_length_take_eq_of_le witness
+      (NTMActionBitBlock.width q g) hEnough
+  have hOffsetValue : readStart.control.blockOffset.val = 0 := by
+    rcases hReadStartPristine with ⟨_, hOffset, _, _⟩
+    have hValue := congrArg Fin.val hOffset
+    simpa using hValue
+  have hCapacity :
+      readStart.control.blockOffset.val + bits.length ≤ width := by
+    rw [hOffsetValue, hBitsLength]
+  obtain ⟨consumedControl, hConsume⟩ :=
+    VerifierControlState.consumeBlockBits_succeeds
+      readStart.control bits (by simpa [width] using hCapacity)
+
+  have hStartPosition :
+      ∀ i, readStart.head + (i : Int) =
+        ((2 * input.length + 1 + i : Nat) : Int) := by
+    intro i
+    rw [hReadHead]
+    push_cast
+    omega
+  have hRawBits :
+      ∀ i, i < bits.length →
+        (readStart.tape (readStart.head + (i : Int))).rawValue =
+          bits[i]? := by
+    intro i hi
+    have hIndex : i < width := by
+      simpa [hBitsLength] using hi
+    have hPosition := hStartPosition i
+    have hWitnessAt := hWitnessRaw i (by omega)
+    have hTakeAt :=
+      list_getElem?_take_of_lt witness width i (by simpa [width] using hIndex)
+    calc
+      (readStart.tape (readStart.head + (i : Int))).rawValue =
+          (readStart.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
+            rw [hPosition]
+      _ = witness[i]? := hWitnessAt
+      _ = bits[i]? := hTakeAt.symm
+
+  obtain ⟨readEnd, hReadRun, hReadOffset, hReadBuffer,
+      hReadEndHead, hReadEndCursor, hReadEndPhase,
+      hReadOtherMarkers, hReadRawTrack, hReadSteps⟩ :=
+    VerifierConfiguration.run_readCertificateBlock_bits
+      M readStart readStart.head bits hReadPhase hReadHead
+      hRawCursorUnique hRawBits consumedControl hConsume
+
+  have hConsumedOffset :
+      consumedControl.blockOffset.val = width := by
+    have hOffset :=
+      VerifierControlState.consumeBlockBits_offset
+        readStart.control consumedControl bits hConsume
+    rw [hOffsetValue, hBitsLength] at hOffset
+    simpa [width] using hOffset
+
+  have hBitsNonempty : bits.isEmpty = false := by
+    have hWidthPositive : 0 < width := by
+      have hLowerBound := NTMActionBitBlock.width_ge_nine M
+      dsimp [width]
+      omega
+    have hLengthPositive : 0 < bits.length := by
+      rw [hBitsLength]
+      exact hWidthPositive
+    cases bits with
+    | nil => simp at hLengthPositive
+    | cons bit tail => rfl
+
+  have hReadEndPhase : readEnd.control.phase = VerifierPhase.seekOrigin := by
+    rw [hReadEndPhase]
+    simp [hBitsNonempty, hConsumedOffset, width]
+
+  have hReadEndHead :
+      readEnd.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+    calc
+      readEnd.head = readStart.head + (bits.length : Int) := hReadEndHead
+      _ = ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
+        rw [hReadHead, hBitsLength]
+        push_cast
+        omega
+
+  have hStoredBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        consumedControl.blockBuffer ⟨i, hIndex⟩ = witness[i]? := by
+    intro i hIndex
+    have hStored := VerifierControlState.consumeBlockBits_stores
+      readStart.control consumedControl bits hConsume i
+      (by simpa [width, hBitsLength] using hIndex)
+    have hTake := list_getElem?_take_of_lt
+      witness width i (by simpa [width] using hIndex)
+    have hStoredAtPosition :
+        consumedControl.blockBuffer ⟨i, hIndex⟩ = bits[i]? := by
+      simpa [hOffsetValue] using hStored
+    exact hStoredAtPosition.trans hTake
+
+  have hFinalBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]? := by
+    intro i hIndex
+    rw [hReadBuffer]
+    exact hStoredBuffer i hIndex
+
+  exact ⟨readStart, readEnd, hInitialRun, hReadRun, hReadEndPhase,
+    hReadEndHead, hConsumedOffset, hFinalBuffer⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
