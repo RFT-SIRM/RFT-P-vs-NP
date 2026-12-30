@@ -3220,6 +3220,63 @@ def VerifierConfiguration.run (M : NTM q g) :
 
 
 /--
+A bounded structured run preserves the initial block accumulator when every
+executed configuration remains in a phase strictly before the first
+certificate read. The explicit successful-step premise prevents the
+bounded-run convention from silently stuttering after a missing transition.
+-/
+theorem VerifierConfiguration.run_preserves_initialBlockAccumulator
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control)
+    (hPhases : ∀ i, i < steps →
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M i cfg).control.phase)
+    (hSteps : ∀ i, i < steps →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next) :
+    VerifierControlState.initialBlockAccumulator M
+      (VerifierConfiguration.run M steps cfg).control := by
+  induction steps generalizing cfg with
+  | zero =>
+      exact hPristine
+  | succ steps ih =>
+      have hPhaseZero :
+          VerifierPhase.beforeFirstCertificateRead cfg.control.phase := by
+        simpa [VerifierConfiguration.run] using
+          hPhases 0 (by omega)
+      obtain ⟨next, hFirst⟩ := hSteps 0 (by omega)
+      have hConfigStep : cfg.step M = some next := by
+        simpa [VerifierConfiguration.run] using hFirst
+      have hNextPristine :=
+        VerifierConfiguration.step_preserves_initialBlockAccumulator
+          M cfg next hPhaseZero hPristine hConfigStep
+      have hRunIndex (i : Nat) :
+          VerifierConfiguration.run M (i + 1) cfg =
+            VerifierConfiguration.run M i next := by
+        simp [VerifierConfiguration.run, hConfigStep]
+      have hTailPhases : ∀ i, i < steps →
+          VerifierPhase.beforeFirstCertificateRead
+            (VerifierConfiguration.run M i next).control.phase := by
+        intro i hi
+        have hPhase := hPhases (i + 1) (by omega)
+        rw [hRunIndex i] at hPhase
+        exact hPhase
+      have hTailSteps : ∀ i, i < steps →
+          ∃ later,
+            (VerifierConfiguration.run M i next).step M = some later := by
+        intro i hi
+        obtain ⟨later, hLater⟩ := hSteps (i + 1) (by omega)
+        rw [hRunIndex i] at hLater
+        exact ⟨later, hLater⟩
+      have hRun :
+          VerifierConfiguration.run M (Nat.succ steps) cfg =
+            VerifierConfiguration.run M steps next := by
+        simpa using hRunIndex steps
+      rw [hRun]
+      exact ih next hNextPristine hTailPhases hTailSteps
+
+/--
 One raw witness bit is read and the raw cursor is restored on the next cell.
 The two transitions preserve the raw value at every position and every
 non-raw marker, while carrying the updated block buffer and offset unchanged
