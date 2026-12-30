@@ -1289,6 +1289,46 @@ def VerifierConfiguration.step (M : NTM q g)
             if position = cfg.head then writtenSymbol else cfg.tape position }
 
 /--
+A successful structured machine step preserves the initial block accumulator
+whenever the current control phase is strictly before the first certificate
+read. The control-program lemma supplies the finite-control part; the tape
+write and head movement are irrelevant to these fields.
+-/
+theorem VerifierConfiguration.step_preserves_initialBlockAccumulator
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hPhase :
+      VerifierPhase.beforeFirstCertificateRead cfg.control.phase)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control)
+    (hStep : cfg.step M = some next) :
+    VerifierControlState.initialBlockAccumulator M next.control := by
+  cases hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none =>
+      simp [VerifierConfiguration.step, hProgram] at hStep
+  | some action =>
+      rcases action with ⟨nextControl, writtenSymbol, movement⟩
+      have hProgramExact :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (nextControl, writtenSymbol, movement) := hProgram
+      have hFields :=
+        M.verifierControlProgram_preserves_initialBlockAccumulator
+          cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
+          hPhase hPristine hProgramExact
+      have hStructuredStep :
+          some
+            ({ control := nextControl
+               head := moveHead cfg.head movement
+               tape := fun position =>
+                 if position = cfg.head then writtenSymbol else cfg.tape position } :
+              VerifierConfiguration q g) = some next := by
+        simpa [VerifierConfiguration.step, hProgramExact] using hStep
+      have hConfig := Option.some.inj hStructuredStep
+      have hControl := congrArg VerifierConfiguration.control hConfig
+      rw [← hControl]
+      exact hFields
+
+/--
 The three core physical markers have unique tape positions. The witness
 cursor must remain strictly to the right of the simulated work-head marker.
 This is the stable-layout invariant used while the control head scans
