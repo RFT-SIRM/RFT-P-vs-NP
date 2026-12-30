@@ -11100,11 +11100,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         encodeNTMActionBitBlock q g (some second) ∧
       decodeNTMActionBitBlock q g secondRead.control.bufferedBlock =
         some (some second) ∧
+      secondRead.uniqueMarkerAt M .rawCursor secondRead.head ∧
+      secondRead.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
+      secondRead.uniqueMarkerAt M .workHead restored.head ∧
       secondRead.control.simulatedState = first.1 ∧
       secondRead.control.workHeadNegative = restored.control.workHeadNegative ∧
-      (∀ marker, marker ≠ .rawCursor → ∀ position,
-        (secondRead.tape position).hasMarker M marker =
-          (restored.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (secondRead.tape position).hasMarker M .origin =
+          (restored.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (secondRead.tape position).hasMarker M .workHead =
+          (restored.tape position).hasMarker M .workHead) ∧
       (∀ position,
         (secondRead.tape position).rawValue =
           (restored.tape position).rawValue) ∧
@@ -11122,7 +11128,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
   obtain ⟨checked, updated, restored, firstRead, hCanonical,
       hCheckHead, hActionStep, hRestoreStep, hFirstRun,
       hReadPhase, hFirstHead, hFirstRawCursor, hFirstWorkHead,
-      hFirstState, hFirstOffset, hFirstBuffer, hFirstSide,
+      hFirstOriginUnique, hFirstState, hFirstOffset, hFirstBuffer, hFirstSide,
       hFirstOriginPreserved, hFirstWorkHeadPreserved,
       hFirstRawValuePreserved, hFirstWorkValuePreserved,
       hFirstRawWitness, hFirstSteps⟩ :=
@@ -11250,6 +11256,62 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         hSecondRawValue _
       _ = witness[i]? := hFirstReadRawWitness i hi
 
+  have hSecondOriginTrack :
+      ∀ position,
+        (secondRead.tape position).hasMarker M .origin =
+          (restored.tape position).hasMarker M .origin := by
+    intro position
+    calc
+      (secondRead.tape position).hasMarker M .origin =
+          (firstRead.tape position).hasMarker M .origin :=
+        hSecondMarkers .origin (by decide) position
+      _ = (restored.tape position).hasMarker M .origin :=
+        hFirstOriginPreserved position
+  have hSecondWorkHeadTrack :
+      ∀ position,
+        (secondRead.tape position).hasMarker M .workHead =
+          (restored.tape position).hasMarker M .workHead := by
+    intro position
+    calc
+      (secondRead.tape position).hasMarker M .workHead =
+          (firstRead.tape position).hasMarker M .workHead :=
+        hSecondMarkers .workHead (by decide) position
+      _ = (restored.tape position).hasMarker M .workHead :=
+        hFirstWorkHeadPreserved position
+  have hSecondOriginUnique :
+      secondRead.uniqueMarkerAt M .origin ((input.length : Int) + 1) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := firstRead) (after := secondRead)
+      .origin ((input.length : Int) + 1)
+      (fun position =>
+        hSecondMarkers .origin (by decide) position)
+      hFirstOriginUnique
+  have hSecondWorkHeadUnique :
+      secondRead.uniqueMarkerAt M .workHead restored.head :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := firstRead) (after := secondRead)
+      .workHead restored.head
+      (fun position =>
+        hSecondMarkers .workHead (by decide) position)
+      hFirstWorkHead
+  have hSecondRawValueFromRestored :
+      ∀ position,
+        (secondRead.tape position).rawValue =
+          (restored.tape position).rawValue := by
+    intro position
+    calc
+      (secondRead.tape position).rawValue =
+          (firstRead.tape position).rawValue :=
+        hSecondRawValue position
+      _ = (restored.tape position).rawValue :=
+        hFirstRawValuePreserved position
+  have hSecondStateFromRestored :
+      secondRead.control.simulatedState = first.1 :=
+    hSecondState.trans hFirstState
+  have hSecondSideFromRestored :
+      secondRead.control.workHeadNegative = restored.control.workHeadNegative :=
+    hSecondSide.trans hFirstSide
+
   have hFirstPrefixSteps :
       ∀ i, i <
           NTMActionBitBlock.returnToRawCursorDistance
@@ -11308,8 +11370,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
   refine ⟨checked, updated, restored, firstRead, consumedControl,
     secondRead, hCanonical, hActionStep, hRestoreStep, hFirstRun,
     hReadPhase, hFirstOffset, hSecondRun, hSecondPhase, hSecondOffset,
-    ?_, hDecoded, hSecondState, hSecondSide, hSecondMarkers,
-    hSecondRawValue, hSecondRawWitness, hCombinedSteps⟩
+    ?_, hDecoded, hSecondRawCursor, hSecondOriginUnique,
+    hSecondWorkHeadUnique, hSecondStateFromRestored,
+    hSecondSideFromRestored, hSecondOriginTrack, hSecondWorkHeadTrack,
+    hSecondRawValueFromRestored, hSecondRawWitness, hCombinedSteps⟩
   rw [hSecondHead, hFirstHead, hFirstBlockLength, hSecondBlockLength]
   dsimp [readBase]
   push_cast
