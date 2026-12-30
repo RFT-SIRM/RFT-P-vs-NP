@@ -3614,6 +3614,9 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       (∀ position,
         (final.tape position).hasMarker M .prefixEnd =
           (cfg.tape position).hasMarker M .prefixEnd) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .rawCursor =
+          (cfg.tape position).hasMarker M .rawCursor) ∧
       (∀ i, i < 2 * tailLength + 7 →
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) := by
@@ -4082,6 +4085,26 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       _ = (cfg.tape position).hasMarker M .prefixEnd :=
         hPrefixEndTrack₁ position
 
+  have hRawCursorTrackFinal :
+      ∀ position,
+        (final.tape position).hasMarker M .rawCursor =
+          (cfg.tape position).hasMarker M .rawCursor := by
+    intro position
+    calc
+      (final.tape position).hasMarker M .rawCursor =
+          (cfg₅.tape position).hasMarker M .rawCursor := by
+            rw [hReturnTape position]
+      _ = (cfg₄.tape position).hasMarker M .rawCursor :=
+        hAdvanceOther .rawCursor (by decide) position
+      _ = (cfg₃.tape position).hasMarker M .rawCursor :=
+        hCopyOther .rawCursor (by decide) position
+      _ = (cfg₂.tape position).hasMarker M .rawCursor := by
+        rw [hSeekTape position]
+      _ = (cfg₁.tape position).hasMarker M .rawCursor :=
+        hOther₂ .rawCursor (by decide) position
+      _ = (cfg.tape position).hasMarker M .rawCursor :=
+        hOther₁ .rawCursor (by decide) position
+
   have hWorkAt₄ :
       (cfg₄.tape dataPosition).workValue M = M.encodeBit bit := by
     simpa [hDataPositionAtHead₃] using hWorkCopied
@@ -4242,7 +4265,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
     hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal,
     hRawSuffixFinal, hWorkPrefixFinal,
-    hPrefixEndTrackFinal, hAllCycleSteps⟩
+    hPrefixEndTrackFinal, hRawCursorTrackFinal, hAllCycleSteps⟩
 
 /--
 Repeat the one-bit .copyInput cycle over a finite raw input prefix.
