@@ -2976,8 +2976,14 @@ theorem VerifierConfiguration.step_readCertificateBlock_rejectAtWitnessEnd
   have hProgram :
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (nextControl, cfg.tape cfg.head, .stay) := by
-    simp [NTM.verifierControlProgram, hPhase, hRawEnd,
-      hNotAcceptingEnd, nextControl, VerifierControlState.rejecting]
+    by_cases hOffset : cfg.control.blockOffset.val = 0
+    · have hNotAccepting : cfg.control.simulatedState ≠ M.acceptingState := by
+        intro hAccepting
+        exact hNotAcceptingEnd ⟨hOffset, hAccepting⟩
+      simp [NTM.verifierControlProgram, hPhase, hRawEnd,
+        hOffset, hNotAccepting, nextControl, VerifierControlState.rejecting]
+    · simp [NTM.verifierControlProgram, hPhase, hRawEnd,
+        hOffset, nextControl, VerifierControlState.rejecting]
   have hStep : cfg.step M = some next := by
     simp only [VerifierConfiguration.step, hProgram]
     apply congrArg some
