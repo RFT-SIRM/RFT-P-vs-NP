@@ -8779,7 +8779,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificat
     (M : NTM q g) (input : Input)
     (choice : Option (NTMAction q g))
     (rest : NTMPathCertificate q g) :
-    ∃ readStart readEnd,
+    ∃ (readStart readEnd : VerifierConfiguration q g),
       readEnd.control.bufferedBlock =
         encodeNTMActionBitBlock q g choice ∧
       decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
