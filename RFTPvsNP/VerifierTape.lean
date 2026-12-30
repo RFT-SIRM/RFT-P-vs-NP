@@ -9920,7 +9920,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         (encodeInputWitness input
           (M.flattenBitPathCertificate
             (M.encodePathCertificate (some action :: rest)))) = true) :
-    ∃ checked updated restored,
+    ∃ (checked updated restored : VerifierConfiguration q g),
       checked.control.phase = VerifierPhase.checkCertificateAction ∧
       checked.step M = some updated ∧
       updated.control.phase = VerifierPhase.advanceWorkHead ∧
@@ -9975,8 +9975,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     change
       (checked.tape ((input.length : Int) + 1)).hasMarker M .workHead = true
       at hAt
-    rw [← hCheckedHeadPosition]
-    exact hAt
+    simpa [hCheckedHeadPosition] using hAt
   have hWorkHeadUnique :
       ∀ position,
         (checked.tape position).hasMarker M .workHead = true →
@@ -9988,11 +9987,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     have hPosition :=
       hCheckedWorkHeadUnique.2 position hMarker'
     exact hPosition.trans hCheckedHeadPosition.symm
+  have hCheckedBufferedBlock :
+      checked.control.bufferedBlock = readEnd.control.bufferedBlock := by
+    simp [VerifierControlState.bufferedBlock, hCheckedBuffer]
+  have hCheckedDecoded :
+      decodeNTMActionBitBlock q g checked.control.bufferedBlock =
+        some (some action) := by
+    rw [hCheckedBufferedBlock]
+    exact hDecoded
   obtain ⟨updated, hActionStep, hAdvancePhase, hUpdatedState,
       hUpdatedOffset, hBufferReset, hUpdatedHead, hSideUpdated,
       hWorkHeadAbsent, hOtherMarkers⟩ :=
     VerifierConfiguration.step_checkCertificateAction_clearWorkHead
-      M checked action hCheckPhase hDecoded hNotAccepting hNotRejecting
+      M checked action hCheckPhase hCheckedDecoded hNotAccepting hNotRejecting
       hActionValid hWorkHeadAtHead hWorkHeadUnique
   obtain ⟨restored, hRestoreStep, hRestoreHead, hReturnPhase',
       hSideRestored, hWorkHeadUniqueRestored, hOtherRestored⟩ :=
