@@ -4316,6 +4316,9 @@ theorem VerifierConfiguration.run_copyInput_list
       (∀ position,
         (final.tape position).hasMarker M .prefixEnd =
           (cfg.tape position).hasMarker M .prefixEnd) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .rawCursor =
+          (cfg.tape position).hasMarker M .rawCursor) ∧
       (∀ i, i < bits.length * (2 * tailLength + 7) →
         ∃ next, (VerifierConfiguration.run M i cfg).step M = some next) := by
   induction bits generalizing cfg start with
@@ -4326,7 +4329,7 @@ theorem VerifierConfiguration.run_copyInput_list
       refine ⟨cfg, ?_, hPhase, ?_,
         (by simpa [List.length] using hPrefixCursor),
         (by simpa [List.length] using hPrefixEndUniqueAtStart),
-        hDataCursor, ?_, ?_, ?_, ?_, ?_⟩
+        hDataCursor, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
       · intro i hi
@@ -4334,6 +4337,8 @@ theorem VerifierConfiguration.run_copyInput_list
       · intro position hPosition
         rfl
       · intro position hPosition
+        rfl
+      · intro position
         rfl
       · intro position
         rfl
@@ -4372,7 +4377,7 @@ theorem VerifierConfiguration.run_copyInput_list
       obtain ⟨afterCycle, hCycleRun, hCyclePhase, hCycleHead,
           hCyclePrefixUnique, hCycleDataUnique, hCycleRawAt,
           hCycleWorkAt, hCycleRawSuffix, hCycleWorkPrefix,
-          hCyclePrefixEndTrack, hCycleSteps⟩ :=
+          hCyclePrefixEndTrack, hCycleRawCursorTrack, hCycleSteps⟩ :=
         VerifierConfiguration.run_copyInput_singleBit_cycle
           M cfg start tailLength bit hPhase hHead
           hPrefixEndAtHeadFalse hPrefixCursorAt hPrefixCursorUnique
@@ -4461,7 +4466,8 @@ theorem VerifierConfiguration.run_copyInput_list
       obtain ⟨final, hTailRun, hTailPhase, hTailHead,
           hTailPrefixCursorUnique, hTailPrefixEndUnique,
           hTailDataUnique, hTailCopiedBits, hTailWorkPrefix,
-          hTailRawSuffix, hTailPrefixEndTrack, hTailSteps⟩ :=
+          hTailRawSuffix, hTailPrefixEndTrack, hTailRawCursorTrack,
+          hTailSteps⟩ :=
         ih afterCycle (start + 1) hCyclePhase hCycleHead
           hCyclePrefixUnique hNextPrefixEndUnique hNextDataUnique
           hTailRawBits
@@ -4567,6 +4573,18 @@ theorem VerifierConfiguration.run_copyInput_list
           _ = (cfg.tape position).hasMarker M .prefixEnd :=
             hCyclePrefixEndTrack position
 
+      have hRawCursorTrack :
+          ∀ position,
+            (final.tape position).hasMarker M .rawCursor =
+              (cfg.tape position).hasMarker M .rawCursor := by
+        intro position
+        calc
+          (final.tape position).hasMarker M .rawCursor =
+              (afterCycle.tape position).hasMarker M .rawCursor :=
+            hTailRawCursorTrack position
+          _ = (cfg.tape position).hasMarker M .rawCursor :=
+            hCycleRawCursorTrack position
+
       let cycleSteps : Nat := 2 * tailLength + 7
       let tailSteps : Nat := tail.length * cycleSteps
       have hCycleAllSteps :
@@ -4650,7 +4668,8 @@ theorem VerifierConfiguration.run_copyInput_list
 
       exact ⟨final, hRunFinal, hTailPhase, hFinalHead,
         hFinalPrefixCursor, hFinalPrefixEnd, hFinalDataCursor,
-        hCopiedBits, hWorkPrefix, hRawTail, hPrefixEndTrack, hAllSteps⟩
+        hCopiedBits, hWorkPrefix, hRawTail, hPrefixEndTrack,
+        hRawCursorTrack, hAllSteps⟩
 
 /--
 Starting on the first bit of any nonempty raw input string, initialization
