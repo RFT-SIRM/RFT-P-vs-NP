@@ -986,7 +986,9 @@ theorem VerifierConfiguration.step_setDataOrigin
     (hDataCursorAbsent :
       ∀ position, (cfg.tape position).hasMarker M .dataCursor = false)
     (hWorkHeadAbsent :
-      ∀ position, (cfg.tape position).hasMarker M .workHead = false) :
+      ∀ position, (cfg.tape position).hasMarker M .workHead = false)
+    (hRawCursorAbsent :
+      ∀ position, (cfg.tape position).hasMarker M .rawCursor = false) :
     ∃ next,
       cfg.step M = some next ∧
       next.control.phase = .returnToPrefixCursor ∧
@@ -1002,7 +1004,9 @@ theorem VerifierConfiguration.step_setDataOrigin
           (cfg.tape position).hasMarker M .prefixCursor) ∧
       (∀ position,
         (next.tape position).hasMarker M .prefixEnd =
-          (cfg.tape position).hasMarker M .prefixEnd) := by
+          (cfg.tape position).hasMarker M .prefixEnd) ∧
+      (∀ position,
+        (next.tape position).hasMarker M .rawCursor = false) := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M (fun current =>
     ((current.markOrigin true).markDataCursor true).markWorkHead true)
@@ -1069,6 +1073,23 @@ theorem VerifierConfiguration.step_setDataOrigin
       VerifierTapeCell.markOrigin, VerifierTapeCell.markDataCursor,
       VerifierTapeCell.markWorkHead, VerifierTapeCell.setMarker,
       VerifierTapeCell.hasMarker, VerifierMarker.position]
+  have hRawCursorWritten :
+      writtenCell.hasMarker M .rawCursor =
+        original.hasMarker M .rawCursor := by
+    simp [writtenCell, VerifierTapeSymbol.updateCell,
+      VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+      VerifierTapeCell.markOrigin, VerifierTapeCell.markDataCursor,
+      VerifierTapeCell.markWorkHead, VerifierTapeCell.setMarker,
+      VerifierTapeCell.hasMarker, VerifierMarker.position]
+  have hRawCursorTrack :
+      ∀ position, (next.tape position).hasMarker M .rawCursor = false := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using
+        (hRawCursorWritten.trans (hRawCursorAbsent cfg.head))
+    · rw [hTapeOther position hPosition]
+      exact hRawCursorAbsent position
   have hPrefixEndWritten :
       writtenCell.hasMarker M .prefixEnd =
         original.hasMarker M .prefixEnd := by
@@ -1099,7 +1120,7 @@ theorem VerifierConfiguration.step_setDataOrigin
     hUnique .origin hOriginAtHead hOriginAbsent,
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
     hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent,
-    hRawAtHead, hPrefixCursorTrack, hPrefixEndTrack⟩
+    hRawAtHead, hPrefixCursorTrack, hPrefixEndTrack, hRawCursorTrack⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
     hPhase, next, writtenCell, original, moveHead]
 
@@ -2237,14 +2258,16 @@ def VerifierConfiguration.initial (M : NTM q g) (input : Input) :
         .blank }
 
 /--
-The three core marker types have no physical occurrence on the raw input
-tape before the verifier starts initialization.
+The origin, data, work-head, and raw-witness cursors are absent before the
+verifier creates its initial layout. The raw cursor remains absent until the
+input-prefix copy has finished and the witness scan reaches dataCursor.
 -/
 def VerifierConfiguration.coreMarkersAbsent (M : NTM q g)
     (cfg : VerifierConfiguration q g) : Prop :=
   (∀ position, (cfg.tape position).hasMarker M .origin = false) ∧
   (∀ position, (cfg.tape position).hasMarker M .dataCursor = false) ∧
-  (∀ position, (cfg.tape position).hasMarker M .workHead = false)
+  (∀ position, (cfg.tape position).hasMarker M .workHead = false) ∧
+  (∀ position, (cfg.tape position).hasMarker M .rawCursor = false)
 
 /-- The raw input configuration starts with every core marker absent. -/
 theorem VerifierConfiguration.initial_coreMarkersAbsent
@@ -2266,37 +2289,53 @@ theorem VerifierConfiguration.initial_coreMarkersAbsent
     · simp [VerifierConfiguration.initial, hPosition,
         VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
         VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
-  · constructor
-    · intro position
-      by_cases hPosition : 0 ≤ position
-      · cases hInput : input[position.toNat]? with
-        | none =>
+  constructor
+  · intro position
+    by_cases hPosition : 0 ≤ position
+    · cases hInput : input[position.toNat]? with
+      | none =>
+          simp [VerifierConfiguration.initial, hPosition, hInput,
+            VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+      | some bit =>
+          cases bit <;>
             simp [VerifierConfiguration.initial, hPosition, hInput,
               VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-              VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
-        | some bit =>
-            cases bit <;>
-              simp [VerifierConfiguration.initial, hPosition, hInput,
-                VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-                VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
-      · simp [VerifierConfiguration.initial, hPosition,
-          VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
-    · intro position
-      by_cases hPosition : 0 ≤ position
-      · cases hInput : input[position.toNat]? with
-        | none =>
+              VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+    · simp [VerifierConfiguration.initial, hPosition,
+        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+        VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+  constructor
+  · intro position
+    by_cases hPosition : 0 ≤ position
+    · cases hInput : input[position.toNat]? with
+      | none =>
+          simp [VerifierConfiguration.initial, hPosition, hInput,
+            VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+      | some bit =>
+          cases bit <;>
             simp [VerifierConfiguration.initial, hPosition, hInput,
               VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-              VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
-        | some bit =>
-            cases bit <;>
-              simp [VerifierConfiguration.initial, hPosition, hInput,
-                VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-                VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
-      · simp [VerifierConfiguration.initial, hPosition,
-          VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-          VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+              VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+    · simp [VerifierConfiguration.initial, hPosition,
+        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+        VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+  · intro position
+    by_cases hPosition : 0 ≤ position
+    · cases hInput : input[position.toNat]? with
+      | none =>
+          simp [VerifierConfiguration.initial, hPosition, hInput,
+            VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+            VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
+      | some bit =>
+          cases bit <;>
+            simp [VerifierConfiguration.initial, hPosition, hInput,
+              VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+              VerifierTapeCell.fromRaw, VerifierTapeCell.hasMarker]
+    · simp [VerifierConfiguration.initial, hPosition,
+        VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
+        VerifierTapeCell.defaultCell, VerifierTapeCell.hasMarker]
 
 /-- Phases strictly before the first creation of a core marker. -/
 def VerifierPhase.beforeCoreMarkerCreation (phase : VerifierPhase) : Prop :=
@@ -2338,12 +2377,14 @@ theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
     (hOrigin : symbol.hasMarker M .origin = false)
     (hDataCursor : symbol.hasMarker M .dataCursor = false)
     (hWorkHead : symbol.hasMarker M .workHead = false)
+    (hRawCursor : symbol.hasMarker M .rawCursor = false)
     (hProgram :
       M.verifierControlProgram control symbol =
         some (nextControl, writtenSymbol, movement)) :
     writtenSymbol.hasMarker M .origin = false ∧
     writtenSymbol.hasMarker M .dataCursor = false ∧
-    writtenSymbol.hasMarker M .workHead = false := by
+    writtenSymbol.hasMarker M .workHead = false ∧
+    writtenSymbol.hasMarker M .rawCursor = false := by
   rcases hPhase with hPhase | hPhase | hPhase | hPhase
   · cases symbol with
     | blank =>
@@ -2368,7 +2409,7 @@ theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
     | data cell =>
         simp [NTM.verifierControlProgram, hPhase] at hProgram
         rcases hProgram with ⟨_, rfl, _⟩
-        exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+        exact ⟨hOrigin, hDataCursor, hWorkHead, hRawCursor⟩
   · cases symbol with
     | blank =>
         simp [NTM.verifierControlProgram, hPhase] at hProgram
@@ -2388,26 +2429,26 @@ theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
     | data cell =>
         simp [NTM.verifierControlProgram, hPhase] at hProgram
         rcases hProgram with ⟨_, rfl, _⟩
-        exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+        exact ⟨hOrigin, hDataCursor, hWorkHead, hRawCursor⟩
   · by_cases hPrefix :
         (symbol.toCell M).hasMarker .prefixCursor = true
     · simp [NTM.verifierControlProgram, hPhase, hPrefix] at hProgram
       rcases hProgram with ⟨_, rfl, _⟩
-      exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+      exact ⟨hOrigin, hDataCursor, hWorkHead, hRawCursor⟩
     · simp [NTM.verifierControlProgram, hPhase, hPrefix] at hProgram
       rcases hProgram with ⟨_, rfl, _⟩
-      exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+      exact ⟨hOrigin, hDataCursor, hWorkHead, hRawCursor⟩
   · cases hRaw : symbol.rawValue with
     | none =>
         simp [NTM.verifierControlProgram, hPhase, hRaw] at hProgram
         rcases hProgram with ⟨_, rfl, _⟩
-        exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+        exact ⟨hOrigin, hDataCursor, hWorkHead, hRawCursor⟩
     | some bit =>
         cases bit with
         | true =>
             simp [NTM.verifierControlProgram, hPhase, hRaw] at hProgram
             rcases hProgram with ⟨_, rfl, _⟩
-            exact ⟨hOrigin, hDataCursor, hWorkHead⟩
+            exact ⟨hOrigin, hDataCursor, hWorkHead, hRawCursor⟩
         | false =>
             simp [NTM.verifierControlProgram, hPhase, hRaw] at hProgram
             rcases hProgram with ⟨_, hWritten, _⟩
@@ -2421,10 +2462,15 @@ theorem NTM.verifierControlProgram_beforeOrigin_coreMarkersAbsent
                 rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
                   M symbol .dataCursor (by decide)]
                 exact hDataCursor
-              · rw [← hWritten]
-                rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
-                  M symbol .workHead (by decide)]
-                exact hWorkHead
+              · constructor
+                · rw [← hWritten]
+                  rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                    M symbol .workHead (by decide)]
+                  exact hWorkHead
+                · rw [← hWritten]
+                  rw [VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
+                    M symbol .rawCursor (by decide)]
+                  exact hRawCursor
 
 /--
 A successful pre-origin configuration step preserves global absence of
@@ -2464,8 +2510,8 @@ theorem VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
         M.verifierControlProgram_beforeOrigin_coreMarkersAbsent
           cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
           hPhase (hAbsent.1 cfg.head) (hAbsent.2.1 cfg.head)
-          (hAbsent.2.2 cfg.head) hProgram
-      refine ⟨?_, ?_, ?_⟩
+          (hAbsent.2.2.1 cfg.head) (hAbsent.2.2.2 cfg.head) hProgram
+      refine ⟨?_, ?_, ?_, ?_⟩
       · intro position
         rw [hNextTape]
         by_cases hPosition : position = cfg.head
@@ -2479,8 +2525,13 @@ theorem VerifierConfiguration.step_preserves_coreMarkersAbsent_beforeOrigin
       · intro position
         rw [hNextTape]
         by_cases hPosition : position = cfg.head
-        · simp [hPosition, hWritten.2.2]
-        · simp [hPosition, hAbsent.2.2 position]
+        · simp [hPosition, hWritten.2.2.1]
+        · simp [hPosition, hAbsent.2.2.1 position]
+      · intro position
+        rw [hNextTape]
+        by_cases hPosition : position = cfg.head
+        · simp [hPosition, hWritten.2.2.2]
+        · simp [hPosition, hAbsent.2.2.2 position]
 
 /--
 Once the verifier has left the pre-origin phases, no successful finite
