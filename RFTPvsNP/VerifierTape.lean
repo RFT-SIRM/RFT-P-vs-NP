@@ -3567,6 +3567,192 @@ theorem VerifierConfiguration.run_seekDataCursor_reaches_copyDataBit
           _ = cfg.tape position := rfl
 
 /--
+Scan right from the first witness cell to the unique data cursor. Every
+intermediate transition leaves the tape unchanged; at the cursor the
+verifier removes dataCursor, creates the unique rawCursor, and enters
+.readCertificateBlock. The scan takes exactly distance + 1 transitions.
+-/
+theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (distance : Nat)
+    (hPhase : cfg.control.phase = .seekDataCursorForWitness)
+    (hHead : cfg.head = start)
+    (hDataCursor :
+      cfg.uniqueMarkerAt M .dataCursor (start + (distance : Int)))
+    (hNoDataCursor : ∀ i, i < distance →
+      (cfg.tape (start + (i : Int))).hasMarker M .dataCursor = false)
+    (hRawCursorAbsent : ∀ position,
+      (cfg.tape position).hasMarker M .rawCursor = false) :
+    ∃ final,
+      VerifierConfiguration.run M (distance + 1) cfg = final ∧
+      final.control.phase = .readCertificateBlock ∧
+      final.head = start + (distance : Int) ∧
+      final.uniqueMarkerAt M .rawCursor (start + (distance : Int)) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .dataCursor = false) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .origin =
+          (cfg.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .workHead =
+          (cfg.tape position).hasMarker M .workHead) ∧
+      (∀ i, i < distance + 1 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  induction distance generalizing cfg start with
+  | zero =>
+      rcases hDataCursor with ⟨hDataAt, hDataUnique⟩
+      have hDataCursorAtHead :
+          (cfg.tape cfg.head).hasMarker M .dataCursor = true := by
+        simpa [hHead] using hDataAt
+      have hDataCursorUniqueAtHead :
+          ∀ position, (cfg.tape position).hasMarker M .dataCursor = true →
+            position = cfg.head := by
+        intro position hMarker
+        have hPosition := hDataUnique position (by
+          simpa [VerifierConfiguration.markerAt] using hMarker)
+        calc
+          position = start + (0 : Int) := hPosition
+          _ = start := by simp
+          _ = cfg.head := hHead.symm
+      obtain ⟨next, hStep, hNextPhase, hNextHead, hRawUnique,
+          hDataGone, hOriginPreserved, hWorkHeadPreserved⟩ :=
+        VerifierConfiguration.step_seekDataCursorForWitness
+          M cfg hPhase hDataCursorAtHead hDataCursorUniqueAtHead
+          hRawCursorAbsent
+      have hRun :
+          VerifierConfiguration.run M 1 cfg = next := by
+        simp [VerifierConfiguration.run, hStep]
+      have hRawUniqueAtStart :
+          next.uniqueMarkerAt M .rawCursor start := by
+        simpa [hHead] using hRawUnique
+      refine ⟨next, ?_, hNextPhase, ?_, hRawUniqueAtStart,
+        hDataGone, hOriginPreserved, hWorkHeadPreserved, ?_⟩
+      · exact hRun
+      · simpa [hHead] using hNextHead
+      · intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            omega
+  | succ distance ih =>
+      have hNoDataCursorAtHead :
+          (cfg.tape cfg.head).hasMarker M .dataCursor = false := by
+        simpa [hHead] using hNoDataCursor 0 (by omega)
+      have hNoDataCursorCell :
+          ((cfg.tape cfg.head).toCell M).hasMarker .dataCursor = false := by
+        simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+          hNoDataCursorAtHead
+      let next : VerifierConfiguration q g :=
+        { control := cfg.control
+          head := start + 1
+          tape := cfg.tape }
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (cfg.control, cfg.tape cfg.head, .right) := by
+        simp [NTM.verifierControlProgram, hPhase, hNoDataCursorCell]
+      have hStep : cfg.step M = some next := by
+        simp only [VerifierConfiguration.step, hProgram]
+        apply congrArg some
+        apply VerifierConfiguration.ext
+        · rfl
+        · simp [next, hHead, moveHead]
+        · intro position
+          by_cases hPosition : position = cfg.head
+          · subst position
+            simp [next]
+          · simp [next, hPosition]
+      have hNextPhase :
+          next.control.phase = VerifierPhase.seekDataCursorForWitness := by
+        simp [next, hPhase]
+      have hNextHead : next.head = start + 1 := by
+        rfl
+      have hTargetIndex :
+          start + 1 + (distance : Int) =
+            start + (Nat.succ distance : Int) := by
+        omega
+      have hDataCursorNext :
+          next.uniqueMarkerAt M .dataCursor
+            (start + 1 + (distance : Int)) := by
+        rw [hTargetIndex]
+        simpa [next] using hDataCursor
+      have hNoDataCursorNext :
+          ∀ i, i < distance →
+            (next.tape (start + 1 + (i : Int))).hasMarker
+              M .dataCursor = false := by
+        intro i hi
+        have hIndex :
+            start + 1 + (i : Int) =
+              start + (Nat.succ i : Int) := by omega
+        rw [hIndex]
+        simpa [next] using hNoDataCursor (Nat.succ i) (by omega)
+      have hRawCursorAbsentNext :
+          ∀ position, (next.tape position).hasMarker M .rawCursor = false := by
+        intro position
+        simpa [next] using hRawCursorAbsent position
+      obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
+          hFinalRawUnique, hFinalDataGone, hFinalOriginPreserved,
+          hFinalWorkHeadPreserved, hTailSteps⟩ :=
+        ih next (start + 1) hNextPhase hNextHead
+          hDataCursorNext hNoDataCursorNext hRawCursorAbsentNext
+      have hRunStep :
+          VerifierConfiguration.run M (Nat.succ distance + 1) cfg =
+            VerifierConfiguration.run M (distance + 1) next := by
+        simp [VerifierConfiguration.run, hStep]
+      have hSteps :
+          ∀ i, i < Nat.succ distance + 1 →
+            ∃ later,
+              (VerifierConfiguration.run M i cfg).step M = some later := by
+        intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            have hiTail : i < distance + 1 := by omega
+            obtain ⟨later, hLater⟩ := hTailSteps i hiTail
+            refine ⟨later, ?_⟩
+            have hRun :
+                VerifierConfiguration.run M (Nat.succ i) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            rw [hRun]
+            exact hLater
+      have hFinalRawUnique :
+          final.uniqueMarkerAt M .rawCursor
+            (start + (Nat.succ distance : Int)) := by
+        rw [← hTargetIndex]
+        exact hFinalRawUnique
+      have hFinalOriginPreserved :
+          ∀ position,
+            (final.tape position).hasMarker M .origin =
+              (cfg.tape position).hasMarker M .origin := by
+        intro position
+        calc
+          (final.tape position).hasMarker M .origin =
+              (next.tape position).hasMarker M .origin :=
+            hFinalOriginPreserved position
+          _ = (cfg.tape position).hasMarker M .origin := rfl
+      have hFinalWorkHeadPreserved :
+          ∀ position,
+            (final.tape position).hasMarker M .workHead =
+              (cfg.tape position).hasMarker M .workHead := by
+        intro position
+        calc
+          (final.tape position).hasMarker M .workHead =
+              (next.tape position).hasMarker M .workHead :=
+            hFinalWorkHeadPreserved position
+          _ = (cfg.tape position).hasMarker M .workHead := rfl
+      refine ⟨final, ?_, hFinalPhase, ?_, hFinalRawUnique,
+        hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
+        hSteps⟩
+      · rw [hRunStep]
+        exact hRunTail
+      · calc
+          final.head = (start + 1) + (distance : Int) := hFinalHead
+          _ = start + (Nat.succ distance : Int) := by omega
+
+/--
 One complete nonterminal .copyInput cycle copies one raw instance bit to the
 work track, advances prefixCursor and dataCursor by one cell, and returns to
 .copyInput. If N = tailLength + 1 is the instance length, the cycle takes
