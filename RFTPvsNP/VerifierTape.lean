@@ -2852,6 +2852,274 @@ theorem VerifierConfiguration.ext
       exact ⟨hControl, hHead, funext hTape⟩
 
 /--
+Scan right from the current simulated work-head position to the unique
+rawCursor marker. The scan enters readCertificateBlock exactly after
+distance + 1 transitions, preserves the tape and simulated work data, and
+exposes every intermediate successful step.
+-/
+theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateBlock
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (distance : Nat)
+    (hPhase : cfg.control.phase = .returnToWitnessCursor)
+    (hHead : cfg.head = start)
+    (hRawCursor :
+      cfg.uniqueMarkerAt M .rawCursor (start + (distance : Int)))
+    (hNoRawCursor : ∀ i, i < distance →
+      (cfg.tape (start + (i : Int))).hasMarker M .rawCursor = false) :
+    ∃ final,
+      VerifierConfiguration.run M (distance + 1) cfg = final ∧
+      final.control.phase = .readCertificateBlock ∧
+      final.head = start + (distance : Int) ∧
+      (∀ i, i ≤ distance →
+        (VerifierConfiguration.run M i cfg).control.phase =
+          VerifierPhase.returnToWitnessCursor) ∧
+      final.uniqueMarkerAt M .rawCursor (start + (distance : Int)) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .origin =
+          (cfg.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .workHead =
+          (cfg.tape position).hasMarker M .workHead) ∧
+      (∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M) ∧
+      (∀ i, i < distance + 1 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  induction distance generalizing cfg start with
+  | zero =>
+      have hRawCursorAtHead :
+          (cfg.tape cfg.head).hasMarker M .rawCursor = true := by
+        simpa [VerifierConfiguration.markerAt, hHead] using hRawCursor.1
+      have hRawCursorAtCell :
+          ((cfg.tape cfg.head).toCell M).hasMarker .rawCursor = true := by
+        simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+          hRawCursorAtHead
+      let nextControl :=
+        { cfg.control with phase := VerifierPhase.readCertificateBlock }
+      let next : VerifierConfiguration q g :=
+        { control := nextControl
+          head := cfg.head
+          tape := cfg.tape }
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (nextControl, cfg.tape cfg.head, .stay) := by
+        simp [NTM.verifierControlProgram, hPhase, hRawCursorAtCell,
+          nextControl]
+      have hStep : cfg.step M = some next := by
+        simp only [VerifierConfiguration.step, hProgram]
+        apply congrArg some
+        apply VerifierConfiguration.ext
+        · rfl
+        · simp [next, moveHead]
+        · intro position
+          by_cases hPosition : position = cfg.head
+          · subst position
+            simp [next]
+          · simp [next, hPosition]
+      have hNextRawUnique :
+          next.uniqueMarkerAt M .rawCursor (start + (0 : Int)) := by
+        unfold VerifierConfiguration.uniqueMarkerAt
+          VerifierConfiguration.markerAt
+        constructor
+        · simpa [next, hHead] using hRawCursor.1
+        · intro position hMarker
+          have hOriginal :
+              cfg.markerAt M .rawCursor position := by
+            simpa [next, VerifierConfiguration.markerAt] using hMarker
+          have hPosition := hRawCursor.2 position hOriginal
+          simpa using hPosition
+      have hRun :
+          VerifierConfiguration.run M (0 + 1) cfg = next := by
+        simp [VerifierConfiguration.run, hStep]
+      refine ⟨next, ?_, ?_, ?_, hNextRawUnique, ?_, ?_, ?_, ?_, ?_⟩
+      · exact hRun
+      · simp [next, nextControl]
+      · simpa [hHead] using hStep_head
+      · intro i hi
+        have hIndex : i = 0 := by omega
+        subst i
+        simpa [VerifierConfiguration.run] using hPhase
+      · intro position
+        rfl
+      · intro position
+        rfl
+      · intro position
+        rfl
+      · intro position
+        rfl
+      · intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            omega
+  | succ distance ih =>
+      have hNoRawCursorAtHead :
+          (cfg.tape cfg.head).hasMarker M .rawCursor = false := by
+        simpa [hHead] using hNoRawCursor 0 (by omega)
+      have hNoRawCursorAtCell :
+          ((cfg.tape cfg.head).toCell M).hasMarker .rawCursor = false := by
+        simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+          hNoRawCursorAtHead
+      let next : VerifierConfiguration q g :=
+        { control := cfg.control
+          head := start + 1
+          tape := cfg.tape }
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (cfg.control, cfg.tape cfg.head, .right) := by
+        simp [NTM.verifierControlProgram, hPhase, hNoRawCursorAtCell]
+      have hStep : cfg.step M = some next := by
+        simp only [VerifierConfiguration.step, hProgram]
+        apply congrArg some
+        apply VerifierConfiguration.ext
+        · rfl
+        · simp [next, hHead, moveHead]
+        · intro position
+          by_cases hPosition : position = cfg.head
+          · subst position
+            simp [next]
+          · simp [next, hPosition]
+      have hNextPhase :
+          next.control.phase = VerifierPhase.returnToWitnessCursor := by
+        simp [next, hPhase]
+      have hNextHead : next.head = start + 1 := rfl
+      have hTargetIndex :
+          start + 1 + (distance : Int) =
+            start + (Nat.succ distance : Int) := by
+        omega
+      have hRawAtTarget :
+          (cfg.tape (start + (Nat.succ distance : Int))).hasMarker
+            M .rawCursor = true := by
+        change cfg.markerAt M .rawCursor
+          (start + (Nat.succ distance : Int)) at hRawCursor.1
+        exact hRawCursor.1
+      have hRawCursorNext :
+          next.uniqueMarkerAt M .rawCursor
+            (start + 1 + (distance : Int)) := by
+        rw [hTargetIndex]
+        unfold VerifierConfiguration.uniqueMarkerAt
+          VerifierConfiguration.markerAt
+        constructor
+        · simpa [next] using hRawAtTarget
+        · intro position hMarker
+          have hOriginal :
+              cfg.markerAt M .rawCursor position := by
+            simpa [next, VerifierConfiguration.markerAt] using hMarker
+          exact hRawCursor.2 position hOriginal
+      have hNoRawCursorNext :
+          ∀ i, i < distance →
+            (next.tape (start + 1 + (i : Int))).hasMarker
+              M .rawCursor = false := by
+        intro i hi
+        have hIndex :
+            start + 1 + (i : Int) =
+              start + (Nat.succ i : Int) := by omega
+        rw [hIndex]
+        simpa [next] using
+          hNoRawCursor (Nat.succ i) (by omega)
+      obtain ⟨final, hTailRun, hFinalPhase, hFinalHead,
+          hTailPhases, hTailRawUnique, hTailOriginPreserved,
+          hTailWorkHeadPreserved, hTailRawValuePreserved,
+          hTailWorkValuePreserved, hTailSteps⟩ :=
+        ih next (start + 1) hNextPhase hNextHead
+          hRawCursorNext hNoRawCursorNext
+      have hRunStep :
+          VerifierConfiguration.run M (Nat.succ distance + 1) cfg =
+            VerifierConfiguration.run M (distance + 1) next := by
+        simp [VerifierConfiguration.run, hStep]
+      have hSteps :
+          ∀ i, i < Nat.succ distance + 1 →
+            ∃ later,
+              (VerifierConfiguration.run M i cfg).step M = some later := by
+        intro i hi
+        cases i with
+        | zero =>
+            exact ⟨next, by simpa [VerifierConfiguration.run] using hStep⟩
+        | succ i =>
+            have hiTail : i < distance + 1 := by omega
+            obtain ⟨later, hLater⟩ := hTailSteps i hiTail
+            refine ⟨later, ?_⟩
+            have hRun :
+                VerifierConfiguration.run M (Nat.succ i) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            rw [hRun]
+            exact hLater
+      have hFinalRawUnique :
+          final.uniqueMarkerAt M .rawCursor
+            (start + (Nat.succ distance : Int)) := by
+        rw [← hTargetIndex]
+        exact hTailRawUnique
+      have hFinalOriginPreserved :
+          ∀ position,
+            (final.tape position).hasMarker M .origin =
+              (cfg.tape position).hasMarker M .origin := by
+        intro position
+        calc
+          (final.tape position).hasMarker M .origin =
+              (next.tape position).hasMarker M .origin :=
+            hTailOriginPreserved position
+          _ = (cfg.tape position).hasMarker M .origin := rfl
+      have hFinalWorkHeadPreserved :
+          ∀ position,
+            (final.tape position).hasMarker M .workHead =
+              (cfg.tape position).hasMarker M .workHead := by
+        intro position
+        calc
+          (final.tape position).hasMarker M .workHead =
+              (next.tape position).hasMarker M .workHead :=
+            hTailWorkHeadPreserved position
+          _ = (cfg.tape position).hasMarker M .workHead := rfl
+      have hFinalRawValuePreserved :
+          ∀ position,
+            (final.tape position).rawValue = (cfg.tape position).rawValue := by
+        intro position
+        calc
+          (final.tape position).rawValue =
+              (next.tape position).rawValue :=
+            hTailRawValuePreserved position
+          _ = (cfg.tape position).rawValue := rfl
+      have hFinalWorkValuePreserved :
+          ∀ position,
+            (final.tape position).workValue M =
+              (cfg.tape position).workValue M := by
+        intro position
+        calc
+          (final.tape position).workValue M =
+              (next.tape position).workValue M :=
+            hTailWorkValuePreserved position
+          _ = (cfg.tape position).workValue M := rfl
+      have hPrefixPhases :
+          ∀ i, i ≤ Nat.succ distance →
+            (VerifierConfiguration.run M i cfg).control.phase =
+              VerifierPhase.returnToWitnessCursor := by
+        intro i hi
+        cases i with
+        | zero =>
+            simpa [VerifierConfiguration.run] using hPhase
+        | succ i =>
+            have hIndex : i ≤ distance := by omega
+            have hRun :
+                VerifierConfiguration.run M (i + 1) cfg =
+                  VerifierConfiguration.run M i next := by
+              simp [VerifierConfiguration.run, hStep]
+            rw [hRun]
+            exact hTailPhases i hIndex
+      refine ⟨final, ?_, hFinalPhase, ?_, hPrefixPhases,
+        hFinalRawUnique, hFinalOriginPreserved,
+        hFinalWorkHeadPreserved, hFinalRawValuePreserved,
+        hFinalWorkValuePreserved, hSteps⟩
+      · rw [hRunStep]
+        exact hTailRun
+      · calc
+          final.head = (start + 1) + (distance : Int) := hFinalHead
+          _ = start + (Nat.succ distance : Int) := by omega
+
+/--
 A decoded stop symbol clears the consumed block buffer and returns to the
 witness cursor without changing the simulated NTM state, head, or tape.
 Its premise is exactly the terminal-or-no-successor condition enforced by
