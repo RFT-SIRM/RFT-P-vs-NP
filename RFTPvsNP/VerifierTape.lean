@@ -690,7 +690,12 @@ theorem VerifierControlState.consumeBlockBits_stores
             VerifierControlState.consumeBlockBits_offset
               control next bits hConsume
           have hNext := next.blockOffset.isLt
-          omega⟩ = bits[i]? := by
+          have hWithin :
+              control.blockOffset.val + i < next.blockOffset.val := by
+            rw [hOffset]
+            omega
+          exact Nat.lt_of_lt_of_le hWithin (Nat.le_of_lt_succ hNext)⟩ =
+            bits[i]? := by
   induction bits generalizing control next with
   | nil =>
       intro i hi
@@ -734,8 +739,7 @@ theorem VerifierControlState.consumeBlockBits_stores
               have hStored :
                   intermediate.blockBuffer position = bit := by
                 rw [← hIntermediate]
-                simp [VerifierControlState.consumeBlockBit,
-                  hOffsetBound, position]
+                simp [position]
               have hBefore :
                   position.val < intermediate.blockOffset.val := by
                 rw [hOneOffset]
