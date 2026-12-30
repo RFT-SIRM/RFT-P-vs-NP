@@ -11183,7 +11183,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
       _ = readBase + (firstBlock.length : Int) := by
         rw [hFirstBlockLength]
         dsimp [readBase]
-        push_cast
 
   have hFullRawWitness :
       ∀ i, i < (firstBlock ++ secondBlock ++ suffix).length →
@@ -11196,7 +11195,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         readBase + (i : Int) =
           ((2 * input.length + 1 + i : Nat) : Int) := by
       dsimp [readBase]
-      push_cast
     calc
       (firstRead.tape (readBase + (i : Int))).rawValue =
           (firstRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
@@ -11413,7 +11411,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
   refine ⟨checked, updated, restored, firstRead, secondRead, consumedControl,
     hCanonical, hActionStep, hRestoreStep, hFirstRun,
     hReadPhase, hFirstOffset, hSecondRun', hSecondPhase, hSecondOffset,
-    ?_, hDecoded, hSecondRawCursor, hSecondOriginUnique,
+    ?_, hBufferedBlock, hDecoded, hSecondRawCursor, hSecondOriginUnique,
     hSecondWorkHeadUnique, hSecondStateFromRestored,
     hSecondSideFromRestored, hSecondOriginTrack, hSecondWorkHeadTrack,
     hSecondRawValueFromRestored, hSecondRawWitness, hCombinedSteps⟩
@@ -11427,7 +11425,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
     _ = ((2 * input.length + 1 +
           2 * NTMActionBitBlock.width q g : Nat) : Int) := by
       dsimp [readBase]
-      push_cast
+      omega
 
 /--
 For an accepted canonical encoded path certificate whose first symbol is
