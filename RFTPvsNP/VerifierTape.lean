@@ -8044,7 +8044,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
           witness[i]?) ∧
       (∀ i, i < input.length + 1 →
         ∃ later,
-          (VerifierConfiguration.run M i next).step M = some later) := by
+          (VerifierConfiguration.run M i next).step M = some later) ∧
+      VerifierControlState.initialBlockAccumulator M final.control := by
   obtain ⟨reached, initialized, copied, afterCopy, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -8052,7 +8053,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
       hAfterRawCursorAbsent, _, hWitnessRaw,
-      hEndStep, hSeekPhase, hSeekHead, hNextTape⟩ :=
+      hEndStep, hSeekPhase, hSeekHead, hNextTape, hNextPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
       M input witness
 
@@ -8118,6 +8119,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
       M next start input.length hSeekPhase hStartHead
       hNextDataUnique hNoDataCursor hNextRawCursorAbsent
+
+  have hFinalPristine :
+      VerifierControlState.initialBlockAccumulator M final.control := by
+    have hScanPristine :=
+      VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBlockAccumulator
+        M next start input.length hSeekPhase hStartHead hNextDataUnique
+        hNoDataCursor hNextRawCursorAbsent hNextPristine
+    rw [← hScanRun]
+    exact hScanPristine
 
   have hFinalHead :
       final.head = ((2 * input.length + 1 : Nat) : Int) := by
@@ -8185,7 +8195,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
     hScanRun, hFinalPhase, hFinalHead, hFinalRawCursorUnique,
     hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
-    hFinalRawValuePreserved, hFinalWitnessRaw, hScanSteps⟩
+    hFinalRawValuePreserved, hFinalWitnessRaw, hScanSteps,
+    hFinalPristine⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
