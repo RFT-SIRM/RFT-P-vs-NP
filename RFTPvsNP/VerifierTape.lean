@@ -3585,6 +3585,10 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
       VerifierConfiguration.run M (distance + 1) cfg = final ∧
       final.control.phase = .readCertificateBlock ∧
       final.head = start + (distance : Int) ∧
+      final.control.simulatedState = cfg.control.simulatedState ∧
+      final.control.blockOffset = cfg.control.blockOffset ∧
+      final.control.blockBuffer = cfg.control.blockBuffer ∧
+      final.control.workHeadNegative = cfg.control.workHeadNegative ∧
       (∀ i, i ≤ distance →
         (VerifierConfiguration.run M i cfg).control.phase =
           VerifierPhase.returnToWitnessCursor) ∧
@@ -3650,10 +3654,15 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
       have hRun :
           VerifierConfiguration.run M (0 + 1) cfg = next := by
         simp [VerifierConfiguration.run, hStep]
-      refine ⟨next, ?_, ?_, ?_, ?_, hNextRawUnique, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hNextRawUnique,
+        ?_, ?_, ?_, ?_, ?_⟩
       · exact hRun
       · simp [next, nextControl]
       · simp [next, hHead]
+      · simp [next, nextControl]
+      · simp [next, nextControl]
+      · simp [next, nextControl]
+      · simp [next, nextControl]
       · intro i hi
         have hIndex : i = 0 := by omega
         subst i
@@ -3737,9 +3746,10 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
         simpa [next] using
           hNoRawCursor (Nat.succ i) (by omega)
       obtain ⟨final, hTailRun, hFinalPhase, hFinalHead,
-          hTailPhases, hTailRawUnique, hTailOriginPreserved,
-          hTailWorkHeadPreserved, hTailRawValuePreserved,
-          hTailWorkValuePreserved, hTailSteps⟩ :=
+          hTailSimulatedState, hTailBlockOffset, hTailBlockBuffer,
+          hTailWorkHeadNegative, hTailPhases, hTailRawUnique,
+          hTailOriginPreserved, hTailWorkHeadPreserved,
+          hTailRawValuePreserved, hTailWorkValuePreserved, hTailSteps⟩ :=
         ih next (start + 1) hNextPhase hNextHead
           hRawCursorNext hNoRawCursorNext
       have hRunStep :
@@ -3808,6 +3818,18 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
               (next.tape position).workValue M :=
             hTailWorkValuePreserved position
           _ = (cfg.tape position).workValue M := rfl
+      have hFinalSimulatedState :
+          final.control.simulatedState = cfg.control.simulatedState := by
+        simpa [next] using hTailSimulatedState
+      have hFinalBlockOffset :
+          final.control.blockOffset = cfg.control.blockOffset := by
+        simpa [next] using hTailBlockOffset
+      have hFinalBlockBuffer :
+          final.control.blockBuffer = cfg.control.blockBuffer := by
+        simpa [next] using hTailBlockBuffer
+      have hFinalWorkHeadNegative :
+          final.control.workHeadNegative = cfg.control.workHeadNegative := by
+        simpa [next] using hTailWorkHeadNegative
       have hPrefixPhases :
           ∀ i, i ≤ Nat.succ distance →
             (VerifierConfiguration.run M i cfg).control.phase =
@@ -3824,8 +3846,9 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
               simp [VerifierConfiguration.run, hStep]
             rw [hRun]
             exact hTailPhases i hIndex
-      refine ⟨final, ?_, hFinalPhase, ?_, hPrefixPhases,
-        hFinalRawUnique, hFinalOriginPreserved,
+      refine ⟨final, ?_, hFinalPhase, ?_, hFinalSimulatedState,
+        hFinalBlockOffset, hFinalBlockBuffer, hFinalWorkHeadNegative,
+        hPrefixPhases, hFinalRawUnique, hFinalOriginPreserved,
         hFinalWorkHeadPreserved, hFinalRawValuePreserved,
         hFinalWorkValuePreserved, hSteps⟩
       · rw [hRunStep]
@@ -3850,6 +3873,10 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
       VerifierConfiguration.run M (distance + 1) cfg = final ∧
       final.control.phase = .readCertificateBlock ∧
       final.head = cfg.head + (distance : Int) ∧
+      final.control.simulatedState = cfg.control.simulatedState ∧
+      final.control.blockOffset = cfg.control.blockOffset ∧
+      final.control.blockBuffer = cfg.control.blockBuffer ∧
+      final.control.workHeadNegative = cfg.control.workHeadNegative ∧
       (∀ i, i ≤ distance →
         (VerifierConfiguration.run M i cfg).control.phase =
           VerifierPhase.returnToWitnessCursor) ∧
