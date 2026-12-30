@@ -3308,12 +3308,11 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
                   _ = VerifierPhase.readCertificateBlock := hPhase
               have hAfterOneControl :
                   afterOne.control = intermediate := by
-                apply VerifierControlState.ext
-                · exact hAfterOnePhase.trans hIntermediatePhase.symm
-                · exact hOneSimulatedState
-                · exact hOneOffset
-                · exact hOneBuffer
-                · exact hOneWorkHeadNegative
+                cases hAfter : afterOne.control with
+                | mk phase₁ state₁ offset₁ buffer₁ negative₁ =>
+                    cases hIntermediate : intermediate with
+                    | mk phase₂ state₂ offset₂ buffer₂ negative₂ =>
+                        simp_all
               have hTailConsumeAfterOne :
                   afterOne.control.consumeBlockBits (nextBit :: rest) =
                     some consumedControl := by
