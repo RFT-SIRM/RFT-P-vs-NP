@@ -10791,7 +10791,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         hNextWorkHead, hNextState, hNextOffset, hNextBuffer, hReturnSide,
         hReturnOrigin, hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
       intro i hi
-      exact hAllSteps i hi)
+      have hBound : i < 2 + (distance + 1) := by omega
+      exact hAllSteps i hBound)
 
 /--
 For an accepted canonical encoded path certificate whose first symbol is
@@ -10994,8 +10995,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
     hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
   · simpa [distance] using hRun
   · intro i hi
-    have hBound : i < distance + 2 := by
-      simpa [distance] using hi
+    have hBound : i < 1 + (distance + 1) := by omega
     exact hAllSteps i hBound
 
 
