@@ -72,6 +72,8 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierControlState.get_setBlockBit_same
 #print axioms RFTPvsNP.VerifierControlState.get_setBlockBit_other
 #print axioms RFTPvsNP.VerifierControlState.consumeBlockBit_stores
+#print axioms RFTPvsNP.VerifierControlState.consumeBlockBits_succeeds
+#print axioms RFTPvsNP.VerifierControlState.consumeBlockBits_stores
 #print axioms RFTPvsNP.VerifierControlState.resetBlock_offset
 #print axioms RFTPvsNP.VerifierControlState.resetBlock_buffer
 #print axioms RFTPvsNP.decodeVerifierControlState_encode

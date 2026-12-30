@@ -1,10 +1,10 @@
-# Verification snapshot — canonical witness-cursor handoff and raw-track preservation
+# Verification snapshot — canonical witness-cursor handoff and block-buffer consumption
 
 **Snapshot date:** 30 December 2026
 
-**Verified working-branch source commit:** `99d48d09eaeda9d9f2b3934617ba3c9bf045c22e`
+**Verified Lean source commit:** `44e44fe8b7244c75065f3db4c34fefef2349eb91`
 
-**GitHub Actions:** [witness-handoff push run #480](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52710230914)
+**GitHub Actions:** [block-buffer verification push run #494](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52717535423)
 
 ## CI result
 
@@ -14,7 +14,7 @@
 | Project integrity — Python 3.11 | SUCCESS |
 | Project integrity — Python 3.13 | SUCCESS |
 
-The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Push run #480 completed all three jobs successfully on the verified source commit: Lean formal foundation, Python 3.11 integrity, and Python 3.13 integrity.
+The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Push run #494 completed all three jobs successfully on the verified source commit: Lean formal foundation, Python 3.11 integrity, and Python 3.13 integrity.
 
 ## Axiom audit output
 
@@ -91,6 +91,8 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | VerifierControlState.get_setBlockBit_same | propext |
 | VerifierControlState.get_setBlockBit_other | propext |
 | VerifierControlState.consumeBlockBit_stores | propext, Classical.choice, Quot.sound |
+| VerifierControlState.consumeBlockBits_succeeds | propext, Classical.choice, Quot.sound |
+| VerifierControlState.consumeBlockBits_stores | propext, Classical.choice, Quot.sound |
 | VerifierControlState.resetBlock_offset | propext |
 | VerifierControlState.resetBlock_buffer | propext |
 | decodeVerifierControlState_encode | propext, Classical.choice, Quot.sound |
@@ -184,6 +186,7 @@ The build validates:
 - the canonical `run_encodedInputWitness_reaches_seekDataCursorForWitness` theorem instantiates the list copy: for nonempty input, `tailLength = |input| - 1`; for empty input, the zero-length copy takes the direct `.prefixEnd` transition. The resulting configuration enters `.seekDataCursorForWitness` with `dataCursor` uniquely at `|input| + 1`, no `rawCursor` marker present, and every witness bit still at raw-track position `2|input| + 1 + i`;
 - `run_seekDataCursorForWitness_reaches_readCertificateBlock` proves the exact `distance + 1)-step scan. It reaches `.readCertificateBlock` with unique `rawCursor` at the target, global absence of `dataCursor`, preservation of `origin` and `workHead`, and the entire raw-value track unchanged;
 - the actual canonical `run_encodedInputWitness_reaches_readCertificateBlock` theorem composes those results: the head and unique `rawCursor` are at `2|input| + 1`, `dataCursor` is absent globally, `origin` and `workHead` are preserved, and every `witness[i]` remains on the raw track at position `2|input| + 1 + i`.
+- `VerifierControlState.consumeBlockBits_succeeds` proves a Boolean list can be consumed whenever its length fits the remaining fixed-width block capacity; `VerifierControlState.consumeBlockBits_stores` proves that successful consumption stores every bit at its consecutive offset and preserves prior writes. Both declarations are in `AxiomAudit` and have only `propext`, `Classical.choice`, and `Quot.sound` dependencies.
 - the `.setDataOrigin` local creation of unique `origin`/`dataCursor`/`workHead` markers under global absence preconditions, while preserving the raw value at the write position;
 - the `.seekDataCursorForWitness` local transfer from a unique `dataCursor` to a unique `rawCursor`, with global removal of `dataCursor` and preservation of `origin`/`workHead`;
 - the per-bit `.readCertificateBlock` transition to a pending cursor at the new control head, with global removal of `rawCursor` and pointwise preservation of every other marker;
@@ -197,7 +200,7 @@ The time-independent functional verifier receives one `List Bool` containing bot
 
 The canonical encoded input is now traced through the actual one-tape control program to `.readCertificateBlock`. The input-copy list theorem is instantiated on the canonical `.copyInput` state with `tailLength = |input| - 1` for nonempty input and a separate empty-input branch. The subsequent `.seekDataCursorForWitness` scan has exact length `|input| + 1`; it creates a unique `rawCursor` at the first witness bit, removes `dataCursor` globally, and preserves `origin` and `workHead`. Raw-value preservation is proved at each transfer step and for the complete bounded scan. Consequently every witness bit remains at position `2|input| + 1 + i` when the canonical run reaches `.readCertificateBlock`.
 
-This does not yet prove that the fixed-width witness blocks are read and decoded as a valid NTM path. The next proof obligation is to instantiate `VerifierConfiguration.run_readCertificateBlock_bits` on this actual canonical configuration, connect the consumed positions to the encoded path certificate, and prove valid-action checks and malformed/truncated-witness rejection. The phase-indexed global marker/sign invariant, strict physical work-head/raw-cursor separation, end-to-end acceptance equivalence, and polynomial DTM transition bound remain open. The polynomial-time DTM verifier characterization of NP is not yet established.
+The fixed-width block-buffer API now has kernel-checked capacity and storage semantics. This does not yet prove that the canonical `.readCertificateBlock` control state begins with offset zero and an all-false buffer, or that its first consumed block is decoded and replayed as a valid NTM path. This does not yet prove that the fixed-width witness blocks are read and decoded as a valid NTM path. The next proof obligation is to establish the pristine block-control fields on this actual canonical configuration, instantiate `VerifierConfiguration.run_readCertificateBlock_bits`, use the capacity/storage lemmas to connect consumed positions to the encoded path certificate, and prove buffer-to-action decoding, valid-action checks, and malformed/truncated-witness rejection. The phase-indexed global marker/sign invariant, strict physical work-head/raw-cursor separation, end-to-end acceptance equivalence, and polynomial DTM transition bound remain open. The polynomial-time DTM verifier characterization of NP is not yet established.
 
 The work-head pair is kernel-checked under its stated local hypotheses: `.checkCertificateAction` validates an NTM action, updates the simulated work symbol, clears the old `workHead`, moves the physical head, resets the block buffer, preserves other markers, and applies the side-bit rule; `.advanceWorkHead` restores a unique marker at the target and resets the side bit exactly at `origin`. These local results do not prove the global relation between `workHeadNegative` and the work-head's position relative to `origin`, nor the physical inequality `workHead < rawCursor` through the transfer.
 

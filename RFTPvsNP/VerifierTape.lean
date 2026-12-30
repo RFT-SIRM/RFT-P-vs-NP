@@ -641,6 +641,140 @@ theorem VerifierControlState.consumeBlockBits_preserves_buffer_below
             ih intermediate hTail position hBeforeIntermediate
           exact hTailBuffer.trans hOneBuffer
 
+/--
+If a finite bit list fits in the remaining block width, consuming it cannot
+fail. The bound is expressed using the current offset, so this also supports
+reading a suffix of a partially filled block.
+-/
+theorem VerifierControlState.consumeBlockBits_succeeds
+    (control : VerifierControlState q g) (bits : List Bool)
+    (hBound :
+      control.blockOffset.val + bits.length ≤
+        NTMActionBitBlock.width q g) :
+    ∃ next, control.consumeBlockBits bits = some next := by
+  induction bits generalizing control with
+  | nil =>
+      exact ⟨control, rfl⟩
+  | cons bit rest ih =>
+      have hOffset :
+          control.blockOffset.val < NTMActionBitBlock.width q g := by
+        simp only [List.length] at hBound
+        omega
+      obtain ⟨intermediate, hOne, _⟩ :=
+        VerifierControlState.consumeBlockBit_stores
+          control bit hOffset
+      have hOneOffset :=
+        VerifierControlState.consumeBlockBit_offset
+          control bit intermediate hOne
+      have hRestBound :
+          intermediate.blockOffset.val + rest.length ≤
+            NTMActionBitBlock.width q g := by
+        simp only [List.length] at hBound
+        omega
+      obtain ⟨next, hTail⟩ := ih intermediate hRestBound
+      refine ⟨next, ?_⟩
+      simp [VerifierControlState.consumeBlockBits, hOne, hTail]
+
+/--
+Every successfully consumed bit is stored at its consecutive offset in the
+resulting block buffer. Positions written earlier in the list are protected
+from all later writes.
+-/
+theorem VerifierControlState.consumeBlockBits_stores
+    (control next : VerifierControlState q g) (bits : List Bool)
+    (hConsume : control.consumeBlockBits bits = some next) :
+    ∀ i, ∀ (hi : i < bits.length),
+      next.blockBuffer
+        ⟨control.blockOffset.val + i, by
+          have hOffset :=
+            VerifierControlState.consumeBlockBits_offset
+              control next bits hConsume
+          have hNext := next.blockOffset.isLt
+          have hWithin :
+              control.blockOffset.val + i < next.blockOffset.val := by
+            rw [hOffset]
+            omega
+          exact Nat.lt_of_lt_of_le hWithin (Nat.le_of_lt_succ hNext)⟩ =
+            bits[i]? := by
+  induction bits generalizing control next with
+  | nil =>
+      intro i hi
+      simp at hi
+  | cons bit rest ih =>
+      intro i hi
+      simp only [VerifierControlState.consumeBlockBits] at hConsume
+      cases hOne : control.consumeBlockBit bit with
+      | none =>
+          simp [hOne] at hConsume
+      | some intermediate =>
+          have hTail :
+              intermediate.consumeBlockBits rest = some next := by
+            simpa [VerifierControlState.consumeBlockBits, hOne] using hConsume
+          have hOneOffset :=
+            VerifierControlState.consumeBlockBit_offset
+              control bit intermediate hOne
+          cases i with
+          | zero =>
+              have hOffsetBound :
+                  control.blockOffset.val <
+                    NTMActionBitBlock.width q g := by
+                have hFinalOffset :=
+                  VerifierControlState.consumeBlockBits_offset
+                    control next (bit :: rest) hConsume
+                have hNext := next.blockOffset.isLt
+                simp only [List.length] at hFinalOffset
+                omega
+              let position : Fin (NTMActionBitBlock.width q g) :=
+                ⟨control.blockOffset.val, hOffsetBound⟩
+              have hIntermediate :
+                  ({ control with
+                      blockBuffer := Function.update control.blockBuffer
+                        position bit
+                      blockOffset := ⟨control.blockOffset.val + 1, by
+                        have hWidth := control.blockOffset.isLt
+                        omega⟩ } : VerifierControlState q g) =
+                    intermediate := by
+                simpa [VerifierControlState.consumeBlockBit,
+                  hOffsetBound, position] using hOne
+              have hStored :
+                  intermediate.blockBuffer position = bit := by
+                rw [← hIntermediate]
+                simp [position]
+              have hBefore :
+                  position.val < intermediate.blockOffset.val := by
+                rw [hOneOffset]
+                exact Nat.lt_succ_self _
+              have hTailPreserves :=
+                VerifierControlState.consumeBlockBits_preserves_buffer_below
+                  intermediate next rest hTail position hBefore
+              simpa [position] using hTailPreserves.trans hStored
+          | succ j =>
+              have hj : j < rest.length := by
+                simpa using hi
+              have hPositionEq :
+                  (⟨control.blockOffset.val + (j + 1),
+                    by
+                      have hFinalOffset :=
+                        VerifierControlState.consumeBlockBits_offset
+                          control next (bit :: rest) hConsume
+                      have hNext := next.blockOffset.isLt
+                      simp only [List.length] at hFinalOffset
+                      omega⟩ : Fin (NTMActionBitBlock.width q g)) =
+                  (⟨intermediate.blockOffset.val + j,
+                    by
+                      have hFinalOffset :=
+                        VerifierControlState.consumeBlockBits_offset
+                          intermediate next rest hTail
+                      have hNext := next.blockOffset.isLt
+                      omega⟩ : Fin (NTMActionBitBlock.width q g)) := by
+                apply Fin.ext
+                simp [hOneOffset]
+                omega
+              have hTailStored :=
+                ih intermediate next hTail j hj
+              rw [hPositionEq]
+              exact hTailStored
+
 /-- A consumed bit changes only the buffer and block offset. -/
 theorem VerifierControlState.consumeBlockBit_preserves_control_fields
     (control next : VerifierControlState q g) (bit : Bool)
