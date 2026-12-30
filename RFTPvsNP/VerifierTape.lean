@@ -6997,6 +6997,26 @@ theorem list_getElem?_append_left_of_lt
           have hRest : i < rest.length := by simpa using h
           simpa using ih i hRest
 
+/-- Indexing into the right operand of an append adjusts by the left length. -/
+theorem list_getElem?_append_right_of_ge
+    (left right : List Bool) (i : Nat) (h : left.length ≤ i) :
+    (left ++ right)[i]? = right[i - left.length]? := by
+  induction left generalizing i with
+  | nil =>
+      simp
+  | cons first rest ih =>
+      cases i with
+      | zero =>
+          simp at h
+      | succ i =>
+          have hRest : rest.length ≤ i := by
+            simp at h
+            omega
+          have hOffset :
+              Nat.succ i - (rest.length + 1) = i - rest.length := by
+            omega
+          simpa [List.cons_append, List.length, hOffset] using ih i hRest
+
 /--
 The canonical encoded instance reaches .seekDataCursorForWitness after the
 instance bits have been copied to the work track. For a nonempty instance,
@@ -7082,13 +7102,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
   have hInputAppendSuffix :
       ∀ i, (input ++ witness)[input.length + i]? = witness[i]? := by
     intro i
-    induction input with
-    | nil =>
-        simp
-    | cons bit tail ih =>
-        have hIndex : tail.length + 1 + i = tail.length + i + 1 := by
-          omega
-        simpa [List.cons_append, List.length, hIndex] using ih
+    have hAppend :=
+      list_getElem?_append_right_of_ge
+        input witness (input.length + i) (by omega)
+    have hIndex : input.length + i - input.length = i := by omega
+    simpa [hIndex] using hAppend
 
   by_cases hInputEmpty : input.length = 0
   · have hAfterCopyRun :
