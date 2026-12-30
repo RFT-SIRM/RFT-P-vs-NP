@@ -113,6 +113,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_clearRawCursor
 #print axioms RFTPvsNP.VerifierConfiguration.step_restoreRawCursorAfterRead
+#print axioms RFTPvsNP.VerifierConfiguration.run_readCertificateBlock_oneBit
 #print axioms RFTPvsNP.VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
 #print axioms RFTPvsNP.VerifierConfiguration.initial_coreMarkersAbsent
 #print axioms RFTPvsNP.VerifierTapeSymbol.hasMarker_updateCell_markPrefixEnd
