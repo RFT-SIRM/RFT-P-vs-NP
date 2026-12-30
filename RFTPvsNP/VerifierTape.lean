@@ -7661,6 +7661,7 @@ theorem flattenNTMActionBitBlock_getElem?_state
       some (block.stateBits i) := by
   simp only [flattenNTMActionBitBlock, Nat.add_one,
     List.getElem?_cons_succ]
+  rw [← List.append_assoc]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7679,6 +7680,7 @@ theorem flattenNTMActionBitBlock_getElem?_symbol
       some (block.symbolBits i) := by
   simp only [flattenNTMActionBitBlock, Nat.add_one,
     List.getElem?_cons_succ]
+  rw [← List.append_assoc]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7704,6 +7706,7 @@ theorem flattenNTMActionBitBlock_getElem?_move
       some (block.moveBits i) := by
   simp only [flattenNTMActionBitBlock, Nat.add_one,
     List.getElem?_cons_succ]
+  rw [← List.append_assoc]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7780,11 +7783,9 @@ theorem VerifierControlState.bufferedBlock_eq_of_flatten
           (fun i : Fin 3 =>
             control.blockBuffer ⟨q + g + i.val + 1, by
               have hi := i.isLt
-              simp [NTMActionBitBlock.width]
               omega⟩) = moveBits := by
         funext i
         have hIndex : q + g + i.val + 1 < NTMActionBitBlock.width q g := by
-          simp [NTMActionBitBlock.width]
           omega
         have hFlat := flattenNTMActionBitBlock_getElem?_move q g
           ⟨tag, stateBits, symbolBits, moveBits⟩ i
