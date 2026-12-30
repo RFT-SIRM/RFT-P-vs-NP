@@ -3165,17 +3165,17 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
             intro i hi
             have hPosition :
                 start + 1 + (i : Int) =
-                  start + ((i + 1 : Nat : Int)) := by
+                  start + ((i + 1 : Nat) : Int) := by
               omega
             have hSameCell :
                 cfg.tape (start + 1 + (i : Int)) =
-                  cfg.tape (start + ((i + 1 : Nat : Int))) :=
+                  cfg.tape (start + ((i + 1 : Nat) : Int)) :=
               congrArg cfg.tape hPosition
             calc
               (afterOne.tape (start + 1 + (i : Int))).rawValue =
                   (cfg.tape (start + 1 + (i : Int))).rawValue :=
                 hOneRawTrack (start + 1 + (i : Int))
-              _ = (cfg.tape (start + ((i + 1 : Nat : Int)))).rawValue :=
+              _ = (cfg.tape (start + ((i + 1 : Nat) : Int))).rawValue :=
                 congrArg VerifierTapeSymbol.rawValue hSameCell
               _ = (bit :: tail)[i + 1]? :=
                 hRawBits (i + 1) (by simp; omega)
