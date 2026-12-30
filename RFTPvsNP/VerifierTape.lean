@@ -10861,6 +10861,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
       nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
       nextRead.uniqueMarkerAt M .workHead restored.head ∧
+      nextRead.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       nextRead.control.simulatedState = action.1 ∧
       nextRead.control.blockOffset.val = 0 ∧
       (∀ bit, nextRead.control.blockBuffer bit = false) ∧
@@ -10890,7 +10891,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
       hWorkHeadAbsent, hRestoreStep, hReturnPhase, hRestoreHead,
       hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
-      hRestoredWorkHeadUnique, hRestoredRawCursorUnique⟩ :=
+      hRestoredWorkHeadUnique, hRestoredRawCursorUnique,
+      hRestoredOriginUnique⟩ :=
     VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateAction
       M input action rest hVerify
   let distance :=
@@ -10972,6 +10974,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
       (M := M) (before := restored) (after := nextRead)
       .workHead restored.head hReturnWorkHead hRestoredWorkHeadUnique
+  have hNextOrigin :
+      nextRead.uniqueMarkerAt M .origin ((input.length : Int) + 1) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := restored) (after := nextRead)
+      .origin ((input.length : Int) + 1) hReturnOrigin hRestoredOriginUnique
   have hNextState :
       nextRead.control.simulatedState = action.1 := by
     calc
@@ -11021,6 +11028,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
           ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
         nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
         nextRead.uniqueMarkerAt M .workHead restored.head ∧
+        nextRead.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
         nextRead.control.simulatedState = action.1 ∧
         nextRead.control.blockOffset.val = 0 ∧
         (∀ bit, nextRead.control.blockBuffer bit = false) ∧
@@ -11046,7 +11054,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
             (VerifierConfiguration.run M i checked).step M = some next) by
       refine ⟨checked, updated, restored, nextRead, hCanonical, hCheckHead,
         hActionStep, hRestoreStep, hRun, hReadPhase, hNextHead, hNextRawCursor,
-        hNextWorkHead, hNextState, hNextOffset, hNextBuffer, hReturnSide,
+        hNextWorkHead, hNextOrigin, hNextState, hNextOffset, hNextBuffer, hReturnSide,
         hReturnOrigin, hReturnWorkHead, hReturnRawValue, hReturnWorkValue,
         hNextRawWitness, ?_⟩
       intro i hi
