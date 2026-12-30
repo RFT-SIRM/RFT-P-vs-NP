@@ -2801,7 +2801,6 @@ def VerifierConfiguration.run (M : NTM q g) :
       | some next => VerifierConfiguration.run M steps next
 
 
-/-- List indexing across a cons cell at a successor index. -/
 /--
 One raw witness bit is read and the raw cursor is restored on the next cell.
 The two transitions preserve the raw value at every position and every
