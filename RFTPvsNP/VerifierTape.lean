@@ -3895,7 +3895,7 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
       (∀ i, i < distance + 1 →
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) := by
-  rcases hRawCursor with ⟨_, hRawCursorUnique⟩
+  rcases hRawCursor with ⟨hRawAt, hRawCursorUnique⟩
   have hNoRawCursor :
       ∀ i, i < distance →
         (cfg.tape (cfg.head + (i : Int))).hasMarker M .rawCursor = false := by
@@ -3918,7 +3918,8 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
         exact False.elim (hDistinct hSamePosition)
   exact
     VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateBlock
-      M cfg cfg.head distance hPhase rfl hRawCursor hNoRawCursor
+      M cfg cfg.head distance hPhase rfl
+      ⟨hRawAt, hRawCursorUnique⟩ hNoRawCursor
 
 /--
 A bounded structured run preserves the initial block accumulator when every
