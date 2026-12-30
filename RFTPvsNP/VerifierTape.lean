@@ -3415,6 +3415,33 @@ theorem VerifierConfiguration.run_beforeFirstCertificateRead_of_final
           exact hTail i (by omega)
 
 /--
+A bounded successful run that starts with a pristine block accumulator and
+ends before the first certificate read preserves that accumulator throughout.
+The endpoint phase condition supplies the intermediate pre-read phase
+invariant via the one-way phase boundary above.
+-/
+theorem VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M cfg.control)
+    (hSteps : ∀ i, i < steps →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next)
+    (hFinal :
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M steps cfg).control.phase) :
+    VerifierControlState.initialBlockAccumulator M
+      (VerifierConfiguration.run M steps cfg).control := by
+  have hAllPhases :=
+    VerifierConfiguration.run_beforeFirstCertificateRead_of_final
+      M steps cfg hSteps hFinal
+  apply VerifierConfiguration.run_preserves_initialBlockAccumulator
+    M steps cfg hPristine
+  · intro i hi
+    exact hAllPhases i (by omega)
+  · exact hSteps
+
+/--
 One raw witness bit is read and the raw cursor is restored on the next cell.
 The two transitions preserve the raw value at every position and every
 non-raw marker, while carrying the updated block buffer and offset unchanged
