@@ -10739,6 +10739,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       (∀ position,
         (nextRead.tape position).workValue M =
           (restored.tape position).workValue M) ∧
+      (∀ i, i < (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some action :: rest))).length →
+        (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))[i]?) ∧
       (∀ i,
         i < NTMActionBitBlock.returnToRawCursorDistance
               input.length (NTMActionBitBlock.width q g) action.2.2 + 3 →
