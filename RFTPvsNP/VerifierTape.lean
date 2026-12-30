@@ -576,7 +576,7 @@ theorem VerifierControlState.consumeBlockBits_offset
               control bit intermediate hOne
           have hTailOffset := ih intermediate hTail
           rw [hTailOffset, hOneOffset]
-          simp [List.length, Nat.add_assoc]
+          omega
 
 /-- The block reader is complete exactly at the fixed width. -/
 def VerifierControlState.blockComplete
