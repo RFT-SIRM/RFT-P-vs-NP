@@ -194,3 +194,8 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_seekOriginAndSeekWorkHead_reaches_checkCertificateAction
 #print axioms RFTPvsNP.VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
 #print axioms RFTPvsNP.VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+#print axioms RFTPvsNP.NTM.certificateStep_some_action_valid
+#print axioms RFTPvsNP.NTM.replayPathCertificate_cons_some_action_valid
+#print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_encodePathCertificate
+#print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_firstAction_valid
+#print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_firstAction_valid

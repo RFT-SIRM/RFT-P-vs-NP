@@ -82,6 +82,36 @@ theorem NTM.certificateStep_sound (M : NTM q g)
               exact List.mem_map.mpr ⟨action, hMember, rfl⟩
             · simp [NTM.certificateStep, hTerminal, hChoices, hMember] at hStep
 
+/--
+If a transition symbol successfully passes one certificate step, it is
+nonterminal and belongs to the machine's transition list at the current
+state and scanned tape symbol.
+-/
+theorem NTM.certificateStep_some_action_valid (M : NTM q g)
+    (cfg : Configuration q g) (action : NTMAction q g)
+    (next : Configuration q g)
+    (hStep : M.certificateStep cfg (some action) = some next) :
+    action ∈ M.transition cfg.state (cfg.tape cfg.head) ∧
+      cfg.state ≠ M.acceptingState ∧
+      cfg.state ≠ M.rejectingState := by
+  by_cases hTerminal :
+      cfg.state = M.acceptingState ∨ cfg.state = M.rejectingState
+  · simp [NTM.certificateStep, hTerminal] at hStep
+  · have hNotAccepting : cfg.state ≠ M.acceptingState := by
+      intro hAccepting
+      exact hTerminal (Or.inl hAccepting)
+    have hNotRejecting : cfg.state ≠ M.rejectingState := by
+      intro hRejecting
+      exact hTerminal (Or.inr hRejecting)
+    cases hChoices : M.transition cfg.state (cfg.tape cfg.head) with
+    | nil =>
+        simp [NTM.certificateStep, hTerminal, hChoices] at hStep
+    | cons first rest =>
+        have hMember : action ∈ first :: rest := by
+          by_contra hNotMember
+          simp [NTM.certificateStep, hTerminal, hChoices, hNotMember] at hStep
+        exact ⟨hMember, hNotAccepting, hNotRejecting⟩
+
 /-- Every NTM successor can be represented by one path-certificate symbol. -/
 theorem NTM.exists_certificateStep (M : NTM q g)
     (cfg next : Configuration q g)
@@ -118,6 +148,33 @@ def NTM.replayPathCertificate (M : NTM q g)
       match M.certificateStep cfg choice with
       | none => none
       | some next => M.replayPathCertificate next rest
+
+/--
+A successfully replayed nonempty path certificate whose first symbol is a
+transition action proves that this exact action is enabled at the initial
+configuration of the replay. Later certificate symbols cannot compensate
+for an invalid first action.
+-/
+theorem NTM.replayPathCertificate_cons_some_action_valid (M : NTM q g)
+    (cfg : Configuration q g) (action : NTMAction q g)
+    (rest : NTMPathCertificate q g) (final : Configuration q g)
+    (hReplay :
+      M.replayPathCertificate cfg (some action :: rest) = some final) :
+    action ∈ M.transition cfg.state (cfg.tape cfg.head) ∧
+      cfg.state ≠ M.acceptingState ∧
+      cfg.state ≠ M.rejectingState := by
+  change
+    (match M.certificateStep cfg (some action) with
+    | none => none
+    | some next => M.replayPathCertificate next rest) = some final
+    at hReplay
+  cases hStep : M.certificateStep cfg (some action) with
+  | none =>
+      simp [hStep] at hReplay
+  | some next =>
+      have hActionValid :=
+        M.certificateStep_some_action_valid cfg action next hStep
+      exact hActionValid
 
 /--
 A successfully replayed certificate yields a genuine NTM path.

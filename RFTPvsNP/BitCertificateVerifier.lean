@@ -884,6 +884,54 @@ def NTM.verifyFlatBitPathWitness (M : NTM q g)
   | none => false
   | some blocks => M.verifyBitPathCertificate input blocks
 
+/--
+A flat encoding of a canonically encoded typed path certificate is accepted
+exactly when deterministic replay accepts that typed certificate.
+-/
+theorem NTM.verifyFlatBitPathWitness_encodePathCertificate
+    (M : NTM q g) (input : Input)
+    (certificate : NTMPathCertificate q g) :
+    M.verifyFlatBitPathWitness input
+      (M.flattenBitPathCertificate
+        (M.encodePathCertificate certificate)) =
+      M.verifyPathCertificate input certificate := by
+  simp [NTM.verifyFlatBitPathWitness,
+    NTM.decodeFlatBitPathCertificate_flatten,
+    NTM.verifyBitPathCertificate,
+    NTM.decodeBitPathCertificate_encode]
+
+/--
+If the flat encoding of a nonempty canonical path certificate is accepted,
+its first transition symbol is enabled at the machine's initial
+configuration. This is the semantic validity fact needed by the first
+one-tape action-check phase.
+-/
+theorem NTM.verifyFlatBitPathWitness_firstAction_valid
+    (M : NTM q g) (input : Input)
+    (action : NTMAction q g) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyFlatBitPathWitness input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some action :: rest))) = true) :
+    action ∈ M.transition
+      (M.initialConfig input).state
+      ((M.initialConfig input).tape (M.initialConfig input).head) ∧
+      (M.initialConfig input).state ≠ M.acceptingState ∧
+      (M.initialConfig input).state ≠ M.rejectingState := by
+  have hTyped :
+      M.verifyPathCertificate input (some action :: rest) = true := by
+    rw [NTM.verifyFlatBitPathWitness_encodePathCertificate] at hVerify
+    exact hVerify
+  unfold NTM.verifyPathCertificate at hTyped
+  cases hReplay :
+      M.replayPathCertificate (M.initialConfig input)
+        (some action :: rest) with
+  | none =>
+      simp [hReplay] at hTyped
+  | some final =>
+      exact M.replayPathCertificate_cons_some_action_valid
+        (M.initialConfig input) action rest final hReplay
+
 /-- Soundness of flat-witness verification for a path of its decoded length. -/
 theorem NTM.verifyFlatBitPathWitness_sound (M : NTM q g)
     (input : Input) (flat : List Bool)
@@ -955,6 +1003,27 @@ theorem NTM.verifyEncodedInputWitness_encode (M : NTM q g)
     M.verifyEncodedInputWitness (encodeInputWitness input witness) =
       M.verifyFlatBitPathWitness input witness := by
   simp [NTM.verifyEncodedInputWitness, decodeInputWitness_encode]
+
+/--
+Acceptance of the canonical self-delimiting input/witness string whose
+witness is a flattened typed path certificate forces its first transition
+symbol to be enabled at the original NTM configuration.
+-/
+theorem NTM.verifyEncodedInputWitness_firstAction_valid
+    (M : NTM q g) (input : Input)
+    (action : NTMAction q g) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))) = true) :
+    action ∈ M.transition
+      (M.initialConfig input).state
+      ((M.initialConfig input).tape (M.initialConfig input).head) ∧
+      (M.initialConfig input).state ≠ M.acceptingState ∧
+      (M.initialConfig input).state ≠ M.rejectingState := by
+  rw [NTM.verifyEncodedInputWitness_encode] at hVerify
+  exact M.verifyFlatBitPathWitness_firstAction_valid input action rest hVerify
 
 /--
 For an NTM decider, language membership is equivalent to the existence of
