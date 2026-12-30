@@ -1224,6 +1224,7 @@ theorem NTM.verifierControlProgram_preserves_initialBlockAccumulator
       M.verifierControlProgram control symbol =
         some (nextControl, writtenSymbol, movement)) :
     VerifierControlState.initialBlockAccumulator M nextControl := by
+  rcases hPristine with ⟨hState, hOffset, hBuffer, hSide⟩
   rcases hPhase with hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
       | hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
   all_goals
@@ -1235,9 +1236,9 @@ theorem NTM.verifierControlProgram_preserves_initialBlockAccumulator
       | have hNextControl :=
           congrArg Prod.fst (Option.some.inj hProgram)
         cases hNextControl
-        simpa [VerifierControlState.initialBlockAccumulator,
+        simp [VerifierControlState.initialBlockAccumulator,
           VerifierControlState.rejecting, VerifierControlState.initial,
-          hPristine]
+          hState, hOffset, hBuffer, hSide]
       | simp at hProgram
 
 /-- The selected one-tape DTM obtained from the finite NTM verifier program. -/
