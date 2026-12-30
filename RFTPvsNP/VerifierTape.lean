@@ -3604,13 +3604,15 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
       rcases hDataCursor with ⟨hDataAt, hDataUnique⟩
       have hDataCursorAtHead :
           (cfg.tape cfg.head).hasMarker M .dataCursor = true := by
-        simpa [hHead] using hDataAt
+        simpa [VerifierConfiguration.markerAt, hHead] using hDataAt
       have hDataCursorUniqueAtHead :
           ∀ position, (cfg.tape position).hasMarker M .dataCursor = true →
             position = cfg.head := by
         intro position hMarker
-        have hPosition := hDataUnique position (by
-          simpa [VerifierConfiguration.markerAt] using hMarker)
+        have hMarkerAt :
+            cfg.markerAt M .dataCursor position := by
+          simpa [VerifierConfiguration.markerAt] using hMarker
+        have hPosition := hDataUnique position hMarkerAt
         calc
           position = start + (0 : Int) := hPosition
           _ = start := by simp
@@ -3692,8 +3694,8 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         intro position
         simpa [next] using hRawCursorAbsent position
       obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
-          hFinalRawUnique, hFinalDataGone, hFinalOriginPreserved,
-          hFinalWorkHeadPreserved, hTailSteps⟩ :=
+          hTailRawUnique, hFinalDataGone, hTailOriginPreserved,
+          hTailWorkHeadPreserved, hTailSteps⟩ :=
         ih next (start + 1) hNextPhase hNextHead
           hDataCursorNext hNoDataCursorNext hRawCursorAbsentNext
       have hRunStep :
@@ -3722,7 +3724,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
           final.uniqueMarkerAt M .rawCursor
             (start + (Nat.succ distance : Int)) := by
         rw [← hTargetIndex]
-        exact hFinalRawUnique
+        exact hTailRawUnique
       have hFinalOriginPreserved :
           ∀ position,
             (final.tape position).hasMarker M .origin =
@@ -3731,7 +3733,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         calc
           (final.tape position).hasMarker M .origin =
               (next.tape position).hasMarker M .origin :=
-            hFinalOriginPreserved position
+            hTailOriginPreserved position
           _ = (cfg.tape position).hasMarker M .origin := rfl
       have hFinalWorkHeadPreserved :
           ∀ position,
@@ -3741,7 +3743,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         calc
           (final.tape position).hasMarker M .workHead =
               (next.tape position).hasMarker M .workHead :=
-            hFinalWorkHeadPreserved position
+            hTailWorkHeadPreserved position
           _ = (cfg.tape position).hasMarker M .workHead := rfl
       refine ⟨final, ?_, hFinalPhase, ?_, hFinalRawUnique,
         hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
