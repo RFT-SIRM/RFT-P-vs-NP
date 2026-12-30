@@ -580,6 +580,50 @@ theorem VerifierControlState.consumeBlockBits_offset
           rw [hTailOffset, hOneOffset]
           omega
 
+/-- A consumed bit changes only the buffer and block offset. -/
+theorem VerifierControlState.consumeBlockBit_preserves_control_fields
+    (control next : VerifierControlState q g) (bit : Bool)
+    (hConsume : control.consumeBlockBit bit = some next) :
+    next.phase = control.phase ∧
+    next.simulatedState = control.simulatedState ∧
+    next.workHeadNegative = control.workHeadNegative := by
+  by_cases hOffset :
+      control.blockOffset.val < NTMActionBitBlock.width q g
+  · simp [VerifierControlState.consumeBlockBit, hOffset] at hConsume
+    subst next
+    exact ⟨rfl, rfl, rfl⟩
+  · simp [VerifierControlState.consumeBlockBit, hOffset] at hConsume
+
+/-- A successful sequence of buffer-bit consumptions preserves all other
+finite-control fields. -/
+theorem VerifierControlState.consumeBlockBits_preserves_control_fields
+    (control next : VerifierControlState q g) (bits : List Bool)
+    (hConsume : control.consumeBlockBits bits = some next) :
+    next.phase = control.phase ∧
+    next.simulatedState = control.simulatedState ∧
+    next.workHeadNegative = control.workHeadNegative := by
+  induction bits generalizing control with
+  | nil =>
+      simp [VerifierControlState.consumeBlockBits] at hConsume
+      cases hConsume
+      exact ⟨rfl, rfl, rfl⟩
+  | cons bit rest ih =>
+      simp only [VerifierControlState.consumeBlockBits] at hConsume
+      cases hOne : control.consumeBlockBit bit with
+      | none =>
+          simp [hOne] at hConsume
+      | some intermediate =>
+          have hTail :
+              intermediate.consumeBlockBits rest = some next := by
+            simpa [VerifierControlState.consumeBlockBits, hOne] using hConsume
+          have hOneFields :=
+            VerifierControlState.consumeBlockBit_preserves_control_fields
+              control intermediate bit hOne
+          have hTailFields := ih intermediate hTail
+          exact ⟨hTailFields.1.trans hOneFields.1,
+            hTailFields.2.1.trans hOneFields.2.1,
+            hTailFields.2.2.trans hOneFields.2.2⟩
+
 /-- The block reader is complete exactly at the fixed width. -/
 def VerifierControlState.blockComplete
     (control : VerifierControlState q g) : Bool :=
@@ -1761,6 +1805,8 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
       next.control.phase = .setRawCursorAfterRead ∧
       next.control.blockOffset = consumedControl.blockOffset ∧
       next.control.blockBuffer = consumedControl.blockBuffer ∧
+      next.control.simulatedState = consumedControl.simulatedState ∧
+      next.control.workHeadNegative = consumedControl.workHeadNegative ∧
       next.head = moveHead cfg.head .right ∧
       (∀ position,
         (next.tape position).hasMarker M .rawCursor = false) ∧
@@ -1832,8 +1878,8 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
     · subst position
       simpa [next, original] using hClearedRawValue
     · simp [next, hPosition]
-  refine ⟨next, ?_, rfl, rfl, rfl, rfl, hRawAbsent,
-    hOtherPreserved, hRawValueTrack⟩
+  refine ⟨next, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
+    hRawAbsent, hOtherPreserved, hRawValueTrack⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
 /--
@@ -1854,6 +1900,8 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
           VerifierPhase.seekOrigin else VerifierPhase.readCertificateBlock) ∧
       next.control.blockOffset = cfg.control.blockOffset ∧
       next.control.blockBuffer = cfg.control.blockBuffer ∧
+      next.control.simulatedState = cfg.control.simulatedState ∧
+      next.control.workHeadNegative = cfg.control.workHeadNegative ∧
       next.uniqueMarkerAt M .rawCursor cfg.head ∧
       (∀ marker, marker ≠ .rawCursor → ∀ position,
         (next.tape position).hasMarker M marker =
@@ -1926,7 +1974,7 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
         some (nextControl, writtenCell, .stay) := by
     simp [NTM.verifierControlProgram, hPhase, nextPhase,
       nextControl, writtenCell, original]
-  refine ⟨next, ?_, rfl, rfl, rfl, rfl,
+  refine ⟨next, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
     hUniqueRaw, hOtherPreserved, hRawValueTrack⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
@@ -2877,6 +2925,8 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
           VerifierPhase.seekOrigin else VerifierPhase.readCertificateBlock) ∧
       final.control.blockOffset = consumedControl.blockOffset ∧
       final.control.blockBuffer = consumedControl.blockBuffer ∧
+      final.control.simulatedState = consumedControl.simulatedState ∧
+      final.control.workHeadNegative = consumedControl.workHeadNegative ∧
       final.head = moveHead cfg.head .right ∧
       final.uniqueMarkerAt M .rawCursor (moveHead cfg.head .right) ∧
       (∀ marker, marker ≠ .rawCursor → ∀ position,
@@ -2888,11 +2938,13 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) := by
   obtain ⟨afterRead, hReadStep, hReadPhase, hReadOffset, hReadBuffer,
-      hReadHead, hRawCursorAbsent, hReadOther, hReadRawValue⟩ :=
+      hReadSimulatedState, hReadWorkHeadNegative, hReadHead,
+      hRawCursorAbsent, hReadOther, hReadRawValue⟩ :=
     VerifierConfiguration.step_readCertificateBlock_clearRawCursor
       M cfg bit hPhase hRawValue hRawCursorUnique consumedControl hConsume
   obtain ⟨final, hRestoreStep, hRestoreHead, hRestorePhase,
-      hRestoreOffset, hRestoreBuffer, hFinalRawUnique,
+      hRestoreOffset, hRestoreBuffer, hRestoreSimulatedState,
+      hRestoreWorkHeadNegative, hFinalRawUnique,
       hRestoreOther, hRestoreRawValue⟩ :=
     VerifierConfiguration.step_restoreRawCursorAfterRead
       M afterRead hReadPhase hRawCursorAbsent
@@ -2909,6 +2961,12 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
   have hFinalBuffer :
       final.control.blockBuffer = consumedControl.blockBuffer :=
     hRestoreBuffer.trans hReadBuffer
+  have hFinalSimulatedState :
+      final.control.simulatedState = consumedControl.simulatedState :=
+    hRestoreSimulatedState.trans hReadSimulatedState
+  have hFinalWorkHeadNegative :
+      final.control.workHeadNegative = consumedControl.workHeadNegative :=
+    hRestoreWorkHeadNegative.trans hReadWorkHeadNegative
   have hFinalHead :
       final.head = moveHead cfg.head .right := by
     calc
@@ -2961,6 +3019,7 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
           rw [hRunOne]
           exact hRestoreStep⟩
   exact ⟨final, hRunTwo, hFinalPhase, hFinalOffset, hFinalBuffer,
+    hFinalSimulatedState, hFinalWorkHeadNegative,
     hFinalHead, hFinalRawUnique, hOtherPreserved,
     hRawValuePreserved, hSteps⟩
 
@@ -3143,7 +3202,8 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
             simpa [hHead] using hRawBits 0 (by simp)
 
           obtain ⟨afterOne, hOneRun, hOnePhase, hOneOffset,
-              hOneBuffer, hOneHead, hOneRawUnique, hOneOther,
+              hOneBuffer, hOneSimulatedState, hOneWorkHeadNegative,
+              hOneHead, hOneRawUnique, hOneOther,
               hOneRawTrack, hOneSteps⟩ :=
             VerifierConfiguration.run_readCertificateBlock_oneBit
               M cfg bit hPhase hRawAtHead hRawCursorUniqueAtHead
@@ -3198,17 +3258,18 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
               have hFinalHead :
                   afterOne.head = start + ((bit :: []).length : Int) := by
                 simpa using hAfterOneHead
-              refine ⟨afterOne, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-              · simpa using hOneRun
-              · exact hOneOffset.trans (by rw [hTailControl])
-              · exact hOneBuffer.trans (by rw [hTailControl])
-              · exact hFinalHead
-              · simpa [List.length] using hAfterOneRawUnique
-              · exact hFinalPhase
-              · exact hOneOther
-              · exact hOneRawTrack
-              · intro i hi
-                simpa [List.length] using hOneSteps i (by omega)
+              refine ⟨afterOne, ?_⟩
+              exact ⟨hOneRun,
+                hOneOffset.trans (by rw [hTailControl]),
+                hOneBuffer.trans (by rw [hTailControl]),
+                hFinalHead,
+                (by simpa [List.length] using hAfterOneRawUnique),
+                hFinalPhase,
+                hOneOther,
+                hOneRawTrack,
+                (by
+                  intro i hi
+                  simpa [List.length] using hOneSteps i (by omega))⟩
           | cons nextBit rest =>
               have hConsumedOffset :=
                 VerifierControlState.consumeBlockBits_offset
@@ -3237,11 +3298,34 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
                 rw [hOnePhase]
                 simp [ne_of_lt hIntermediateNotComplete]
 
+              have hIntermediatePhase :
+                  intermediate.phase = .readCertificateBlock := by
+                have hFields :=
+                  VerifierControlState.consumeBlockBit_preserves_control_fields
+                    cfg.control intermediate bit hOne
+                calc
+                  intermediate.phase = cfg.control.phase := hFields.1
+                  _ = VerifierPhase.readCertificateBlock := hPhase
+              have hAfterOneControl :
+                  afterOne.control = intermediate := by
+                apply VerifierControlState.ext
+                · exact hAfterOnePhase.trans hIntermediatePhase.symm
+                · exact hOneSimulatedState
+                · exact hOneOffset
+                · exact hOneBuffer
+                · exact hOneWorkHeadNegative
+              have hTailConsumeAfterOne :
+                  afterOne.control.consumeBlockBits (nextBit :: rest) =
+                    some consumedControl := by
+                rw [hAfterOneControl]
+                exact hTailConsume
+
               obtain ⟨final, hTailRun, hTailOffset, hTailBuffer,
                   hTailHead, hTailRawUnique, hTailPhase,
                   hTailOther, hTailRawTrack, hTailSteps⟩ :=
                 ih afterOne (start + 1) hAfterOnePhase hAfterOneHead
-                  hAfterOneRawUnique hTailRawBits consumedControl hTailConsume
+                  hAfterOneRawUnique hTailRawBits consumedControl
+                  hTailConsumeAfterOne
 
               have hTailStepsAll :
                   ∀ i, i < 2 * (nextBit :: rest).length →
