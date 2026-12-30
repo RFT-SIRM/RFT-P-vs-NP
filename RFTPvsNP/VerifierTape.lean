@@ -8273,6 +8273,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       VerifierControlState.initialBlockAccumulator M readStart.control ∧
       VerifierConfiguration.run M
         (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
+      (∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i readStart).step M = some next) ∧
       readEnd.control.phase = VerifierPhase.seekOrigin ∧
       readEnd.head =
         ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
@@ -8430,10 +8433,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     rw [hBufferAtEnd]
     exact hStoredBuffer i hIndex
 
+  have hReadStepsWidth :
+      ∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i readStart).step M = some next := by
+    intro i hi
+    have hBound : i < 2 * bits.length := by
+      simpa [hBitsLength, width] using hi
+    exact hReadStepProgress i hBound
   exact ⟨readStart, readEnd, hReadPhase,
     (by simpa [start] using hReadHead),
     (by simpa [start] using hRawCursorUnique),
-    hReadStartPristine, hRunReadWidth, hReadEndPhase, hReadEndHead,
+    hReadStartPristine, hRunReadWidth, hReadStepsWidth,
+    hReadEndPhase, hReadEndHead,
     hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
     hRawTrackAfterRead, hFinalBuffer⟩
 
