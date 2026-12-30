@@ -8281,7 +8281,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       readEnd.control.phase = VerifierPhase.seekOrigin ∧
       readEnd.head =
         ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      readEnd.uniqueMarkerAt M .rawCursor readEnd.head ∧
       readEnd.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (readEnd.tape position).hasMarker M marker =
+          (readStart.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (readEnd.tape position).rawValue =
+          (readStart.tape position).rawValue) ∧
       (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
         readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) := by
   obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
@@ -8401,6 +8408,12 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     rw [hOffsetAtEnd]
     simpa [width] using hConsumedOffset
 
+  have hReadEndRawCursor :
+      readEnd.uniqueMarkerAt M .rawCursor readEnd.head := by
+    rw [hHeadAfterRead]
+    exact hCursorAfterRead
+
+
   have hStoredBuffer :
       ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
         consumedControl.blockBuffer ⟨i, hIndex⟩ = witness[i]? := by
@@ -8426,7 +8439,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     (by simpa [start] using hReadHead),
     (by simpa [start] using hRawCursorUnique),
     hReadStartPristine, hRunReadWidth, hReadEndPhase, hReadEndHead,
-    hReadEndOffset, hFinalBuffer⟩
+    hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
+    hRawTrackAfterRead, hFinalBuffer⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
