@@ -10747,7 +10747,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
   obtain ⟨checked, updated, restored, hCanonical, hCheckPhase,
       hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
       hWorkHeadAbsent, hRestoreStep, hReturnPhase, hRestoreHead,
-      hRestoredState, hRestoredOffset, hRestoredBuffer,
+      hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
       hRestoredWorkHeadUnique, hRestoredRawCursorUnique⟩ :=
     VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateAction
       M input action rest hVerify
@@ -10842,6 +10842,28 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     intro bit
     rw [hReturnBuffer]
     exact hRestoredBuffer bit
+  have hNextRawValueFromChecked :
+      ∀ position,
+        (nextRead.tape position).rawValue = (checked.tape position).rawValue := by
+    intro position
+    calc
+      (nextRead.tape position).rawValue = (restored.tape position).rawValue :=
+        hReturnRawValue position
+      _ = (checked.tape position).rawValue := hRestoredRawValue position
+  have hNextRawWitness :
+      ∀ i, i < (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some action :: rest))).length →
+        (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))[i]? := by
+    intro i hi
+    calc
+      (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (checked.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue :=
+        hNextRawValueFromChecked _
+      _ = (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))[i]? :=
+        hCanonical.rawWitness i hi
   simpa [distance, Nat.add_assoc] using
     (show
       ∃ (checked updated restored nextRead : VerifierConfiguration q g),
@@ -10872,13 +10894,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         (∀ position,
           (nextRead.tape position).workValue M =
             (restored.tape position).workValue M) ∧
+        (∀ i, i < (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest))).length →
+          (nextRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+            (M.flattenBitPathCertificate
+              (M.encodePathCertificate (some action :: rest)))[i]?) ∧
         (∀ i, i < distance + 3 →
           ∃ next,
             (VerifierConfiguration.run M i checked).step M = some next) by
       refine ⟨checked, updated, restored, nextRead, hCanonical, hCheckHead,
         hActionStep, hRestoreStep, hRun, hReadPhase, hNextHead, hNextRawCursor,
         hNextWorkHead, hNextState, hNextOffset, hNextBuffer, hReturnSide,
-        hReturnOrigin, hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
+        hReturnOrigin, hReturnWorkHead, hReturnRawValue, hReturnWorkValue,
+        hNextRawWitness, ?_⟩
       intro i hi
       have hBound : i < 2 + (distance + 1) := by omega
       exact hAllSteps i hBound)
