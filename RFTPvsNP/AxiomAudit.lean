@@ -207,3 +207,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_firstStop_valid
 #print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificateStop
+#print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_acceptAtWitnessEnd
+#print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_rejectAtWitnessEnd
