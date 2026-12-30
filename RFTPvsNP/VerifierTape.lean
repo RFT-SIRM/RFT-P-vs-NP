@@ -7337,7 +7337,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
         (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
       next.uniqueMarkerAt M .prefixCursor 0 ∧
-      next.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+      next.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      VerifierControlState.initialBlockAccumulator M next.control := by
   obtain ⟨reached, hReach⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_coreMarkersAbsent
       M input witness
@@ -7345,7 +7346,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   rcases hRest with ⟨hAbsent, hRest⟩
   rcases hRest with ⟨hPrefixEndReached, hRest⟩
   rcases hRest with ⟨hCursorReached, hNoCursorReached, hRawSuffixReached,
-    hPrefixCursorUniqueReached, hPrefixEndUniqueReached⟩
+    hPrefixCursorUniqueReached, hPrefixEndUniqueReached, hInitialSteps⟩
   rcases hPrefixCursorUniqueReached with ⟨_, hPrefixCursorUniqueAtReached⟩
   rcases hPrefixEndUniqueReached with ⟨_, hPrefixEndUniqueAtReached⟩
   change
@@ -7362,6 +7363,30 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
       hRawCursorAbsent
+  have hInitialPristine :
+      VerifierControlState.initialBlockAccumulator M
+        (VerifierConfiguration.initial M (encodeInputWitness input witness)).control := by
+    simp [VerifierConfiguration.initial,
+      VerifierControlState.initialBlockAccumulator,
+      VerifierControlState.initial]
+  have hReachBeforeRead :
+      VerifierPhase.beforeFirstCertificateRead reached.control.phase := by
+    simp [VerifierPhase.beforeFirstCertificateRead, hPhase]
+  have hReachedPristine :
+      VerifierControlState.initialBlockAccumulator M reached.control := by
+    rw [← hRun]
+    exact VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint
+      M (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+      (VerifierConfiguration.initial M (encodeInputWitness input witness))
+      hInitialPristine hInitialSteps (by
+        rw [hRun]
+        exact hReachBeforeRead)
+  have hInitializedPristine :=
+    VerifierConfiguration.step_preserves_initialBlockAccumulator
+      M reached next
+      (by simpa [VerifierPhase.beforeFirstCertificateRead] using hPhase)
+      hReachedPristine hStep
   have hNextHeadInput : next.head = (input.length : Int) := by
     calc
       next.head = moveHead reached.head .left := hNextHead
@@ -7451,7 +7476,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
     hNextPhase, hNextHeadInput, ?_, ?_, ?_, hRawCursorTrack,
     hPrefixEndNext, hCursorNext, hNoCursorNext, ?_, hNextCursorUnique,
-    hNextPrefixEndUnique⟩
+    hNextPrefixEndUnique, hInitializedPristine⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
   · simpa [hHead] using hWorkHeadUnique
