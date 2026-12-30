@@ -2580,6 +2580,52 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
   · rfl
 
 /--
+A decoded stop symbol clears the consumed block buffer and returns to the
+witness cursor without changing the simulated NTM state, head, or tape.
+Its premise is exactly the terminal-or-no-successor condition enforced by
+the functional certificate-step semantics.
+-/
+theorem VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .checkCertificateAction)
+    (hDecoded :
+      decodeNTMActionBitBlock q g cfg.control.bufferedBlock = some none)
+    (hStopValid :
+      cfg.control.simulatedState = M.acceptingState ∨
+        cfg.control.simulatedState = M.rejectingState ∨
+        M.transition cfg.control.simulatedState
+          ((cfg.tape cfg.head).workValue M) = []) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .returnToWitnessCursor ∧
+      next.head = cfg.head ∧
+      (∀ position, next.tape position = cfg.tape position) ∧
+      next.control.simulatedState = cfg.control.simulatedState ∧
+      next.control.blockOffset.val = 0 ∧
+      (∀ bit, next.control.blockBuffer bit = false) := by
+  let reset := cfg.control.resetBlock
+  let nextControl : VerifierControlState q g :=
+    { reset with phase := VerifierPhase.returnToWitnessCursor }
+  let next : VerifierConfiguration q g :=
+    { control := nextControl
+      head := cfg.head
+      tape := cfg.tape }
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (nextControl, cfg.tape cfg.head, .stay) := by
+    simp [NTM.verifierControlProgram, hPhase, hDecoded, hStopValid,
+      nextControl, reset, VerifierControlState.resetBlock]
+  have hStep : cfg.step M = some next := by
+    simp [VerifierConfiguration.step, hProgram, next, moveHead]
+  refine ⟨next, hStep, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  · intro position
+    rfl
+  · simp [next, nextControl, reset, VerifierControlState.resetBlock]
+  · simp [next, nextControl, reset, VerifierControlState.resetBlock]
+  · intro bit
+    simp [next, nextControl, reset, VerifierControlState.resetBlock]
+
+/--
 A valid decoded NTM action clears the old work-head marker, updates the
 simulated work symbol, advances the physical head by the selected move, and
 leaves the work-head marker pending for the following advanceWorkHead phase.
