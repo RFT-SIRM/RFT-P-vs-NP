@@ -1,10 +1,10 @@
-# Verification snapshot — canonical witness-cursor handoff and block-buffer consumption
+# Verification snapshot — canonical first fixed-width witness-block read
 
 **Snapshot date:** 30 December 2026
 
-**Verified Lean source commit:** `44e44fe8b7244c75065f3db4c34fefef2349eb91`
+**Verified Lean source commit:** `d732fea29b354ae75e4b564e17f19098f8512735`
 
-**GitHub Actions:** [block-buffer verification push run #494](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52717535423)
+**GitHub Actions:** [push run #535](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52730145312) · [pull-request run #536](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52730154074)
 
 ## CI result
 
@@ -14,7 +14,7 @@
 | Project integrity — Python 3.11 | SUCCESS |
 | Project integrity — Python 3.13 | SUCCESS |
 
-The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. It completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Push run #494 completed all three jobs successfully on the verified source commit: Lean formal foundation, Python 3.11 integrity, and Python 3.13 integrity.
+The pinned Lean 4.37.1 toolchain and pinned Mathlib revision completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Push run #535 and pull-request run #536 both completed all three jobs successfully on the verified source commit: Lean formal foundation, Python 3.11 integrity, and Python 3.13 integrity.
 
 ## Axiom audit output
 
@@ -93,6 +93,18 @@ The Lean job used the pinned Lean 4.37.1 toolchain and pinned Mathlib revision. 
 | VerifierControlState.consumeBlockBit_stores | propext, Classical.choice, Quot.sound |
 | VerifierControlState.consumeBlockBits_succeeds | propext, Classical.choice, Quot.sound |
 | VerifierControlState.consumeBlockBits_stores | propext, Classical.choice, Quot.sound |
+| VerifierControlState.initialBlockAccumulator | propext |
+| NTM.verifierControlProgram_preserves_initialBlockAccumulator | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.step_preserves_initialBlockAccumulator | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.run_preserves_initialBlockAccumulator | propext, Classical.choice, Quot.sound |
+| NTM.verifierControlProgram_afterFirstCertificateRead_neverBefore | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.step_afterFirstCertificateRead_neverBefore | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.run_beforeFirstCertificateRead_of_final | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.run_preserves_initialBlockAccumulator_of_beforeFirstEndpoint | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBlockAccumulator | propext, Classical.choice, Quot.sound |
+| list_length_take_eq_of_le | propext, Classical.choice, Quot.sound |
+| list_getElem?_take_of_lt | propext, Classical.choice, Quot.sound |
+| VerifierConfiguration.run_encodedInputWitness_readsFirstBlock | propext, Classical.choice, Quot.sound |
 | VerifierControlState.resetBlock_offset | propext |
 | VerifierControlState.resetBlock_buffer | propext |
 | decodeVerifierControlState_encode | propext, Classical.choice, Quot.sound |
@@ -187,6 +199,7 @@ The build validates:
 - `run_seekDataCursorForWitness_reaches_readCertificateBlock` proves the exact `distance + 1)-step scan. It reaches `.readCertificateBlock` with unique `rawCursor` at the target, global absence of `dataCursor`, preservation of `origin` and `workHead`, and the entire raw-value track unchanged;
 - the actual canonical `run_encodedInputWitness_reaches_readCertificateBlock` theorem composes those results: the head and unique `rawCursor` are at `2|input| + 1`, `dataCursor` is absent globally, `origin` and `workHead` are preserved, and every `witness[i]` remains on the raw track at position `2|input| + 1 + i`.
 - `VerifierControlState.consumeBlockBits_succeeds` proves a Boolean list can be consumed whenever its length fits the remaining fixed-width block capacity; `VerifierControlState.consumeBlockBits_stores` proves that successful consumption stores every bit at its consecutive offset and preserves prior writes. Both declarations are in `AxiomAudit` and have only `propext`, `Classical.choice`, and `Quot.sound` dependencies.
+- `VerifierConfiguration.run_encodedInputWitness_readsFirstBlock` composes the actual canonical pre-read bounded-run segments, proves the canonical read state has an initial block accumulator, then instantiates the fixed-width reader for a witness with at least one complete block. It proves exactly `2 * (q + g + 4)` structured transitions, exact witness-bit positions in the final buffer, unique restoration of `rawCursor`, preservation of all other markers and the raw-value track, and transition to `.seekOrigin`. Its axiom audit reports only `propext`, `Classical.choice`, and `Quot.sound`.
 - the `.setDataOrigin` local creation of unique `origin`/`dataCursor`/`workHead` markers under global absence preconditions, while preserving the raw value at the write position;
 - the `.seekDataCursorForWitness` local transfer from a unique `dataCursor` to a unique `rawCursor`, with global removal of `dataCursor` and preservation of `origin`/`workHead`;
 - the per-bit `.readCertificateBlock` transition to a pending cursor at the new control head, with global removal of `rawCursor` and pointwise preservation of every other marker;
@@ -196,12 +209,13 @@ The build validates:
 
 ## Remaining boundary
 
-The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. A one-tape DTM candidate is compiled from a finite-control verifier program, and the DTM is proved to simulate that program step by step and for bounded runs. The path head/cursor separation theorem establishes the abstract arithmetic bound. The physical core-marker layout is defined and is conditionally stable across six tape-preserving scan phases. The pre-origin layer is global over bounded structured runs: the raw initial configuration has no core markers; the four local preparation phases preserve their absence at the scanned cell; the invariant is preserved by every successful step and cannot be re-entered after leaving the pre-origin phases. Thus every bounded run whose phase is `.setDataOrigin` has no `origin`, `dataCursor`, or `workHead` markers anywhere on the tape.
+The time-independent functional verifier receives one `List Bool` containing both the instance and witness in self-delimiting form. Its semantic equivalence with the NTM decider and polynomial witness-size bound are kernel-checked. A one-tape DTM candidate is compiled from a finite-control verifier program, and the DTM is proved to simulate that program step by step and for bounded runs. The path head/cursor separation theorem establishes the abstract arithmetic bound. The physical core-marker layout is defined and is conditionally stable across six tape-preserving scan phases. The pre-origin layer is global over bounded structured runs: the raw initial configuration has no core markers; the four local preparation phases preserve their absence at the scanned cell; the invariant is preserved by every successful step and cannot be re-entered after leaving the pre-origin phases.
 
-The canonical encoded input is now traced through the actual one-tape control program to `.readCertificateBlock`. The input-copy list theorem is instantiated on the canonical `.copyInput` state with `tailLength = |input| - 1` for nonempty input and a separate empty-input branch. The subsequent `.seekDataCursorForWitness` scan has exact length `|input| + 1`; it creates a unique `rawCursor` at the first witness bit, removes `dataCursor` globally, and preserves `origin` and `workHead`. Raw-value preservation is proved at each transfer step and for the complete bounded scan. Consequently every witness bit remains at position `2|input| + 1 + i` when the canonical run reaches `.readCertificateBlock`.
+The canonical encoded input is traced through the actual one-tape control program. The input-copy list theorem is instantiated on the canonical `.copyInput` state, including the empty-input branch. The subsequent `.seekDataCursorForWitness` scan creates a unique `rawCursor` at the first witness bit, removes `dataCursor` globally, and preserves `origin`, `workHead`, and every raw tape value. The canonical read state is additionally proved to have the initial accumulator: `blockOffset = 0`, an all-false `blockBuffer`, `simulatedState = M.initialState`, and `workHeadNegative = false`.
 
-The fixed-width block-buffer API now has kernel-checked capacity and storage semantics. This does not yet prove that the canonical `.readCertificateBlock` control state begins with offset zero and an all-false buffer, or that its first consumed block is decoded and replayed as a valid NTM path. This does not yet prove that the fixed-width witness blocks are read and decoded as a valid NTM path. The next proof obligation is to establish the pristine block-control fields on this actual canonical configuration, instantiate `VerifierConfiguration.run_readCertificateBlock_bits`, use the capacity/storage lemmas to connect consumed positions to the encoded path certificate, and prove buffer-to-action decoding, valid-action checks, and malformed/truncated-witness rejection. The phase-indexed global marker/sign invariant, strict physical work-head/raw-cursor separation, end-to-end acceptance equivalence, and polynomial DTM transition bound remain open. The polynomial-time DTM verifier characterization of NP is not yet established.
+For a witness containing at least one complete fixed-width block, `run_encodedInputWitness_readsFirstBlock` instantiates `run_readCertificateBlock_bits` on that canonical state. The first block is read in exactly `2 * (q + g + 4)` successful structured transitions. At the endpoint, the control phase is `.seekOrigin`, the head and unique `rawCursor` are at the next block position, the block offset is full, every stored buffer bit matches the corresponding witness bit, every non-raw marker is unchanged, and the complete raw-value track is unchanged. The theorem explicitly exposes the canonical bounded-run segment chain leading to the read state.
+
+The next proof obligation is to identify `readEnd.control.bufferedBlock` with the corresponding `NTMActionBitBlock` from `flattenNTMActionBitBlock`, then establish the decoder result for valid transitions and the stop symbol. Those results must be composed with `.checkCertificateAction` and repeated block reads. Malformed fields, truncated blocks, empty witness, and empty input must remain explicit. The global phase-indexed marker/sign invariant, strict physical work-head/raw-cursor separation, end-to-end acceptance equivalence, and polynomial DTM transition bound remain open. The polynomial-time DTM verifier characterization of NP is not yet established.
 
 The work-head pair is kernel-checked under its stated local hypotheses: `.checkCertificateAction` validates an NTM action, updates the simulated work symbol, clears the old `workHead`, moves the physical head, resets the block buffer, preserves other markers, and applies the side-bit rule; `.advanceWorkHead` restores a unique marker at the target and resets the side bit exactly at `origin`. These local results do not prove the global relation between `workHeadNegative` and the work-head's position relative to `origin`, nor the physical inequality `workHead < rawCursor` through the transfer.
-
 This does not establish P = NP or P != NP. Polynomial-time reductions, SAT, Cook-Levin, and the proof-critical lower-bound/algorithmic route also remain open.
