@@ -9907,6 +9907,102 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificat
       M input witness choice hEnough hPrefix)
 
 /--
+For an accepted canonical encoded path certificate with a nonempty first
+action, the physical one-tape verifier reaches the check phase, validates
+that action against the original NTM configuration, performs its work/head
+update, and restores a unique work-head marker at the destination cell.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateAction
+    (M : NTM q g) (input : Input)
+    (action : NTMAction q g) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some action :: rest)))) = true) :
+    ∃ checked updated restored,
+      checked.control.phase = VerifierPhase.checkCertificateAction ∧
+      checked.step M = some updated ∧
+      updated.control.phase = VerifierPhase.advanceWorkHead ∧
+      updated.control.simulatedState = action.1 ∧
+      updated.head = moveHead checked.head action.2.2 ∧
+      (∀ position,
+        (updated.tape position).hasMarker M .workHead = false) ∧
+      updated.step M = some restored ∧
+      restored.control.phase = VerifierPhase.returnToWitnessCursor ∧
+      restored.head = updated.head ∧
+      restored.uniqueMarkerAt M .workHead restored.head := by
+  have hCanonical :=
+    VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
+      M input (some action) rest
+  rcases hCanonical with
+    ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd, checked,
+      hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+      hEndStep, hSeekPhase, hScanRun,
+      hReadPhase, hReadHead, hRawCursorUnique,
+      hReadStartOriginUnique, hReadStartWorkHeadUnique, hReadStartPristine,
+      hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
+      hReadEndRawCursor, hReadEndOriginUnique, hReadEndWorkHeadUnique,
+      hReadEndOffset, hOtherMarkersAfterRead, hRawTrackAfterRead,
+      hReadBuffer, hBufferedBlock, hDecoded,
+      hCheckRun, hCheckPhase, hCheckHead, hCheckedInitialState,
+      hCheckedInitialWork, hCheckedOriginUnique, hCheckedWorkHeadUnique,
+      hCheckedState, hCheckedBuffer, hCheckedNegative⟩
+  have hSemantic :=
+    M.verifyEncodedInputWitness_firstAction_valid input action rest hVerify
+  have hNotAccepting :
+      checked.control.simulatedState ≠ M.acceptingState := by
+    rw [hCheckedInitialState]
+    exact hSemantic.2.1
+  have hNotRejecting :
+      checked.control.simulatedState ≠ M.rejectingState := by
+    rw [hCheckedInitialState]
+    exact hSemantic.2.2
+  have hActionValid :
+      action ∈ M.transition checked.control.simulatedState
+        ((checked.tape checked.head).workValue M) := by
+    rw [hCheckedInitialState, hCheckedInitialWork]
+    exact hSemantic.1
+  have hCheckedHeadPosition :
+      checked.head = ((input.length : Int) + 1) := by
+    calc
+      checked.head = ((input.length + 1 : Nat) : Int) := hCheckHead
+      _ = ((input.length : Int) + 1) := by push_cast; rfl
+  have hWorkHeadAtHead :
+      (checked.tape checked.head).hasMarker M .workHead = true := by
+    have hAt := hCheckedWorkHeadUnique.1
+    change
+      (checked.tape ((input.length : Int) + 1)).hasMarker M .workHead = true
+      at hAt
+    rw [← hCheckedHeadPosition]
+    exact hAt
+  have hWorkHeadUnique :
+      ∀ position,
+        (checked.tape position).hasMarker M .workHead = true →
+          position = checked.head := by
+    intro position hMarker
+    have hMarker' : checked.markerAt M .workHead position := by
+      change (checked.tape position).hasMarker M .workHead = true
+      exact hMarker
+    have hPosition :=
+      hCheckedWorkHeadUnique.2 position hMarker'
+    exact hPosition.trans hCheckedHeadPosition.symm
+  obtain ⟨updated, hActionStep, hAdvancePhase, hUpdatedState,
+      hUpdatedOffset, hBufferReset, hUpdatedHead, hSideUpdated,
+      hWorkHeadAbsent, hOtherMarkers⟩ :=
+    VerifierConfiguration.step_checkCertificateAction_clearWorkHead
+      M checked action hCheckPhase hDecoded hNotAccepting hNotRejecting
+      hActionValid hWorkHeadAtHead hWorkHeadUnique
+  obtain ⟨restored, hRestoreStep, hRestoreHead, hReturnPhase',
+      hSideRestored, hWorkHeadUniqueRestored, hOtherRestored⟩ :=
+    VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
+      M updated hAdvancePhase hWorkHeadAbsent
+  exact ⟨checked, updated, restored, hCheckPhase, hActionStep,
+    hAdvancePhase, hUpdatedState, hUpdatedHead, hWorkHeadAbsent,
+    hRestoreStep, hReturnPhase', hRestoreHead, hWorkHeadUniqueRestored⟩
+
+/--
 Decoding commutes with every bounded execution of the compiled DTM.
 This isolates the remaining correctness obligation to the structured
 finite-control program itself.
