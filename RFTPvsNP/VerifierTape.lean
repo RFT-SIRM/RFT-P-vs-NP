@@ -6926,7 +6926,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
         (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
       final.uniqueMarkerAt M .prefixCursor 0 ∧
-      final.uniqueMarkerAt M .prefixEnd (input.length : Int) := by
+      final.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      (∀ i, i < 2 * (encodeInputWitness input witness).length +
+          input.length + 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i
+            (VerifierConfiguration.initial M
+              (encodeInputWitness input witness))).step M = some next) := by
   let encoded := encodeInputWitness input witness
   let first : Bool := decide (0 < input.length)
   let suffix : List Bool := encoded.drop 1
@@ -7157,6 +7163,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     VerifierConfiguration.run_add_of_all_prefix_steps
       M initialSteps delimiterSteps
       (VerifierConfiguration.initial M encoded) hInitialStepsEncoded
+  have hDelimiterSteps :
+      ∀ i, i < delimiterSteps →
+        ∃ next,
+          (VerifierConfiguration.run M i atDelimiter).step M = some next := by
+    simpa [delimiterSteps] using hDelimiterRun.2.2.2
+  have hAllSteps :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M (VerifierConfiguration.initial M encoded) atDelimiter
+      initialSteps delimiterSteps hInitialRunEncoded
+      hInitialStepsEncoded hDelimiterSteps
   have hRunToSetDataOrigin :
       VerifierConfiguration.run M (initialSteps + delimiterSteps)
         (VerifierConfiguration.initial M encoded) =
@@ -7175,6 +7191,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
     dsimp [initialSteps, delimiterSteps]
     rw [hSuffixLength]
     omega
+  have hFinalSteps :
+      ∀ i, i < 2 * encoded.length + input.length + 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i
+            (VerifierConfiguration.initial M encoded)).step M = some next := by
+    intro i hi
+    have hBound : i < initialSteps + delimiterSteps := by
+      rw [hCount]
+      exact hi
+    exact hAllSteps i hBound
   let final :=
     VerifierConfiguration.run M delimiterSteps atDelimiter
   have hFinalRun :
@@ -7274,7 +7300,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       exact hPrefixEndUniqueAtDelimiter position hMarker
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
     hFinalPrefixEnd, hFinalCursor, hFinalNoCursor, hFinalRawSuffix,
-    hFinalUniquePrefixCursor, hFinalUniquePrefixEnd⟩
+    hFinalUniquePrefixCursor, hFinalUniquePrefixEnd,
+    (by simpa [encoded] using hFinalSteps)⟩
 
 /--
 The canonical encoded input/witness execution reaches .setDataOrigin with
