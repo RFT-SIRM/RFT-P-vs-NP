@@ -8543,14 +8543,14 @@ block without assuming anything about the suffix after it.
 -/
 theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
     (M : NTM q g) (cfg : VerifierConfiguration q g)
-    (base : Int) (prefix bits suffix : List Bool)
+    (base : Int) (readPrefix bits suffix : List Bool)
     (hPhase : cfg.control.phase = .readCertificateBlock)
-    (hHead : cfg.head = base + (prefix.length : Int))
+    (hHead : cfg.head = base + (readPrefix.length : Int))
     (hRawCursor : cfg.uniqueMarkerAt M .rawCursor cfg.head)
     (hRawWitness :
-      ∀ i, i < (prefix ++ bits ++ suffix).length →
+      ∀ i, i < (readPrefix ++ bits ++ suffix).length →
         (cfg.tape (base + (i : Int))).rawValue =
-          (prefix ++ bits ++ suffix)[i]?)
+          (readPrefix ++ bits ++ suffix)[i]?)
     (hOffset : cfg.control.blockOffset.val = 0)
     (hBitsLength : bits.length = NTMActionBitBlock.width q g) :
     ∃ consumedControl final,
@@ -8571,29 +8571,29 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
         (cfg.tape (cfg.head + (i : Int))).rawValue = bits[i]? := by
     intro i hi
     have hFullBound :
-        prefix.length + i < (prefix ++ bits ++ suffix).length := by
+        readPrefix.length + i < (readPrefix ++ bits ++ suffix).length := by
       simp only [List.length_append]
       omega
     have hListIndex :
-        (prefix ++ bits ++ suffix)[prefix.length + i]? = bits[i]? := by
+        (readPrefix ++ bits ++ suffix)[readPrefix.length + i]? = bits[i]? := by
       rw [List.append_assoc]
-      rw [list_getElem?_append_right_of_ge prefix (bits ++ suffix)
-        (prefix.length + i) (by omega)]
-      have hIndex : prefix.length + i - prefix.length = i := by omega
+      rw [list_getElem?_append_right_of_ge readPrefix (bits ++ suffix)
+        (readPrefix.length + i) (by omega)]
+      have hIndex : readPrefix.length + i - readPrefix.length = i := by omega
       rw [hIndex]
       exact list_getElem?_append_left_of_lt bits suffix i hi
     have hPosition :
         cfg.head + (i : Int) =
-          base + ((prefix.length + i : Nat) : Int) := by
+          base + ((readPrefix.length + i : Nat) : Int) := by
       rw [hHead]
       push_cast
       omega
     calc
       (cfg.tape (cfg.head + (i : Int))).rawValue =
-          (cfg.tape (base + ((prefix.length + i : Nat) : Int))).rawValue := by
+          (cfg.tape (base + ((readPrefix.length + i : Nat) : Int))).rawValue := by
             rw [hPosition]
-      _ = (prefix ++ bits ++ suffix)[prefix.length + i]? :=
-        hRawWitness (prefix.length + i) hFullBound
+      _ = (readPrefix ++ bits ++ suffix)[readPrefix.length + i]? :=
+        hRawWitness (readPrefix.length + i) hFullBound
       _ = bits[i]? := hListIndex
   have hWidthPositive : 0 < NTMActionBitBlock.width q g := by
     simp [NTMActionBitBlock.width]
