@@ -10791,7 +10791,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
             (stopped.tape position).workValue M) ∧
         (∀ i, i < distance + 2 →
           ∃ next,
-            (VerifierConfiguration.run M i checked).step M = some next) := by
+            (VerifierConfiguration.run M i checked).step M = some next) by
       refine ⟨checked, stopped, nextRead, hCanonical, hStopStep,
         hRun, hReadPhase, hNextHead, hReturnRawCursorUnique,
         hReturnState, hNextOffset, hNextBuffer, hReturnOrigin,
