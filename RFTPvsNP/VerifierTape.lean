@@ -374,6 +374,20 @@ theorem VerifierTapeSymbol.workValue_updateCell_marker
       VerifierTapeCell.fromRaw, VerifierTapeCell.setMarker,
       VerifierTapeCell.workSymbol]
 
+/--
+Any structured cell update preserving its work field also preserves the
+simulated NTM work symbol represented by the tape symbol.
+-/
+theorem VerifierTapeSymbol.workValue_updateCell_of_work
+    (M : NTM q g) (symbol : VerifierTapeSymbol g)
+    (update : VerifierTapeCell g → VerifierTapeCell g)
+    (hWork : ∀ cell, (update cell).work = cell.work) :
+    (symbol.updateCell M update).workValue M = symbol.workValue M := by
+  cases symbol <;>
+    simp [VerifierTapeSymbol.updateCell, VerifierTapeSymbol.workValue,
+      VerifierTapeSymbol.toCell, VerifierTapeCell.defaultCell,
+      VerifierTapeCell.fromRaw, VerifierTapeCell.workSymbol, hWork]
+
 /-- Read one named cursor or origin flag from any tape symbol. -/
 def VerifierTapeSymbol.hasMarker (M : NTM q g)
     (symbol : VerifierTapeSymbol g) (marker : VerifierMarker) : Bool :=
@@ -1505,6 +1519,9 @@ theorem VerifierConfiguration.step_setDataOrigin
       next.uniqueMarkerAt M .workHead cfg.head ∧
       (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue ∧
       (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) ∧
+      (∀ position,
         (next.tape position).hasMarker M .prefixCursor =
           (cfg.tape position).hasMarker M .prefixCursor) ∧
       (∀ position,
@@ -1570,6 +1587,25 @@ theorem VerifierConfiguration.step_setDataOrigin
   have hRawAtHead :
       (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
     simpa [next, writtenCell, original] using hRawWrittenAtHead
+  have hWorkValueWritten :
+      writtenCell.workValue M = original.workValue M :=
+    VerifierTapeSymbol.workValue_updateCell_of_work
+      M original
+      (fun current =>
+        ((current.markOrigin true).markDataCursor true).markWorkHead true)
+      (by
+        intro cell
+        simp [VerifierTapeCell.markOrigin, VerifierTapeCell.markDataCursor,
+          VerifierTapeCell.markWorkHead, VerifierTapeCell.setMarker])
+  have hWorkValueTrack :
+      ∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, writtenCell, original] using hWorkValueWritten
+    · simp [next, hPosition]
   have hPrefixCursorWritten :
       writtenCell.hasMarker M .prefixCursor =
         original.hasMarker M .prefixCursor := by
@@ -1625,7 +1661,8 @@ theorem VerifierConfiguration.step_setDataOrigin
     hUnique .origin hOriginAtHead hOriginAbsent,
     hUnique .dataCursor hDataCursorAtHead hDataCursorAbsent,
     hUnique .workHead hWorkHeadAtHead hWorkHeadAbsent,
-    hRawAtHead, hPrefixCursorTrack, hPrefixEndTrack, hRawCursorTrack⟩
+    hRawAtHead, hWorkValueTrack,
+    hPrefixCursorTrack, hPrefixEndTrack, hRawCursorTrack⟩
   simp [VerifierConfiguration.step, NTM.verifierControlProgram,
     hPhase, next, writtenCell, original, moveHead]
 
@@ -1657,7 +1694,10 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
         (next.tape position).hasMarker M .workHead =
           (cfg.tape position).hasMarker M .workHead) ∧
       (∀ position,
-        (next.tape position).rawValue = (cfg.tape position).rawValue) := by
+        (next.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M (fun current =>
     (current.markDataCursor false).markRawCursor true)
@@ -1738,6 +1778,15 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
       simpa [next] using hWorkHeadAtHead
     · have hTape := hTapeOther position hPosition
       rw [hTape]
+  have hWorkValueAtHead :
+      writtenCell.workValue M = original.workValue M :=
+    VerifierTapeSymbol.workValue_updateCell_of_work
+      M original
+      (fun current => (current.markDataCursor false).markRawCursor true)
+      (by
+        intro cell
+        simp [VerifierTapeCell.markDataCursor,
+          VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker])
   have hRawValueAtHead :
       writtenCell.rawValue = original.rawValue := by
     exact VerifierTapeSymbol.rawValue_updateCell_of_raw M original
@@ -1753,8 +1802,17 @@ theorem VerifierConfiguration.step_seekDataCursorForWitness
     · subst position
       simpa [next, writtenCell, original] using hRawValueAtHead
     · simp [next, hPosition]
+  have hWorkValuePreserved :
+      ∀ position, (next.tape position).workValue M =
+        (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, writtenCell, original] using hWorkValueAtHead
+    · simp [next, hPosition]
   refine ⟨next, ?_, ?_, ?_, hUniqueRaw, hDataGone,
-    hOriginPreserved, hWorkHeadPreserved, hRawValuePreserved⟩
+    hOriginPreserved, hWorkHeadPreserved, hRawValuePreserved,
+    hWorkValuePreserved⟩
   · simp [VerifierConfiguration.step, NTM.verifierControlProgram,
       hPhase, hDataCursorCell, next, writtenCell, original, moveHead]
   · rfl
@@ -2238,7 +2296,10 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
         (next.tape position).hasMarker M marker =
           (cfg.tape position).hasMarker M marker) ∧
       (∀ position,
-        (next.tape position).rawValue = (cfg.tape position).rawValue) := by
+        (next.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   let original := cfg.tape cfg.head
   let cleared := original.updateCell M
     (fun current => current.markRawCursor false)
@@ -2295,6 +2356,18 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
       (fun current => current.markRawCursor false) (by
         intro cell
         simp [VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker])
+  have hWorkValueAtHead :
+      cleared.workValue M = original.workValue M :=
+    VerifierTapeSymbol.workValue_updateCell_marker
+      M original .rawCursor false
+  have hWorkValueTrack :
+      ∀ position, (next.tape position).workValue M =
+        (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hWorkValueAtHead
+    · simp [next, hPosition]
   have hRawValueTrack :
       ∀ position, (next.tape position).rawValue = (cfg.tape position).rawValue := by
     intro position
@@ -2303,7 +2376,8 @@ theorem VerifierConfiguration.step_readCertificateBlock_clearRawCursor
       simpa [next, original] using hClearedRawValue
     · simp [next, hPosition]
   refine ⟨next, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
-    hRawAbsent, hOtherPreserved, hRawValueTrack⟩
+    hRawAbsent, hOtherPreserved, hRawValueTrack,
+    hWorkValueTrack⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
 /--
@@ -2331,7 +2405,10 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
         (next.tape position).hasMarker M marker =
           (cfg.tape position).hasMarker M marker) ∧
       (∀ position,
-        (next.tape position).rawValue = (cfg.tape position).rawValue) := by
+        (next.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (next.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M
     (fun current => current.markRawCursor true)
@@ -2386,6 +2463,18 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
       (fun current => current.markRawCursor true) (by
         intro cell
         simp [VerifierTapeCell.markRawCursor, VerifierTapeCell.setMarker])
+  have hWorkValueAtHead :
+      writtenCell.workValue M = original.workValue M :=
+    VerifierTapeSymbol.workValue_updateCell_marker
+      M original .rawCursor true
+  have hWorkValueTrack :
+      ∀ position, (next.tape position).workValue M =
+        (cfg.tape position).workValue M := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next, original] using hWorkValueAtHead
+    · simp [next, hPosition]
   have hRawValueTrack :
       ∀ position, (next.tape position).rawValue = (cfg.tape position).rawValue := by
     intro position
@@ -2399,7 +2488,8 @@ theorem VerifierConfiguration.step_restoreRawCursorAfterRead
     simp [NTM.verifierControlProgram, hPhase, nextPhase,
       nextControl, writtenCell, original]
   refine ⟨next, ?_, rfl, rfl, rfl, rfl, rfl, rfl,
-    hUniqueRaw, hOtherPreserved, hRawValueTrack⟩
+    hUniqueRaw, hOtherPreserved, hRawValueTrack,
+    hWorkValueTrack⟩
   simp [VerifierConfiguration.step, hProgram, next, moveHead]
 
 /--
@@ -3511,18 +3601,21 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
           (cfg.tape position).hasMarker M marker) ∧
       (∀ position,
         (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M) ∧
       (∀ i, i < 2 →
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) := by
   obtain ⟨afterRead, hReadStep, hReadPhase, hReadOffset, hReadBuffer,
       hReadSimulatedState, hReadWorkHeadNegative, hReadHead,
-      hRawCursorAbsent, hReadOther, hReadRawValue⟩ :=
+      hRawCursorAbsent, hReadOther, hReadRawValue, hReadWorkValue⟩ :=
     VerifierConfiguration.step_readCertificateBlock_clearRawCursor
       M cfg bit hPhase hRawValue hRawCursorUnique consumedControl hConsume
   obtain ⟨final, hRestoreStep, hRestoreHead, hRestorePhase,
       hRestoreOffset, hRestoreBuffer, hRestoreSimulatedState,
       hRestoreWorkHeadNegative, hFinalRawUnique,
-      hRestoreOther, hRestoreRawValue⟩ :=
+      hRestoreOther, hRestoreRawValue, hRestoreWorkValue⟩ :=
     VerifierConfiguration.step_restoreRawCursorAfterRead
       M afterRead hReadPhase hRawCursorAbsent
 
@@ -3564,6 +3657,17 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
         hRestoreOther marker hMarker position
       _ = (cfg.tape position).hasMarker M marker :=
         hReadOther marker hMarker position
+  have hWorkValuePreserved :
+      ∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M := by
+    intro position
+    calc
+      (final.tape position).workValue M =
+          (afterRead.tape position).workValue M :=
+        hRestoreWorkValue position
+      _ = (cfg.tape position).workValue M :=
+        hReadWorkValue position
   have hRawValuePreserved :
       ∀ position,
         (final.tape position).rawValue = (cfg.tape position).rawValue := by
@@ -3598,7 +3702,7 @@ theorem VerifierConfiguration.run_readCertificateBlock_oneBit
   exact ⟨final, hRunTwo, hFinalPhase, hFinalOffset, hFinalBuffer,
     hFinalSimulatedState, hFinalWorkHeadNegative,
     hFinalHead, hFinalRawUnique, hOtherPreserved,
-    hRawValuePreserved, hSteps⟩
+    hRawValuePreserved, hWorkValuePreserved, hSteps⟩
 
 theorem list_get?_cons_succ_local {α : Type} (head : α)
     (tail : List α) (i : Nat) :
@@ -3721,6 +3825,8 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
       VerifierConfiguration.run M (2 * bits.length) cfg = final ∧
       final.control.blockOffset = consumedControl.blockOffset ∧
       final.control.blockBuffer = consumedControl.blockBuffer ∧
+      final.control.simulatedState = consumedControl.simulatedState ∧
+      final.control.workHeadNegative = consumedControl.workHeadNegative ∧
       final.head = start + (bits.length : Int) ∧
       final.uniqueMarkerAt M .rawCursor
         (start + (bits.length : Int)) ∧
@@ -3734,6 +3840,9 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
           (cfg.tape position).hasMarker M marker) ∧
       (∀ position,
         (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M) ∧
       (∀ i, i < 2 * bits.length →
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) := by
@@ -3742,12 +3851,14 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
       have hControl : cfg.control = consumedControl := by
         simpa [VerifierControlState.consumeBlockBits] using hConsume
       subst consumedControl
-      refine ⟨cfg, ?_, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨cfg, ?_, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
       · simpa using hRawCursor
       · simpa using hPhase
       · intro marker hMarker position
+        rfl
+      · intro position
         rfl
       · intro position
         rfl
@@ -3781,7 +3892,7 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
           obtain ⟨afterOne, hOneRun, hOnePhase, hOneOffset,
               hOneBuffer, hOneSimulatedState, hOneWorkHeadNegative,
               hOneHead, hOneRawUnique, hOneOther,
-              hOneRawTrack, hOneSteps⟩ :=
+              hOneRawTrack, hOneWorkTrack, hOneSteps⟩ :=
             VerifierConfiguration.run_readCertificateBlock_oneBit
               M cfg bit hPhase hRawAtHead hRawCursorUniqueAtHead
               intermediate hOne
@@ -3839,11 +3950,14 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
               exact ⟨hOneRun,
                 hOneOffset.trans (by rw [hTailControl]),
                 hOneBuffer.trans (by rw [hTailControl]),
+                (by simpa [hTailControl] using hOneSimulatedState),
+                (by simpa [hTailControl] using hOneWorkHeadNegative),
                 hFinalHead,
                 (by simpa [List.length] using hAfterOneRawUnique),
                 hFinalPhase,
                 hOneOther,
                 hOneRawTrack,
+                hOneWorkTrack,
                 (by
                   intro i hi
                   simpa [List.length] using hOneSteps i (by omega))⟩
@@ -3897,8 +4011,10 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
                 exact hTailConsume
 
               obtain ⟨final, hTailRun, hTailOffset, hTailBuffer,
+                  hTailSimulatedState, hTailWorkHeadNegative,
                   hTailHead, hTailRawUnique, hTailPhase,
-                  hTailOther, hTailRawTrack, hTailSteps⟩ :=
+                  hTailOther, hTailRawTrack, hTailWorkTrack,
+                  hTailSteps⟩ :=
                 ih afterOne (start + 1) hAfterOnePhase hAfterOneHead
                   hAfterOneRawUnique hTailRawBits consumedControl
                   hTailConsumeAfterOne
@@ -3990,6 +4106,18 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
                   _ = (cfg.tape position).hasMarker M marker :=
                     hOneOther marker hMarker position
 
+              have hWorkValuePreserved :
+                  ∀ position,
+                    (final.tape position).workValue M =
+                      (cfg.tape position).workValue M := by
+                intro position
+                calc
+                  (final.tape position).workValue M =
+                      (afterOne.tape position).workValue M :=
+                    hTailWorkTrack position
+                  _ = (cfg.tape position).workValue M :=
+                    hOneWorkTrack position
+
               have hRawValuePreserved :
                   ∀ position,
                     (final.tape position).rawValue =
@@ -4013,8 +4141,10 @@ theorem VerifierConfiguration.run_readCertificateBlock_bits
                 simpa using hTailPhase
 
               exact ⟨final, hRunFinal, hTailOffset, hTailBuffer,
+                hTailSimulatedState, hTailWorkHeadNegative,
                 hFinalHead, hFinalRawCursorUnique, hFinalPhase,
-                hOtherPreserved, hRawValuePreserved, hAllSteps⟩
+                hOtherPreserved, hRawValuePreserved,
+                hWorkValuePreserved, hAllSteps⟩
 
 /--
 The scan-input-end phase consumes a finite list of raw bits, converts every
@@ -4753,7 +4883,10 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         ∃ next,
           (VerifierConfiguration.run M i cfg).step M = some next) ∧
       (∀ position,
-        (final.tape position).rawValue = (cfg.tape position).rawValue) := by
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M) := by
   induction distance generalizing cfg start with
   | zero =>
       rcases hDataCursor with ⟨hDataAt, hDataUnique⟩
@@ -4774,7 +4907,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
           _ = cfg.head := hHead.symm
       obtain ⟨next, hStep, hNextPhase, hNextHead, hRawUnique,
           hDataGone, hOriginPreserved, hWorkHeadPreserved,
-          hRawValuePreserved⟩ :=
+          hRawValuePreserved, hWorkValuePreserved⟩ :=
         VerifierConfiguration.step_seekDataCursorForWitness
           M cfg hPhase hDataCursorAtHead hDataCursorUniqueAtHead
           hRawCursorAbsent
@@ -4786,7 +4919,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         simpa [hHead] using hRawUnique
       refine ⟨next, ?_, hNextPhase, ?_, ?_, hRawUniqueAtStart,
         hDataGone, hOriginPreserved, hWorkHeadPreserved, ?_,
-        hRawValuePreserved⟩
+        hRawValuePreserved, hWorkValuePreserved⟩
       · exact hRun
       · simpa [hHead] using hNextHead
       · intro i hi
@@ -4875,7 +5008,8 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
       obtain ⟨final, hRunTail, hFinalPhase, hFinalHead,
           hTailPhases, hTailRawUnique, hFinalDataGone,
           hTailOriginPreserved, hTailWorkHeadPreserved,
-          hTailSteps, hTailRawValuePreserved⟩ :=
+          hTailSteps, hTailRawValuePreserved,
+          hTailWorkValuePreserved⟩ :=
         ih next (start + 1) hNextPhase hNextHead
           hDataCursorNext hNoDataCursorNext hRawCursorAbsentNext
       have hRunStep :
@@ -4934,6 +5068,16 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
               (next.tape position).rawValue :=
             hTailRawValuePreserved position
           _ = (cfg.tape position).rawValue := rfl
+      have hFinalWorkValuePreserved :
+          ∀ position,
+            (final.tape position).workValue M =
+              (cfg.tape position).workValue M := by
+        intro position
+        calc
+          (final.tape position).workValue M =
+              (next.tape position).workValue M :=
+            hTailWorkValuePreserved position
+          _ = (cfg.tape position).workValue M := rfl
       have hPrefixPhases :
           ∀ i, i ≤ Nat.succ distance →
             (VerifierConfiguration.run M i cfg).control.phase =
@@ -4952,7 +5096,8 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
             exact hTailPhases i hIndex
       refine ⟨final, ?_, hFinalPhase, ?_, hPrefixPhases,
         hFinalRawUnique, hFinalDataGone, hFinalOriginPreserved,
-        hFinalWorkHeadPreserved, hSteps, hFinalRawValuePreserved⟩
+        hFinalWorkHeadPreserved, hSteps, hFinalRawValuePreserved,
+        hFinalWorkValuePreserved⟩
       · rw [hRunStep]
         exact hRunTail
       · calc
@@ -4981,7 +5126,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBloc
       (VerifierConfiguration.run M (distance + 1) cfg).control := by
   obtain ⟨final, hRun, hFinalPhase, hFinalHead, hPrefixPhases,
       hRawUnique, hDataGone, hOriginPreserved, hWorkHeadPreserved,
-      hSteps, hRawValuePreserved⟩ :=
+      hSteps, hRawValuePreserved, _hWorkValuePreserved⟩ :=
     VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
       M cfg start distance hPhase hHead hDataCursor
       hNoDataCursor hRawCursorAbsent
@@ -6197,6 +6342,10 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
       final.head = 0 ∧
       (∀ i, i < suffix.length + 1 →
         (final.tape (i : Int)).rawValue = (first :: suffix)[i]?) ∧
+      (∀ i, i < suffix.length →
+        (final.tape ((i + 1 : Nat) : Int)).workValue M = M.blankSymbol) ∧
+      (∀ i,
+        (final.tape ((i + 1 : Nat) : Int)).workValue M = M.blankSymbol) ∧
       (∀ i, i < 2 * (suffix.length + 1) + 1 →
         ∃ next,
           (VerifierConfiguration.run M i
@@ -6536,6 +6685,45 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
                     rw [hScanRun]
           obtain ⟨next, hNext⟩ := hReturnSteps returnIndex hReturnBound
           exact ⟨next, by rw [hInitialSegment, hScanSegment]; exact hNext⟩
+  have hFinalSuffixWorkBlank :
+      ∀ i, i < suffix.length →
+        (cfg₃.tape ((i + 1 : Nat) : Int)).workValue M = M.blankSymbol := by
+    intro i hi
+    have hCell := hScanCells i hi
+    have hPosition : ((i + 1 : Nat) : Int) = 1 + (i : Int) := by omega
+    calc
+      (cfg₃.tape ((i + 1 : Nat) : Int)).workValue M =
+          (cfg₂.tape ((i + 1 : Nat) : Int)).workValue M := by
+            rw [hReturnTape]
+      _ = (cfg₂.tape (1 + (i : Int))).workValue M := by
+            rw [hPosition]
+      _ = M.blankSymbol := by
+            rw [hCell]
+            simp [VerifierTapeSymbol.workValue, VerifierTapeSymbol.toCell,
+              VerifierTapeCell.fromRaw, VerifierTapeCell.workSymbol]
+  have hFinalAllSuffixWorkBlank :
+      ∀ i,
+        (cfg₃.tape ((i + 1 : Nat) : Int)).workValue M = M.blankSymbol := by
+    intro i
+    by_cases hBefore : i < suffix.length
+    · exact hFinalSuffixWorkBlank i hBefore
+    · by_cases hAtEnd : i = suffix.length
+      · subst i
+        have hPosition :
+            ((suffix.length + 1 : Nat) : Int) =
+              1 + (suffix.length : Int) := by omega
+        rw [hReturnTape ((suffix.length + 1 : Nat) : Int), hPosition,
+          hScanEndCell]
+        simp [VerifierTapeSymbol.workValue, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.workSymbol]
+      · have hAfter : suffix.length < i := by omega
+        have hPosition :
+            ((i + 1 : Nat) : Int) = Int.ofNat (Nat.succ i) := rfl
+        rw [hReturnTape ((i + 1 : Nat) : Int), hPosition,
+          hRightBlank i hAfter]
+        simp [VerifierTapeSymbol.workValue, VerifierTapeSymbol.toCell,
+          VerifierTapeCell.defaultCell, VerifierTapeCell.workSymbol]
+
   have hFinalUniquePrefixCursor :
       cfg₃.uniqueMarkerAt M .prefixCursor 0 := by
     unfold VerifierConfiguration.uniqueMarkerAt
@@ -6546,8 +6734,8 @@ theorem VerifierConfiguration.run_initial_reaches_locateDelimiter
     · intro position hMarker
       change (cfg₃.tape position).hasMarker M .prefixCursor = true at hMarker
       exact hFinalCursorUnique position hMarker
-  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hAllSteps,
-    ?_, ?_, ?_, ?_⟩
+  refine ⟨cfg₃, hFinalRun, hReturnPhase, ?_, ?_, hFinalSuffixWorkBlank,
+    hFinalAllSuffixWorkBlank, hAllSteps, ?_, ?_, ?_, ?_⟩
   · exact hReturnHead
   · intro i hi
     cases i with
@@ -7046,6 +7234,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       (∀ i, i < input.length + witness.length →
         (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
+      (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        M.blankSymbol ∧
       final.uniqueMarkerAt M .prefixCursor 0 ∧
       final.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       (∀ i, i < 2 * (encodeInputWitness input witness).length +
@@ -7187,7 +7377,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
   let initialSteps := 2 * (suffix.length + 1) + 1
   let delimiterSteps := input.length + 1
   obtain ⟨atDelimiter, hInitialRun, hLocatePhase, hLocateHead,
-      hRaw, hInitialSteps, hInitialCursor, hInitialNoCursor,
+      hRaw, hInitialSuffixWorkBlank, hInitialAllSuffixWorkBlank,
+      hInitialSteps, hInitialCursor, hInitialNoCursor,
       hInitialCursorUnique, hInitialPrefixEndAbsent⟩ :=
     VerifierConfiguration.run_initial_reaches_locateDelimiter
       M first suffix
@@ -7374,6 +7565,18 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       .prefixCursor = false
     rw [hCursorPreserved (i : Int)]
     exact hNoCursorAtDelimiter i hiPositive hiBound
+  have hFinalPayloadWorkBlank :
+      (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        M.blankSymbol := by
+    have hTargetOffDelimiter :
+        ((input.length + 1 : Nat) : Int) ≠ (input.length : Int) := by
+      exact_mod_cast (Nat.ne_of_gt (Nat.lt_succ_self input.length))
+    change
+      ((VerifierConfiguration.run M delimiterSteps atDelimiter).tape
+        ((input.length + 1 : Nat) : Int)).workValue M = M.blankSymbol
+    rw [hTapeOffDelimiter _ (by simpa using hTargetOffDelimiter)]
+    exact hInitialAllSuffixWorkBlank input.length
+
   have hFinalRawSuffix :
       ∀ i, i < input.length + witness.length →
         (final.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
@@ -7421,7 +7624,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_setDataOrigin_core
       exact hPrefixEndUniqueAtDelimiter position hMarker
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead, hFinalAbsent,
     hFinalPrefixEnd, hFinalCursor, hFinalNoCursor, hFinalRawSuffix,
-    hFinalUniquePrefixCursor, hFinalUniquePrefixEnd,
+    hFinalPayloadWorkBlank, hFinalUniquePrefixCursor, hFinalUniquePrefixEnd,
     (by simpa [encoded] using hFinalSteps)⟩
 
 /--
@@ -7457,6 +7660,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       (∀ i, i < input.length + witness.length →
         (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
+      (next.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        M.blankSymbol ∧
       next.uniqueMarkerAt M .prefixCursor 0 ∧
       next.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       VerifierControlState.initialBlockAccumulator M next.control := by
@@ -7467,7 +7672,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
   rcases hRest with ⟨hAbsent, hRest⟩
   rcases hRest with ⟨hPrefixEndReached, hRest⟩
   rcases hRest with ⟨hCursorReached, hNoCursorReached, hRawSuffixReached,
-    hPrefixCursorUniqueReached, hPrefixEndUniqueReached, hInitialSteps⟩
+    hFinalPayloadWorkBlank, hPrefixCursorUniqueReached,
+    hPrefixEndUniqueReached, hInitialSteps⟩
   rcases hPrefixCursorUniqueReached with ⟨_, hPrefixCursorUniqueAtReached⟩
   rcases hPrefixEndUniqueReached with ⟨_, hPrefixEndUniqueAtReached⟩
   change
@@ -7480,7 +7686,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
     ⟨hOriginAbsent, hDataCursorAbsent, hWorkHeadAbsent, hRawCursorAbsent⟩
   obtain ⟨next, hStep, hNextPhase, hNextHead, hTapeOther,
       hOriginUnique, hDataCursorUnique, hWorkHeadUnique, hRawAtHead,
-      hPrefixCursorTrack, hPrefixEndTrack, hRawCursorTrack⟩ :=
+      hWorkValueTrack, hPrefixCursorTrack, hPrefixEndTrack,
+      hRawCursorTrack⟩ :=
     VerifierConfiguration.step_setDataOrigin
       M reached hPhase hOriginAbsent hDataCursorAbsent hWorkHeadAbsent
       hRawCursorAbsent
@@ -7528,6 +7735,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       omega
     rw [hTapeOther 0 hPosition]
     exact hCursorReached
+  have hNextPayloadWorkBlank :
+      (next.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        M.blankSymbol := by
+    calc
+      (next.tape ((input.length + 1 : Nat) : Int)).workValue M =
+          (reached.tape ((input.length + 1 : Nat) : Int)).workValue M :=
+        hWorkValueTrack _
+      _ = M.blankSymbol := hFinalPayloadWorkBlank
+
   have hRawSuffixNext :
       ∀ i, i < input.length + witness.length →
         (next.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
@@ -7596,7 +7812,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       exact hPrefixEndUniqueAtReached position hReachedMarker
   refine ⟨reached, next, hRun, hHead, hPhase, hStep,
     hNextPhase, hNextHeadInput, ?_, ?_, ?_, hRawCursorTrack,
-    hPrefixEndNext, hCursorNext, hNoCursorNext, ?_, hNextCursorUnique,
+    hPrefixEndNext, hCursorNext, hNoCursorNext, ?_,
+    hNextPayloadWorkBlank, hNextCursorUnique,
     hNextPrefixEndUnique, hInitializedPristine⟩
   · simpa [hHead] using hOriginUnique
   · simpa [hHead] using hDataCursorUnique
@@ -7632,6 +7849,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       (∀ i, i < input.length + witness.length →
         (copied.tape ((input.length + 1 + i : Nat) : Int)).rawValue =
           (input ++ witness)[i]?) ∧
+      (copied.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        M.blankSymbol ∧
       copied.uniqueMarkerAt M .prefixCursor 0 ∧
       copied.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       (∀ position,
@@ -7643,8 +7862,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       ⟨hDataCursorAt, hDataCursorUnique⟩,
       ⟨hWorkHeadAt, hWorkHeadUnique⟩,
       hRawCursorAbsent, hPrefixEndInitialized, hCursorAtZero, hNoCursor,
-      hRawSuffixInitialized, hCursorUniqueInitialized,
-      hPrefixEndUniqueInitialized, hInitializedPristine⟩ :=
+      hRawSuffixInitialized, hInitialPayloadWorkBlank,
+      hCursorUniqueInitialized, hPrefixEndUniqueInitialized,
+      hInitializedPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_initializesCoreMarkers
       M input witness
   obtain ⟨copied, hReturnRun, hCopyPhase, hCopyHead,
@@ -7680,6 +7900,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     intro i hi
     rw [hTapePreserved ((input.length + 1 + i : Nat) : Int)]
     exact hRawSuffixInitialized i hi
+  have hCopiedPayloadWorkBlank :
+      (copied.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        M.blankSymbol := by
+    rw [hTapePreserved]
+    exact hInitialPayloadWorkBlank
   have hCopiedRawCursorAbsent :
       ∀ position, (copied.tape position).hasMarker M .rawCursor = false := by
     intro position
@@ -7712,7 +7937,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
     ⟨hDataCursorAt, hDataCursorUnique⟩,
     ⟨hWorkHeadAt, hWorkHeadUnique⟩,
     hReturnRun, hCopyPhase, ?_, hPrefixEndCopied,
-    hTapePreserved, hRawSuffixCopied,
+    hTapePreserved, hRawSuffixCopied, hCopiedPayloadWorkBlank,
     hCopiedCursorUnique, hCopiedPrefixEndUnique,
     hCopiedRawCursorAbsent, hCopiedPristine⟩
   simpa using hCopyHead
@@ -8023,6 +8248,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
         ∃ bit, input[i]? = some bit ∧
           (afterCopy.tape ((input.length + 1 + i : Nat) : Int)).workValue M =
             M.encodeBit bit) ∧
+      (afterCopy.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head ∧
       (∀ i, i < witness.length →
         (afterCopy.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
           witness[i]?) ∧
@@ -8037,7 +8264,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hReturnPhase, hReturnHead,
       hOriginUnique, hDataUnique, hWorkUnique,
       hReturnRun, hCopyPhase, hCopyHead, hPrefixEndAtCopied,
-      hTapePreserved, hRawSuffixCopied,
+      hTapePreserved, hRawSuffixCopied, hCopiedPayloadWorkBlank,
       hPrefixCursorUnique, hPrefixEndUnique,
       hCopiedRawCursorAbsent, hCopiedPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
@@ -8120,6 +8347,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
             (VerifierConfiguration.run M i copied).step M = some later := by
       intro i hi
       simp [hInputEmpty] at hi
+    have hAfterCopyInitialWork :
+        (copied.tape ((input.length + 1 : Nat) : Int)).workValue M =
+          (M.initialConfig input).tape (M.initialConfig input).head := by
+      have hInputNil : input = [] := by
+        cases input with
+        | nil => rfl
+        | cons bit tail => simp at hInputEmpty
+      simpa [hInputEmpty, hInputNil, NTM.initialConfig,
+        initialConfigurationFrom, NTM.blankSymbol] using
+        hCopiedPayloadWorkBlank
     have hAfterCopyPristine :
         VerifierControlState.initialBlockAccumulator M copied.control :=
       hCopiedPristine
@@ -8179,7 +8416,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterCopyRun, hCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterOriginUnique, hAfterWorkHeadUnique,
-      hAfterRawCursorAbsent, hAfterCopiedBits,
+      hAfterRawCursorAbsent, hAfterCopiedBits, hAfterCopyInitialWork,
       hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩
   · let tailLength := input.length - 1
@@ -8264,6 +8501,31 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
           copied hCopiedPristine hAfterCopySteps hListPhaseOnRun
       rw [hAfterCopyRun] at hPristineRun
       exact hPristineRun
+    have hAfterCopyInitialWork :
+        (afterCopy.tape ((input.length + 1 : Nat) : Int)).workValue M =
+          (M.initialConfig input).tape (M.initialConfig input).head := by
+      obtain ⟨bit, hBit, hWork⟩ := hListCopiedBits 0 (by omega)
+      have hPosition :
+          ((input.length + 1 + 0 : Nat) : Int) =
+            0 + ((tailLength + 2 + 0 : Nat) : Int) := by
+        simp [hTailLengthPlusTwo]
+      have hWorkAtPhysical :
+          (afterCopy.tape ((input.length + 1 + 0 : Nat) : Int)).workValue M =
+            M.encodeBit bit := by
+        calc
+          (afterCopy.tape ((input.length + 1 + 0 : Nat) : Int)).workValue M =
+              (afterCopy.tape
+                (0 + ((tailLength + 2 + 0 : Nat) : Int))).workValue M := by
+                  exact congrArg (fun symbol => symbol.workValue M)
+                    (congrArg afterCopy.tape hPosition)
+          _ = M.encodeBit bit := hWork
+      have hInitialWork :
+          (M.initialConfig input).tape (M.initialConfig input).head =
+            M.encodeBit bit := by
+        simp [NTM.initialConfig, initialConfigurationFrom,
+          NTM.encodeBit, hBit]
+        cases bit <;> rfl
+      exact hWorkAtPhysical.trans hInitialWork.symm
     have hAfterCopyHead :
         afterCopy.head = (input.length : Int) := by
       simpa using hListHead
@@ -8404,7 +8666,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterCopyRun, hListPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterOriginUnique, hAfterWorkHeadUnique,
-      hAfterRawCursorAbsent, hAfterCopiedBits,
+      hAfterRawCursorAbsent, hAfterCopiedBits, hAfterCopyInitialWork,
       hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩
 
@@ -8502,6 +8764,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
           (afterCopy.tape position).hasMarker M .workHead) ∧
       (∀ position,
         (final.tape position).rawValue = (afterCopy.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (afterCopy.tape position).workValue M) ∧
+      (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head ∧
       (∀ i, i < witness.length →
         (final.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
           witness[i]?) ∧
@@ -8516,8 +8783,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
       hAfterOriginUnique, hAfterWorkHeadUnique,
-      hAfterRawCursorAbsent, _, hWitnessRaw,
-      hEndStep, hSeekPhase, hSeekHead, hNextTape,
+      hAfterRawCursorAbsent, _, hAfterCopyInitialWork,
+      hWitnessRaw, hEndStep, hSeekPhase, hSeekHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
       M input witness
@@ -8580,7 +8847,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
 
   obtain ⟨final, hScanRun, hFinalPhase, hScanHead, hScanPhases,
       hFinalRawUnique, hFinalDataGone, hScanOriginPreserved,
-      hScanWorkHeadPreserved, hScanSteps, hScanRawValuePreserved⟩ :=
+      hScanWorkHeadPreserved, hScanSteps,
+      hScanRawValuePreserved, hScanWorkValuePreserved⟩ :=
     VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
       M next start input.length hSeekPhase hStartHead
       hNextDataUnique hNoDataCursor hNextRawCursorAbsent
@@ -8654,6 +8922,28 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       _ = (afterCopy.tape position).rawValue := by
         rw [hNextTape position]
 
+  have hFinalWorkValuePreserved :
+      ∀ position,
+        (final.tape position).workValue M =
+          (afterCopy.tape position).workValue M := by
+    intro position
+    calc
+      (final.tape position).workValue M =
+          (next.tape position).workValue M :=
+        hScanWorkValuePreserved position
+      _ = (afterCopy.tape position).workValue M := by
+        rw [hNextTape position]
+
+  have hFinalInitialWork :
+      (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head := by
+    calc
+      (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
+          (afterCopy.tape ((input.length + 1 : Nat) : Int)).workValue M :=
+        hFinalWorkValuePreserved _
+      _ = (M.initialConfig input).tape (M.initialConfig input).head :=
+        hAfterCopyInitialWork
+
   have hFinalWitnessRaw :
       ∀ i, i < witness.length →
         (final.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
@@ -8676,8 +8966,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     hScanRun, hFinalPhase, hFinalHead, hFinalRawCursorUnique,
     hFinalOriginUnique, hFinalWorkHeadUnique,
     hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
-    hFinalRawValuePreserved, hFinalWitnessRaw, hScanSteps,
-    hFinalPristine⟩
+    hFinalRawValuePreserved, hFinalWorkValuePreserved,
+    hFinalInitialWork, hFinalWitnessRaw, hScanSteps, hFinalPristine⟩
 
 /--
 For a canonical encoded input/witness whose witness contains at least one
@@ -8735,6 +9025,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       (∀ position,
         (readEnd.tape position).rawValue =
           (readStart.tape position).rawValue) ∧
+      (∀ position,
+        (readEnd.tape position).workValue M =
+          (readStart.tape position).workValue M) ∧
+      readEnd.control.simulatedState = readStart.control.simulatedState ∧
+      readEnd.control.workHeadNegative = readStart.control.workHeadNegative ∧
+      (readEnd.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head ∧
       (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
         readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) := by
   obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
@@ -8747,7 +9044,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       hScanRun, hReadPhase, hReadHead, hRawCursorUnique,
       hReadStartOriginUnique, hReadStartWorkHeadUnique, hDataGone,
       hOriginPreserved, hWorkHeadPreserved, hRawTrackPreserved,
-      hWitnessRaw, hScanSteps, hReadStartPristine⟩ :=
+      hWorkTrackPreserved, hFinalInitialWork, hWitnessRaw, hScanSteps,
+      hReadStartPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
       M input witness
 
@@ -8796,8 +9094,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       _ = bits[i]? := hTakeAt.symm
 
   obtain ⟨readEnd, hRunRead, hOffsetAtEnd, hBufferAtEnd,
+      hSimulatedStateAtEnd, hWorkHeadNegativeAtEnd,
       hHeadAfterRead, hCursorAfterRead, hPhaseAfterRead,
-      hOtherMarkersAfterRead, hRawTrackAfterRead, hReadStepProgress⟩ :=
+      hOtherMarkersAfterRead, hRawTrackAfterRead,
+      hWorkTrackAfterRead, hReadStepProgress⟩ :=
     VerifierConfiguration.run_readCertificateBlock_bits
       M readStart start bits hReadPhase hReadHeadStart
       (by simpa [start] using hRawCursorUnique)
@@ -8830,6 +9130,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     | cons bit tail =>
         rfl
 
+  have hConsumeControlFields :=
+    VerifierControlState.consumeBlockBits_preserves_control_fields
+      readStart.control consumedControl bits hConsume
+  have hReadEndSimulatedState :
+      readEnd.control.simulatedState = readStart.control.simulatedState :=
+    hSimulatedStateAtEnd.trans hConsumeControlFields.2.1
+  have hReadEndWorkHeadNegative :
+      readEnd.control.workHeadNegative =
+        readStart.control.workHeadNegative :=
+    hWorkHeadNegativeAtEnd.trans hConsumeControlFields.2.2
   have hReadEndPhase : readEnd.control.phase = VerifierPhase.seekOrigin := by
     rw [hPhaseAfterRead]
     simp [hBitsNonempty, hConsumedOffset, width]
@@ -8881,6 +9191,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
         exact hOtherMarkersAfterRead .workHead (by decide) position)
       hReadStartWorkHeadUnique
 
+  have hReadEndInitialWork :
+      (readEnd.tape ((input.length + 1 : Nat) : Int)).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head := by
+    calc
+      (readEnd.tape ((input.length + 1 : Nat) : Int)).workValue M =
+          (readStart.tape ((input.length + 1 : Nat) : Int)).workValue M :=
+        hWorkTrackAfterRead _
+      _ = (M.initialConfig input).tape (M.initialConfig input).head :=
+        hFinalInitialWork
+
 
   have hStoredBuffer :
       ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
@@ -8924,7 +9244,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     hReadEndPhase, hReadEndHead,
     hReadEndRawCursor, hReadEndOriginUnique, hReadEndWorkHeadUnique,
     hReadEndOffset, hOtherMarkersAfterRead,
-    hRawTrackAfterRead, hFinalBuffer⟩
+    hRawTrackAfterRead, hWorkTrackAfterRead,
+    hReadEndSimulatedState, hReadEndWorkHeadNegative,
+    hReadEndInitialWork, hFinalBuffer⟩
 
 /--
 At the origin marker, the .seekOrigin phase switches to .seekWorkHead
@@ -9380,6 +9702,9 @@ def CanonicalFirstBlockDecode
           checked ∧
       checked.control.phase = VerifierPhase.checkCertificateAction ∧
       checked.head = ((input.length + 1 : Nat) : Int) ∧
+      checked.control.simulatedState = (M.initialConfig input).state ∧
+      (checked.tape checked.head).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head ∧
       checked.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       checked.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
       checked.control.simulatedState = readEnd.control.simulatedState ∧
@@ -9412,7 +9737,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
       hReadStartPristine, hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
       hReadEndRawCursor, hReadEndOriginUnique, hReadEndWorkHeadUnique,
       hReadEndOffset, hOtherMarkersAfterRead,
-      hRawTrackAfterRead, hFinalBuffer⟩ :=
+      hRawTrackAfterRead, hReadEndWorkValuePreserved,
+      hReadEndSimulatedState, hReadEndWorkHeadNegative,
+      hReadEndInitialWork, hFinalBuffer⟩ :=
     VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       M input witness hEnough
 
@@ -9484,6 +9811,37 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
   have hCheckedWorkHeadUnique' :
       checked.uniqueMarkerAt M .workHead ((input.length : Int) + 1) := by
     simpa [hMarkerPosition] using hCheckedWorkHeadUnique
+
+  have hReadEndInitialState :
+      readEnd.control.simulatedState = (M.initialConfig input).state := by
+    calc
+      readEnd.control.simulatedState = readStart.control.simulatedState :=
+        hReadEndSimulatedState
+      _ = M.initialState := hReadStartPristine.1
+      _ = (M.initialConfig input).state := by rfl
+
+  have hCheckedInitialState :
+      checked.control.simulatedState = (M.initialConfig input).state :=
+    hCheckedState.trans hReadEndInitialState
+
+  have hCheckedCellPosition :
+      checked.head = readEnd.head - (distance : Int) := by
+    rw [hCheckHead, hMarkerPosition]
+
+  have hCheckedInitialWork :
+      (checked.tape checked.head).workValue M =
+        (M.initialConfig input).tape (M.initialConfig input).head := by
+    calc
+      (checked.tape checked.head).workValue M =
+          (checked.tape (readEnd.head - (distance : Int))).workValue M := by
+            rw [hCheckedCellPosition]
+      _ = (readEnd.tape (readEnd.head - (distance : Int))).workValue M :=
+        hCheckedWorkValue
+      _ = (readEnd.tape ((input.length + 1 : Nat) : Int)).workValue M := by
+        rw [hMarkerPosition]
+      _ = (M.initialConfig input).tape (M.initialConfig input).head :=
+        hReadEndInitialWork
+
   exact ⟨reached, initialized, copied, afterCopy, next, readStart,
     readEnd, checked, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
     hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
@@ -9495,9 +9853,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
     hReadEndOriginUnique, hReadEndWorkHeadUnique,
     hReadEndOffset, hOtherMarkersAfterRead,
     hRawTrackAfterRead, hFinalBuffer, hBufferedBlock, hDecode,
-    hCheckRun, hCheckPhase, hCheckHead', hCheckedOriginUnique',
-    hCheckedWorkHeadUnique', hCheckedState, hCheckedBuffer,
-    hCheckedNegative⟩
+    hCheckRun, hCheckPhase, hCheckHead',
+    hCheckedInitialState, hCheckedInitialWork,
+    hCheckedOriginUnique', hCheckedWorkHeadUnique',
+    hCheckedState, hCheckedBuffer, hCheckedNegative⟩
 
 /--
 For a nonempty canonical NTM path certificate, the actual encoded-input
