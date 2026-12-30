@@ -2893,7 +2893,7 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
     apply VerifierConfiguration.ext
     · rfl
     · simp [next, moveHead]
-    · funext position
+    · intro position
       by_cases hPosition : position = cfg.head
       · subst position
         simp [next]
