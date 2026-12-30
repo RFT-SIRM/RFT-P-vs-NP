@@ -3627,7 +3627,7 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
         simp [VerifierConfiguration.run, hStep]
       have hRawUniqueAtStart :
           next.uniqueMarkerAt M .rawCursor (start + (0 : Int)) := by
-        simpa using hRawUnique
+        simpa [hHead] using hRawUnique
       refine ⟨next, ?_, hNextPhase, ?_, hRawUniqueAtStart,
         hDataGone, hOriginPreserved, hWorkHeadPreserved, ?_⟩
       · exact hRun
@@ -6622,8 +6622,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       copied.uniqueMarkerAt M .prefixCursor 0 ∧
       copied.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       copied.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
-      (∀ position,
-        (copied.tape position).hasMarker M .rawCursor = false) ∧
       VerifierConfiguration.run M
         (input.length * (2 * (input.length - 1) + 7)) copied = afterCopy ∧
       afterCopy.control.phase = .copyInput ∧
@@ -6657,10 +6655,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
   obtain ⟨reached, initialized, copied, afterCopy, next,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
-      hCopiedDataUnique, hCopiedRawCursorAbsent,
+      hCopiedDataUnique, _,
       hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
-      hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape⟩ :=
+      hAfterRawCursorAbsent, _, hEndStep, hSeekPhase, hSeekHead, hNextTape⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
       M input witness
 
@@ -6766,7 +6764,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
   exact ⟨reached, initialized, copied, afterCopy, next, final,
     hInitialRun, hSetStep, hReturnPhase, hReturnRun,
     hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
-    hCopiedDataUnique, hCopiedRawCursorAbsent,
+    hCopiedDataUnique,
     hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
     hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
     hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
