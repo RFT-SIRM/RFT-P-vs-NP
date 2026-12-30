@@ -8,7 +8,7 @@
 
 ## CI baseline
 
-Push run #558 passed all three jobs on commit `ce833ade52a410df503fb0be3857f866f729406c`: Lean formal foundation (pinned Lean 4.37.1 and Mathlib), Python 3.11 project integrity, and Python 3.13 project integrity. The Lean job completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. The audit covers the exact flattened-block field indices, `VerifierControlState.bufferedBlock_eq_of_flatten`, `CanonicalFirstBlockDecode`, and both canonical first-block decoding theorems. Their reported dependencies are limited to `propext`, `Classical.choice`, and `Quot.sound`; the list take/append helper reports only `propext`. `VerifierTape.lean` contains no `sorry`, `admit`, or project-defined axioms.project-defined axioms.
+Push run #558 passed all three jobs on commit `ce833ade52a410df503fb0be3857f866f729406c`: Lean formal foundation (pinned Lean 4.37.1 and Mathlib), Python 3.11 project integrity, and Python 3.13 project integrity. The Lean job completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. The audit covers the exact flattened-block field indices, `VerifierControlState.bufferedBlock_eq_of_flatten`, `CanonicalFirstBlockDecode`, and both canonical first-block decoding theorems. Their reported dependencies are limited to `propext`, `Classical.choice`, and `Quot.sound`; the list take/append helper reports only `propext`. `VerifierTape.lean` contains no `sorry`, `admit`, or project-defined axioms.
 
 ## Verified formal scope
 
