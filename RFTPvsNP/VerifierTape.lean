@@ -11036,6 +11036,260 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       exact hAllSteps i hBound)
 
 /--
+After the first NTM action has been executed and the one-tape control head
+has returned to the raw cursor, the next fixed-width block is physically
+read into the finite buffer and decoded as the second certificate action.
+The complete raw witness suffix remains on the tape for subsequent steps.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificateBlock
+    (M : NTM q g) (input : Input)
+    (first second : NTMAction q g)
+    (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some first :: some second :: rest)))) = true) :
+    ∃ (checked updated restored firstRead consumedControl secondRead :
+        VerifierConfiguration q g),
+      CanonicalFirstBlockDecodeAt M input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some first :: some second :: rest)))
+        (some first) checked ∧
+      checked.step M = some updated ∧
+      updated.step M = some restored ∧
+      VerifierConfiguration.run M
+        (NTMActionBitBlock.returnToRawCursorDistance
+          input.length (NTMActionBitBlock.width q g) first.2.2 + 3)
+        checked = firstRead ∧
+      firstRead.control.phase = .readCertificateBlock ∧
+      firstRead.control.blockOffset.val = 0 ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) firstRead = secondRead ∧
+      secondRead.control.phase = .seekOrigin ∧
+      secondRead.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      secondRead.head =
+        ((2 * input.length + 1 + 2 * NTMActionBitBlock.width q g : Nat) : Int) ∧
+      secondRead.control.bufferedBlock =
+        encodeNTMActionBitBlock q g (some second) ∧
+      decodeNTMActionBitBlock q g secondRead.control.bufferedBlock =
+        some (some second) ∧
+      secondRead.control.simulatedState = first.1 ∧
+      secondRead.control.workHeadNegative = restored.control.workHeadNegative ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (secondRead.tape position).hasMarker M marker =
+          (restored.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (secondRead.tape position).rawValue =
+          (restored.tape position).rawValue) ∧
+      (∀ i, i < (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some first :: some second :: rest))).length →
+        (secondRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (some first :: some second :: rest)))[i]?) ∧
+      (∀ i,
+        i < NTMActionBitBlock.returnToRawCursorDistance
+              input.length (NTMActionBitBlock.width q g) first.2.2 + 3 +
+            2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next) := by
+  obtain ⟨checked, updated, restored, firstRead, hCanonical,
+      hCheckHead, hActionStep, hRestoreStep, hFirstRun,
+      hReadPhase, hFirstHead, hFirstRawCursor, hFirstWorkHead,
+      hFirstState, hFirstOffset, hFirstBuffer, hFirstSide,
+      hFirstOriginPreserved, hFirstWorkHeadPreserved,
+      hFirstRawValuePreserved, hFirstWorkValuePreserved,
+      hFirstRawWitness, hFirstSteps⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateActionAndReturnsToNextBlock
+      M input first (some second :: rest) hVerify
+
+  let readBase : Int := ((2 * input.length + 1 : Nat) : Int)
+  let firstBlock :=
+    flattenNTMActionBitBlock q g (encodeNTMActionBitBlock q g (some first))
+  let secondBlock :=
+    flattenNTMActionBitBlock q g (encodeNTMActionBitBlock q g (some second))
+  let suffix :=
+    M.flattenBitPathCertificate (M.encodePathCertificate rest)
+  let witness :=
+    M.flattenBitPathCertificate
+      (M.encodePathCertificate (some first :: some second :: rest))
+
+  have hWitnessDecomposition :
+      witness = firstBlock ++ secondBlock ++ suffix := by
+    simp [witness, firstBlock, secondBlock, suffix,
+      NTM.flattenBitPathCertificate, NTM.encodePathCertificate,
+      List.append_assoc]
+
+  have hFirstBlockLength :
+      firstBlock.length = NTMActionBitBlock.width q g :=
+    flattenNTMActionBitBlock_length q g
+      (encodeNTMActionBitBlock q g (some first))
+  have hSecondBlockLength :
+      secondBlock.length = NTMActionBitBlock.width q g :=
+    flattenNTMActionBitBlock_length q g
+      (encodeNTMActionBitBlock q g (some second))
+
+  have hFirstHead :
+      firstRead.head = readBase + (firstBlock.length : Int) := by
+    rw [hFirstHead, hFirstBlockLength]
+    dsimp [readBase]
+    push_cast
+    omega
+
+  have hFullRawWitness :
+      ∀ i, i < (firstBlock ++ secondBlock ++ suffix).length →
+        (firstRead.tape (readBase + (i : Int))).rawValue =
+          (firstBlock ++ secondBlock ++ suffix)[i]? := by
+    intro i hi
+    have hWitnessBound : i < witness.length := by
+      simpa [hWitnessDecomposition] using hi
+    simpa [hWitnessDecomposition] using hFirstRawWitness i hWitnessBound
+
+  obtain ⟨consumedControl, secondRead, hConsume, hSecondRun,
+      hSecondPhase, hSecondOffset, hSecondBuffer, hSecondHead,
+      hSecondRawCursor, hSecondState, hSecondSide, hSecondMarkers,
+      hSecondRawValue, hSecondSteps⟩ :=
+    VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
+      M firstRead readBase firstBlock secondBlock suffix
+      hReadPhase hFirstHead hFirstRawCursor hFullRawWitness
+      hFirstOffset hSecondBlockLength
+
+  have hStoredBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        consumedControl.blockBuffer ⟨i, hIndex⟩ = secondBlock[i]? := by
+    intro i hIndex
+    have hStored :=
+      VerifierControlState.consumeBlockBits_stores
+        firstRead.control consumedControl secondBlock hConsume i
+        (by simpa [hSecondBlockLength] using hIndex)
+    simpa [hFirstOffset] using hStored
+
+  have hFinalBuffer :
+      secondRead.control.blockBuffer = consumedControl.blockBuffer :=
+    hSecondBuffer
+
+  have hBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g (some second)))[i]? =
+          some (secondRead.control.blockBuffer ⟨i, hIndex⟩) := by
+    intro i hIndex
+    have hStored := hStoredBuffer i hIndex
+    have hFinalAt :
+        secondRead.control.blockBuffer ⟨i, hIndex⟩ =
+          consumedControl.blockBuffer ⟨i, hIndex⟩ := by
+      rw [hFinalBuffer]
+    have hBit :
+        secondBlock[i]? =
+          some (secondRead.control.blockBuffer ⟨i, hIndex⟩) := by
+      calc
+        secondBlock[i]? =
+            some (consumedControl.blockBuffer ⟨i, hIndex⟩) := by
+              simpa using hStored.symm
+        _ = some (secondRead.control.blockBuffer ⟨i, hIndex⟩) := by
+              rw [hFinalAt]
+    simpa [secondBlock] using hBit
+
+  have hBufferedBlock :=
+    VerifierControlState.bufferedBlock_eq_of_flatten
+      secondRead.control
+      (encodeNTMActionBitBlock q g (some second))
+      hBuffer
+  have hDecoded :
+      decodeNTMActionBitBlock q g secondRead.control.bufferedBlock =
+        some (some second) := by
+    rw [hBufferedBlock]
+    exact decodeNTMActionBitBlock_encode q g (some second)
+
+  have hFirstReadRawWitness :
+      ∀ i, i < witness.length →
+        (firstRead.tape (readBase + (i : Int))).rawValue = witness[i]? := by
+    intro i hi
+    have hHeadBase :
+        readBase + (i : Int) =
+          ((2 * input.length + 1 + i : Nat) : Int) := by
+      dsimp [readBase]
+      push_cast
+      omega
+    rw [hHeadBase]
+    exact hFirstRawWitness i hi
+
+  have hSecondRawWitness :
+      ∀ i, i < witness.length →
+        (secondRead.tape (readBase + (i : Int))).rawValue = witness[i]? := by
+    intro i hi
+    calc
+      (secondRead.tape (readBase + (i : Int))).rawValue =
+          (firstRead.tape (readBase + (i : Int))).rawValue :=
+        hSecondRawValue _
+      _ = witness[i]? := hFirstReadRawWitness i hi
+
+  have hFirstPrefixSteps :
+      ∀ i, i <
+          NTMActionBitBlock.returnToRawCursorDistance
+            input.length (NTMActionBitBlock.width q g) first.2.2 + 3 →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next :=
+    hFirstSteps
+  have hCombinedRun :
+      VerifierConfiguration.run M
+        (NTMActionBitBlock.returnToRawCursorDistance
+            input.length (NTMActionBitBlock.width q g) first.2.2 + 3 +
+          2 * NTMActionBitBlock.width q g)
+        checked = secondRead := by
+    have hConcat :=
+      VerifierConfiguration.run_add_of_all_prefix_steps
+        M
+        (NTMActionBitBlock.returnToRawCursorDistance
+          input.length (NTMActionBitBlock.width q g) first.2.2 + 3)
+        (2 * NTMActionBitBlock.width q g)
+        checked hFirstPrefixSteps
+    calc
+      VerifierConfiguration.run M
+          (NTMActionBitBlock.returnToRawCursorDistance
+              input.length (NTMActionBitBlock.width q g) first.2.2 + 3 +
+            2 * NTMActionBitBlock.width q g)
+          checked =
+          VerifierConfiguration.run M
+            ((NTMActionBitBlock.returnToRawCursorDistance
+                input.length (NTMActionBitBlock.width q g) first.2.2 + 3) +
+              (2 * NTMActionBitBlock.width q g)) checked := rfl
+      _ = VerifierConfiguration.run M
+            (2 * NTMActionBitBlock.width q g)
+            (VerifierConfiguration.run M
+              (NTMActionBitBlock.returnToRawCursorDistance
+                input.length (NTMActionBitBlock.width q g) first.2.2 + 3)
+              checked) := hConcat
+      _ = VerifierConfiguration.run M
+            (2 * NTMActionBitBlock.width q g) firstRead := by
+              rw [hFirstRun]
+      _ = secondRead := hSecondRun
+
+  have hCombinedSteps :
+      ∀ i, i <
+          NTMActionBitBlock.returnToRawCursorDistance
+              input.length (NTMActionBitBlock.width q g) first.2.2 + 3 +
+            2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i checked).step M = some next :=
+    VerifierConfiguration.run_all_steps_of_concat
+      M checked firstRead
+      (NTMActionBitBlock.returnToRawCursorDistance
+        input.length (NTMActionBitBlock.width q g) first.2.2 + 3)
+      (2 * NTMActionBitBlock.width q g)
+      hFirstRun hFirstPrefixSteps hSecondSteps
+
+  refine ⟨checked, updated, restored, firstRead, consumedControl,
+    secondRead, hCanonical, hActionStep, hRestoreStep, hFirstRun,
+    hReadPhase, hFirstOffset, hSecondRun, hSecondPhase, hSecondOffset,
+    ?_, hDecoded, hSecondState, hSecondSide, hSecondMarkers,
+    hSecondRawValue, hSecondRawWitness, hCombinedSteps⟩
+  rw [hSecondHead, hFirstHead, hFirstBlockLength, hSecondBlockLength]
+  dsimp [readBase]
+  push_cast
+  omega
+
+/--
 For an accepted canonical encoded path certificate whose first symbol is
 the stop symbol, the physical one-tape verifier reaches the first-block
 check phase, validates the stop against the original NTM configuration,
