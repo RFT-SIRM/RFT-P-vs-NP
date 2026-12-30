@@ -8701,9 +8701,67 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     hRawTrackAfterRead, hFinalBuffer⟩
 
 /--
+The complete canonical execution chain, together with the first fixed-width
+block read and its decoded certificate symbol. Keeping this proposition as a
+named interface prevents downstream theorems from dropping the reachability
+and successful-transition premises when they specialize the witness.
+-/
+def CanonicalFirstBlockDecode
+    (M : NTM q g) (input witness : Input)
+    (choice : Option (NTMAction q g)) : Prop :=
+    ∃ reached initialized copied afterCopy next readStart readEnd,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.step M = some initialized ∧
+      initialized.control.phase = VerifierPhase.returnToPrefixCursor ∧
+      VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
+      copied.control.phase = VerifierPhase.copyInput ∧
+      copied.head = 0 ∧
+      VerifierConfiguration.run M
+        (input.length * (2 * (input.length - 1) + 7)) copied = afterCopy ∧
+      afterCopy.control.phase = VerifierPhase.copyInput ∧
+      afterCopy.head = (input.length : Int) ∧
+      afterCopy.step M = some next ∧
+      next.control.phase = VerifierPhase.seekDataCursorForWitness ∧
+      VerifierConfiguration.run M (input.length + 1) next = readStart ∧
+      readStart.control.phase = VerifierPhase.readCertificateBlock ∧
+      readStart.head =
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      readStart.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      VerifierControlState.initialBlockAccumulator M readStart.control ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
+      (∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i readStart).step M = some next) ∧
+      readEnd.control.phase = VerifierPhase.seekOrigin ∧
+      readEnd.head =
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
+      readEnd.uniqueMarkerAt M .rawCursor readEnd.head ∧
+      readEnd.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (readEnd.tape position).hasMarker M marker =
+          (readStart.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (readEnd.tape position).rawValue =
+          (readStart.tape position).rawValue) ∧
+      (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) ∧
+      readEnd.control.bufferedBlock =
+        encodeNTMActionBitBlock q g choice ∧
+      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
+        some choice
+
+/--
 Once the witness prefix is the canonical flattened encoding of one action
-block, the first-block run reconstructs that block in finite control and the
-existing structural decoder returns the original transition or stop symbol.
+block, the canonical bounded execution reads that block into finite control,
+reconstructs the exact block structure, and decodes the original transition
+or stop symbol. The conclusion retains the full preparation and read chain
+from the canonical encoded-input initial configuration.
 -/
 theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
     (M : NTM q g) (input witness : Input)
@@ -8714,16 +8772,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
       witness.take (NTMActionBitBlock.width q g) =
         flattenNTMActionBitBlock q g
           (encodeNTMActionBitBlock q g choice)) :
-    ∃ readStart readEnd,
-      readStart.control.phase = VerifierPhase.readCertificateBlock ∧
-      VerifierControlState.initialBlockAccumulator M readStart.control ∧
-      VerifierConfiguration.run M
-        (2 * NTMActionBitBlock.width q g) readStart = readEnd ∧
-      readEnd.control.phase = VerifierPhase.seekOrigin ∧
-      readEnd.control.bufferedBlock =
-        encodeNTMActionBitBlock q g choice ∧
-      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
-        some choice := by
+    CanonicalFirstBlockDecode M input witness choice := by
   obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
       readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
@@ -8768,22 +8817,28 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
         some choice := by
     rw [hBufferedBlock]
     exact decodeNTMActionBitBlock_encode q g choice
-  exact ⟨readStart, readEnd, hReadPhase, hReadStartPristine,
-    hRunReadWidth, hReadEndPhase, hBufferedBlock, hDecode⟩
+  exact ⟨reached, initialized, copied, afterCopy, next, readStart,
+    readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+    hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
+    hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
+    hReadPhase, hReadHead, hRawCursorUnique, hReadStartPristine,
+    hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
+    hReadEndRawCursor, hReadEndOffset, hOtherMarkersAfterRead,
+    hRawTrackAfterRead, hFinalBuffer, hBufferedBlock, hDecode⟩
 
 /--
-For a nonempty canonical NTM path certificate, the actual one-tape run reads
-and decodes the first encoded path symbol, including the final stop symbol.
+For a nonempty canonical NTM path certificate, the actual encoded-input
+execution reads and decodes its first path symbol. This includes the final
+stop symbol: it is decoded as none, but acceptance of that symbol is handled
+by a separate verifier-phase proof obligation.
 -/
 theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
     (M : NTM q g) (input : Input)
     (choice : Option (NTMAction q g))
     (rest : NTMPathCertificate q g) :
-    ∃ (readStart readEnd : VerifierConfiguration q g),
-      readEnd.control.bufferedBlock =
-        encodeNTMActionBitBlock q g choice ∧
-      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
-        some choice := by
+    CanonicalFirstBlockDecode M input
+      (M.flattenBitPathCertificate
+        (M.encodePathCertificate (choice :: rest))) choice := by
   let witness :=
     M.flattenBitPathCertificate
       (M.encodePathCertificate (choice :: rest))
@@ -8815,10 +8870,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificat
     dsimp [witness]
     exact NTM.flattenBitPathCertificate_encodePathCertificate_take_head
       M choice rest
-  obtain ⟨readStart, readEnd, _, _, _, _, hBufferedBlock, hDecode⟩ :=
-    VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
-      M input witness choice hEnough hPrefix
-  exact ⟨readStart, readEnd, hBufferedBlock, hDecode⟩
+  simpa [witness] using
+    (VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
+      M input witness choice hEnough hPrefix)
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
