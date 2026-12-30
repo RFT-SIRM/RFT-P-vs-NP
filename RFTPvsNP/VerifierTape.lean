@@ -10944,7 +10944,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       M input none rest
   rcases hCanonical with ⟨checked, hCanonicalAt⟩
   have hCanonicalAtResult := hCanonicalAt
-  rcases hCanonicalAt with
+  rcases hCanonicalAt.trace with
     ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
