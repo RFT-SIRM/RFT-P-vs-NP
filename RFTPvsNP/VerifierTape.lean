@@ -11267,7 +11267,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         readBase + (i : Int) =
           ((2 * input.length + 1 + i : Nat) : Int) := by
       dsimp [readBase]
-      push_cast
     calc
       (firstRead.tape (readBase + (i : Int))).rawValue =
           (firstRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
