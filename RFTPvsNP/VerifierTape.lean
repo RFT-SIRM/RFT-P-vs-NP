@@ -10102,6 +10102,257 @@ theorem VerifierConfiguration.step_seekWorkHead_movesTowardWorkHead
     rfl
 
 /--
+Starting at the origin, the .seekWorkHead scan reaches a unique work-head
+marker at the same cell or one cell to either side. The side bit selects
+the direction, and the final handoff enters .checkCertificateAction.
+-/
+theorem VerifierConfiguration.run_seekWorkHead_reaches_checkCertificateAction_adjacent
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (origin : Int) (movement : Move)
+    (hPhase : cfg.control.phase = .seekWorkHead)
+    (hHead : cfg.head = origin)
+    (hSide :
+      cfg.control.workHeadNegative = decide (movement = .left))
+    (hWorkHead :
+      cfg.uniqueMarkerAt M .workHead (moveHead origin movement)) :
+    ∃ final,
+      VerifierConfiguration.run M
+        (if movement = .stay then 1 else 2) cfg = final ∧
+      final.control.phase = .checkCertificateAction ∧
+      final.head = moveHead origin movement ∧
+      final.uniqueMarkerAt M .workHead final.head ∧
+      final.control.simulatedState = cfg.control.simulatedState ∧
+      final.control.blockBuffer = cfg.control.blockBuffer ∧
+      final.control.workHeadNegative = cfg.control.workHeadNegative ∧
+      (∀ position, final.tape position = cfg.tape position) ∧
+      (∀ i, i < (if movement = .stay then 1 else 2) →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  cases hMove : movement with
+  | stay =>
+      have hWorkHeadAtHead :
+          (cfg.tape cfg.head).hasMarker M .workHead = true := by
+        simpa [VerifierConfiguration.markerAt, hHead, moveHead, hMove] using
+          hWorkHead.1
+      obtain ⟨final, hStep, hFinalPhase, hFinalHead,
+          hFinalBuffer, hFinalState, hFinalSide, hFinalTape⟩ :=
+        VerifierConfiguration.step_seekWorkHead_reaches_checkCertificateAction
+          M cfg hPhase hWorkHeadAtHead
+      have hRun :
+          VerifierConfiguration.run M 1 cfg = final := by
+        simp [VerifierConfiguration.run, hStep]
+      have hFinalHead' :
+          final.head = moveHead origin Move.stay := by
+        simpa [hHead, moveHead, hMove] using hFinalHead
+      have hFinalWorkHead :
+          final.uniqueMarkerAt M .workHead final.head :=
+        VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+          (M := M) (before := cfg) (after := final)
+          .workHead (moveHead origin Move.stay)
+          hFinalTape (by simpa [hMove] using hWorkHead)
+      have hSteps :
+          ∀ i, i < 1 →
+            ∃ next,
+              (VerifierConfiguration.run M i cfg).step M = some next := by
+        intro i hi
+        have hIndex : i = 0 := by omega
+        subst i
+        exact ⟨final, by simpa [VerifierConfiguration.run] using hStep⟩
+      exact ⟨final, by simpa [hMove] using hRun, hFinalPhase,
+        hFinalHead', hFinalWorkHead, hFinalState, hFinalBuffer,
+        hFinalSide, hFinalTape, by simpa [hMove] using hSteps⟩
+  | left =>
+      have hWorkHeadAbsent :
+          (cfg.tape cfg.head).hasMarker M .workHead = false := by
+        cases hAt : (cfg.tape cfg.head).hasMarker M .workHead with
+        | false =>
+            exact hAt
+        | true =>
+            have hPosition :=
+              hWorkHead.2 cfg.head (by
+                simpa [VerifierConfiguration.markerAt] using hAt)
+            have hDifferent :
+                cfg.head ≠ moveHead origin Move.left := by
+              rw [hHead]
+              simp [moveHead]
+              omega
+            exact False.elim (hDifferent hPosition)
+      obtain ⟨next, hFirstStep, hNextPhase, hNextHead,
+          hNextBuffer, hNextState, hNextSide, hNextTape⟩ :=
+        VerifierConfiguration.step_seekWorkHead_movesTowardWorkHead
+          M cfg hPhase hWorkHeadAbsent
+      have hNextHead' :
+          next.head = moveHead origin Move.left := by
+        simpa [hSide, hHead, hMove] using hNextHead
+      have hWorkHeadAtNext :
+          (next.tape next.head).hasMarker M .workHead = true := by
+        calc
+          (next.tape next.head).hasMarker M .workHead =
+              (cfg.tape (moveHead origin Move.left)).hasMarker M .workHead := by
+                rw [hNextHead', hNextTape]
+          _ = true := by
+                simpa [VerifierConfiguration.markerAt] using hWorkHead.1
+      obtain ⟨final, hSecondStep, hFinalPhase, hFinalHead,
+          hFinalBuffer, hFinalState, hFinalSide, hFinalTape⟩ :=
+        VerifierConfiguration.step_seekWorkHead_reaches_checkCertificateAction
+          M next hNextPhase hWorkHeadAtNext
+      have hRunOne :
+          VerifierConfiguration.run M 1 cfg = next := by
+        simp [VerifierConfiguration.run, hFirstStep]
+      have hRunTwo :
+          VerifierConfiguration.run M 2 cfg = final := by
+        simp [VerifierConfiguration.run, hFirstStep, hSecondStep]
+      have hFinalHead' :
+          final.head = moveHead origin Move.left := by
+        calc
+          final.head = next.head := hFinalHead
+          _ = moveHead origin Move.left := hNextHead'
+      have hFinalTape' :
+          ∀ position, final.tape position = cfg.tape position := by
+        intro position
+        calc
+          final.tape position = next.tape position := hFinalTape position
+          _ = cfg.tape position := hNextTape position
+      have hFinalWorkHead :
+          final.uniqueMarkerAt M .workHead final.head :=
+        VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+          (M := M) (before := cfg) (after := final)
+          .workHead (moveHead origin Move.left) hFinalTape'
+          (by simpa [hMove] using hWorkHead)
+      have hFinalState' :
+          final.control.simulatedState = cfg.control.simulatedState :=
+        hFinalState.trans hNextState
+      have hFinalBuffer' :
+          final.control.blockBuffer = cfg.control.blockBuffer :=
+        hFinalBuffer.trans hNextBuffer
+      have hFinalSide' :
+          final.control.workHeadNegative = cfg.control.workHeadNegative :=
+        hFinalSide.trans hNextSide
+      have hSteps :
+          ∀ i, i < 2 →
+            ∃ later,
+              (VerifierConfiguration.run M i cfg).step M = some later := by
+        intro i hi
+        have hCases : i = 0 ∨ i = 1 := by omega
+        rcases hCases with hZero | hOne
+        · subst i
+          exact ⟨next, by simpa [VerifierConfiguration.run] using hFirstStep⟩
+        · subst i
+          rw [hRunOne]
+          exact ⟨final, hSecondStep⟩
+      simpa [hMove] using
+        (show
+          ∃ final,
+            VerifierConfiguration.run M 2 cfg = final ∧
+            final.control.phase = .checkCertificateAction ∧
+            final.head = moveHead origin Move.left ∧
+            final.uniqueMarkerAt M .workHead final.head ∧
+            final.control.simulatedState = cfg.control.simulatedState ∧
+            final.control.blockBuffer = cfg.control.blockBuffer ∧
+            final.control.workHeadNegative = cfg.control.workHeadNegative ∧
+            (∀ position, final.tape position = cfg.tape position) ∧
+            (∀ i, i < 2 →
+              ∃ next,
+                (VerifierConfiguration.run M i cfg).step M = some next) :=
+          ⟨final, hRunTwo, hFinalPhase, hFinalHead', hFinalWorkHead,
+            hFinalState', hFinalBuffer', hFinalSide', hFinalTape', hSteps⟩)
+  | right =>
+      have hWorkHeadAbsent :
+          (cfg.tape cfg.head).hasMarker M .workHead = false := by
+        cases hAt : (cfg.tape cfg.head).hasMarker M .workHead with
+        | false =>
+            exact hAt
+        | true =>
+            have hPosition :=
+              hWorkHead.2 cfg.head (by
+                simpa [VerifierConfiguration.markerAt] using hAt)
+            have hDifferent :
+                cfg.head ≠ moveHead origin Move.right := by
+              rw [hHead]
+              simp [moveHead]
+              omega
+            exact False.elim (hDifferent hPosition)
+      obtain ⟨next, hFirstStep, hNextPhase, hNextHead,
+          hNextBuffer, hNextState, hNextSide, hNextTape⟩ :=
+        VerifierConfiguration.step_seekWorkHead_movesTowardWorkHead
+          M cfg hPhase hWorkHeadAbsent
+      have hNextHead' :
+          next.head = moveHead origin Move.right := by
+        simpa [hSide, hHead, hMove] using hNextHead
+      have hWorkHeadAtNext :
+          (next.tape next.head).hasMarker M .workHead = true := by
+        calc
+          (next.tape next.head).hasMarker M .workHead =
+              (cfg.tape (moveHead origin Move.right)).hasMarker M .workHead := by
+                rw [hNextHead', hNextTape]
+          _ = true := by
+                simpa [VerifierConfiguration.markerAt] using hWorkHead.1
+      obtain ⟨final, hSecondStep, hFinalPhase, hFinalHead,
+          hFinalBuffer, hFinalState, hFinalSide, hFinalTape⟩ :=
+        VerifierConfiguration.step_seekWorkHead_reaches_checkCertificateAction
+          M next hNextPhase hWorkHeadAtNext
+      have hRunOne :
+          VerifierConfiguration.run M 1 cfg = next := by
+        simp [VerifierConfiguration.run, hFirstStep]
+      have hRunTwo :
+          VerifierConfiguration.run M 2 cfg = final := by
+        simp [VerifierConfiguration.run, hFirstStep, hSecondStep]
+      have hFinalHead' :
+          final.head = moveHead origin Move.right := by
+        calc
+          final.head = next.head := hFinalHead
+          _ = moveHead origin Move.right := hNextHead'
+      have hFinalTape' :
+          ∀ position, final.tape position = cfg.tape position := by
+        intro position
+        calc
+          final.tape position = next.tape position := hFinalTape position
+          _ = cfg.tape position := hNextTape position
+      have hFinalWorkHead :
+          final.uniqueMarkerAt M .workHead final.head :=
+        VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+          (M := M) (before := cfg) (after := final)
+          .workHead (moveHead origin Move.right) hFinalTape'
+          (by simpa [hMove] using hWorkHead)
+      have hFinalState' :
+          final.control.simulatedState = cfg.control.simulatedState :=
+        hFinalState.trans hNextState
+      have hFinalBuffer' :
+          final.control.blockBuffer = cfg.control.blockBuffer :=
+        hFinalBuffer.trans hNextBuffer
+      have hFinalSide' :
+          final.control.workHeadNegative = cfg.control.workHeadNegative :=
+        hFinalSide.trans hNextSide
+      have hSteps :
+          ∀ i, i < 2 →
+            ∃ later,
+              (VerifierConfiguration.run M i cfg).step M = some later := by
+        intro i hi
+        have hCases : i = 0 ∨ i = 1 := by omega
+        rcases hCases with hZero | hOne
+        · subst i
+          exact ⟨next, by simpa [VerifierConfiguration.run] using hFirstStep⟩
+        · subst i
+          rw [hRunOne]
+          exact ⟨final, hSecondStep⟩
+      simpa [hMove] using
+        (show
+          ∃ final,
+            VerifierConfiguration.run M 2 cfg = final ∧
+            final.control.phase = .checkCertificateAction ∧
+            final.head = moveHead origin Move.right ∧
+            final.uniqueMarkerAt M .workHead final.head ∧
+            final.control.simulatedState = cfg.control.simulatedState ∧
+            final.control.blockBuffer = cfg.control.blockBuffer ∧
+            final.control.workHeadNegative = cfg.control.workHeadNegative ∧
+            (∀ position, final.tape position = cfg.tape position) ∧
+            (∀ i, i < 2 →
+              ∃ next,
+                (VerifierConfiguration.run M i cfg).step M = some next) :=
+          ⟨final, hRunTwo, hFinalPhase, hFinalHead', hFinalWorkHead,
+            hFinalState', hFinalBuffer', hFinalSide', hFinalTape', hSteps⟩)
+
+/--
 From a .seekOrigin configuration, a unique origin marker at a fixed distance
 to the left is reached after exactly distance + 1 transitions. Every
 intermediate transition exists, and the scan changes neither the tape nor the
