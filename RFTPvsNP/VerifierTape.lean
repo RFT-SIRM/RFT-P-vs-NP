@@ -4951,8 +4951,8 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_preserves_initialBloc
         (VerifierConfiguration.run M i cfg).control.phase := by
     intro i hi
     have hBound : i ≤ distance := by omega
-    simpa [VerifierPhase.beforeFirstCertificateRead] using
-      hPrefixPhases i hBound
+    simpa [VerifierPhase.beforeFirstCertificateRead,
+      hPrefixPhases i hBound]
   exact VerifierConfiguration.run_preserves_initialBlockAccumulator
     M (distance + 1) cfg hPristine hAllPhases hSteps
 
@@ -8045,7 +8045,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     rw [hNextTape position]
     exact hAfterRawCursorAbsent position
 
-  obtain ⟨final, hScanRun, hFinalPhase, hScanHead,
+  obtain ⟨final, hScanRun, hFinalPhase, hScanHead, hScanPhases,
       hFinalRawUnique, hFinalDataGone, hScanOriginPreserved,
       hScanWorkHeadPreserved, hScanSteps, hScanRawValuePreserved⟩ :=
     VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
