@@ -11188,6 +11188,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
     intro i hi
     have hWitnessBound : i < witness.length := by
       simpa [hWitnessDecomposition] using hi
+    have hReadPosition :
+        readBase + (i : Int) =
+          ((2 * input.length + 1 + i : Nat) : Int) := by
+      dsimp [readBase]
+      push_cast
+      omega
+    rw [hReadPosition]
     simpa [hWitnessDecomposition] using hFirstRawWitness i hWitnessBound
 
   obtain ⟨consumedControl, secondRead, hConsume, hSecondRun,
@@ -11332,6 +11339,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         ∃ next,
           (VerifierConfiguration.run M i checked).step M = some next :=
     hFirstSteps
+  have hSecondRun' :
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g) firstRead = secondRead := by
+    simpa [hSecondBlockLength] using hSecondRun
+  have hSecondSteps' :
+      ∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i firstRead).step M = some next := by
+    intro i hi
+    have hBound : i < 2 * secondBlock.length := by
+      simpa [hSecondBlockLength] using hi
+    exact hSecondSteps i hBound
+
   have hCombinedRun :
       VerifierConfiguration.run M
         (NTMActionBitBlock.returnToRawCursorDistance
@@ -11364,7 +11384,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
       _ = VerifierConfiguration.run M
             (2 * NTMActionBitBlock.width q g) firstRead := by
               rw [hFirstRun]
-      _ = secondRead := hSecondRun
+      _ = secondRead := hSecondRun'
 
   have hCombinedSteps :
       ∀ i, i <
@@ -11378,7 +11398,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
       (NTMActionBitBlock.returnToRawCursorDistance
         input.length (NTMActionBitBlock.width q g) first.2.2 + 3)
       (2 * NTMActionBitBlock.width q g)
-      hFirstRun hFirstPrefixSteps hSecondSteps
+      hFirstRun hFirstPrefixSteps hSecondSteps'
 
   refine ⟨checked, updated, restored, firstRead, consumedControl,
     secondRead, hCanonical, hActionStep, hRestoreStep, hFirstRun,
@@ -11387,10 +11407,18 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
     hSecondWorkHeadUnique, hSecondStateFromRestored,
     hSecondSideFromRestored, hSecondOriginTrack, hSecondWorkHeadTrack,
     hSecondRawValueFromRestored, hSecondRawWitness, hCombinedSteps⟩
-  rw [hSecondHead, hFirstHeadPosition, hFirstBlockLength, hSecondBlockLength]
-  dsimp [readBase]
-  push_cast
-  omega
+  calc
+    secondRead.head = firstRead.head + (NTMActionBitBlock.width q g : Int) :=
+      hSecondHead
+    _ = readBase + (firstBlock.length : Int) +
+          (NTMActionBitBlock.width q g : Int) := by rw [hFirstHeadPosition]
+    _ = readBase + (NTMActionBitBlock.width q g : Int) +
+          (NTMActionBitBlock.width q g : Int) := by rw [hFirstBlockLength]
+    _ = ((2 * input.length + 1 +
+          2 * NTMActionBitBlock.width q g : Nat) : Int) := by
+      dsimp [readBase]
+      push_cast
+      omega
 
 /--
 For an accepted canonical encoded path certificate whose first symbol is
