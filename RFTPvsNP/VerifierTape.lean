@@ -9640,14 +9640,16 @@ theorem VerifierConfiguration.run_seekOriginAndSeekWorkHead_reaches_checkCertifi
 
 /--
 The complete canonical execution chain, together with the first fixed-width
-block read and its decoded certificate symbol. Keeping this proposition as a
-named interface prevents downstream theorems from dropping the reachability
-and successful-transition premises when they specialize the witness.
+block read and its decoded certificate symbol, ending at an explicit checked
+configuration. Keeping this proposition as a named interface prevents
+downstream theorems from dropping the reachability and successful-transition
+premises when they specialize the witness.
 -/
-def CanonicalFirstBlockDecode
+def CanonicalFirstBlockDecodeAt
     (M : NTM q g) (input witness : Input)
-    (choice : Option (NTMAction q g)) : Prop :=
-    ∃ reached initialized copied afterCopy next readStart readEnd checked,
+    (choice : Option (NTMAction q g))
+    (checked : VerifierConfiguration q g) : Prop :=
+    ∃ reached initialized copied afterCopy next readStart readEnd,
       VerifierConfiguration.run M
         (2 * (encodeInputWitness input witness).length +
           input.length + 2)
@@ -9710,6 +9712,15 @@ def CanonicalFirstBlockDecode
       checked.control.simulatedState = readEnd.control.simulatedState ∧
       checked.control.blockBuffer = readEnd.control.blockBuffer ∧
       checked.control.workHeadNegative = readEnd.control.workHeadNegative
+
+/--
+The canonical first-block package existentially exposes its exact checked
+configuration while preserving the complete bounded execution chain.
+-/
+def CanonicalFirstBlockDecode
+    (M : NTM q g) (input witness : Input)
+    (choice : Option (NTMAction q g)) : Prop :=
+  ∃ checked, CanonicalFirstBlockDecodeAt M input witness choice checked
 
 /--
 Once the witness prefix is the canonical flattened encoding of one action
@@ -9842,8 +9853,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
       _ = (M.initialConfig input).tape (M.initialConfig input).head :=
         hReadEndInitialWork
 
-  exact ⟨reached, initialized, copied, afterCopy, next, readStart,
-    readEnd, checked, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+  exact ⟨checked, ⟨reached, initialized, copied, afterCopy, next, readStart,
+    readEnd, hInitialRun, hSetStep, hReturnPhase, hReturnRun,
     hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase,
     hAfterCopyHead, hEndStep, hSeekPhase, hScanRun,
     hReadPhase, hReadHead, hRawCursorUnique,
@@ -9856,7 +9867,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
     hCheckRun, hCheckPhase, hCheckHead',
     hCheckedInitialState, hCheckedInitialWork,
     hCheckedOriginUnique', hCheckedWorkHeadUnique',
-    hCheckedState, hCheckedBuffer, hCheckedNegative⟩
+    hCheckedState, hCheckedBuffer, hCheckedNegative⟩⟩
 
 /--
 For a nonempty canonical NTM path certificate, the actual encoded-input
@@ -9921,6 +9932,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
           (M.flattenBitPathCertificate
             (M.encodePathCertificate (some action :: rest)))) = true) :
     ∃ (checked updated restored : VerifierConfiguration q g),
+      CanonicalFirstBlockDecodeAt M input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate (some action :: rest))) (some action) checked ∧
       checked.control.phase = VerifierPhase.checkCertificateAction ∧
       checked.step M = some updated ∧
       updated.control.phase = VerifierPhase.advanceWorkHead ∧
@@ -9935,8 +9949,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
   have hCanonical :=
     VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
       M input (some action) rest
-  rcases hCanonical with
-    ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd, checked,
+  rcases hCanonical with ⟨checked, hCanonicalAt⟩
+  rcases hCanonicalAt with
+    ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
       hEndStep, hSeekPhase, hScanRun,
@@ -10005,9 +10020,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       hSideRestored, hWorkHeadUniqueRestored, hOtherRestored⟩ :=
     VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       M updated hAdvancePhase hWorkHeadAbsent
-  exact ⟨checked, updated, restored, hCheckPhase, hActionStep,
-    hAdvancePhase, hUpdatedState, hUpdatedHead, hWorkHeadAbsent,
-    hRestoreStep, hReturnPhase', hRestoreHead,
+  exact ⟨checked, updated, restored, hCanonicalAt, hCheckPhase,
+    hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
+    hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
     by simpa [hRestoreHead] using hWorkHeadUniqueRestored⟩
 
 /--
