@@ -8353,7 +8353,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       readEnd.head =
         ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
     calc
-      readEnd.head = readStart.head + (bits.length : Int) := hReadEndHead
+      readEnd.head = readStart.head + (bits.length : Int) := hHeadAfterRead
       _ = ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
         rw [hReadHead, hBitsLength]
         push_cast
