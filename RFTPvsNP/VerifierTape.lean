@@ -2526,6 +2526,8 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       (∀ marker, marker ≠ .workHead → ∀ position,
         (next.tape position).hasMarker M marker =
           (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (next.tape position).rawValue = (cfg.tape position).rawValue) ∧
       next.control.simulatedState = cfg.control.simulatedState ∧
       next.control.blockOffset = cfg.control.blockOffset ∧
       next.control.blockBuffer = cfg.control.blockBuffer := by
@@ -2581,13 +2583,27 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
     · subst position
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
+  have hRawWrittenAtHead :
+      writtenSymbol.rawValue = original.rawValue := by
+    simpa [writtenSymbol, writtenCell, cell] using
+      (VerifierTapeSymbol.rawValue_updateCell_of_raw M original
+        (fun current => current.markWorkHead true)
+        (by intro current; rfl))
+  have hRawValuePreserved :
+      ∀ position,
+        (next.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hRawWrittenAtHead
+    · simp [next, hPosition]
   have hProgram :
       M.verifierControlProgram cfg.control original =
         some (nextControl, writtenSymbol, .stay) := by
     simp [NTM.verifierControlProgram, hPhase, cell, writtenCell,
       writtenSymbol, negative, nextControl, original]
   refine ⟨next, ?_, rfl, rfl, ?_, hUniqueWorkHead, hOtherPreserved,
-    rfl, rfl, rfl⟩
+    hRawValuePreserved, rfl, rfl, rfl⟩
   · have hProgramAtHead :
         M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
           some (nextControl, writtenSymbol, .stay) := by
@@ -2635,7 +2651,9 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
         (next.tape position).hasMarker M .workHead = false) ∧
       (∀ marker, marker ≠ .workHead → ∀ position,
         (next.tape position).hasMarker M marker =
-          (cfg.tape position).hasMarker M marker) := by
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (next.tape position).rawValue = (cfg.tape position).rawValue) := by
   let original := cfg.tape cfg.head
   let cell := original.toCell M
   let updatedCell : VerifierTapeCell g :=
@@ -2677,6 +2695,25 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
       (updatedCell.markWorkHead false).hasMarker marker =
           updatedCell.hasMarker marker := hClear
       _ = cell.hasMarker marker := rfl
+  have hRawWrittenAtHead :
+      writtenSymbol.rawValue = original.rawValue := by
+    let updateCell : VerifierTapeCell g → VerifierTapeCell g :=
+      fun current =>
+        ({ current with work := encodeWorkSymbol (some action.2.1) }).markWorkHead false
+    have hRawUpdate : ∀ current, (updateCell current).raw = current.raw := by
+      intro current
+      rfl
+    simpa [writtenSymbol, writtenCell, updatedCell, updateCell, cell] using
+      (VerifierTapeSymbol.rawValue_updateCell_of_raw M original
+        updateCell hRawUpdate)
+  have hRawValuePreserved :
+      ∀ position,
+        (next.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simpa [next] using hRawWrittenAtHead
+    · simp [next, hPosition]
   have hProgram :
       M.verifierControlProgram cfg.control original =
         some (nextControl, writtenSymbol, action.2.2) := by
@@ -2709,7 +2746,7 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
       simpa [next] using hOtherAtHead marker hMarker
     · simp [next, hPosition]
   refine ⟨next, ?_, rfl, rfl, rfl, ?_, rfl, ?_, hWorkHeadAbsent,
-    hOtherPreserved⟩
+    hOtherPreserved, hRawValuePreserved⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · intro bit
     rfl
