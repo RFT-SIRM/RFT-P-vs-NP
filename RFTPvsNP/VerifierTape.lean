@@ -6161,6 +6161,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       afterCopy.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
       afterCopy.uniqueMarkerAt M .dataCursor
         ((2 * input.length + 1 : Nat) : Int) ∧
+      (∀ position,
+        (afterCopy.tape position).hasMarker M .rawCursor = false) ∧
       (∀ i, i < input.length →
         ∃ bit, input[i]? = some bit ∧
           (afterCopy.tape ((input.length + 1 + i : Nat) : Int)).workValue M =
@@ -6174,7 +6176,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hOriginUnique, hDataUnique, hWorkUnique,
       hReturnRun, hCopyPhase, hCopyHead, hPrefixEndAtCopied,
       hTapePreserved, hRawSuffixCopied,
-      hPrefixCursorUnique, hPrefixEndUnique⟩ :=
+      hPrefixCursorUnique, hPrefixEndUnique,
+      hCopiedRawCursorAbsent⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_copyInput
       M input witness
   have hCopiedDataUnique :
@@ -6220,6 +6223,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
         copied.uniqueMarkerAt M .dataCursor
           ((2 * input.length + 1 : Nat) : Int) := by
       simpa [hInputEmpty] using hCopiedDataUnique
+    have hAfterRawCursorAbsent :
+        ∀ position, (copied.tape position).hasMarker M .rawCursor = false :=
+      hCopiedRawCursorAbsent
     have hAfterCopiedBits :
         ∀ i, i < input.length →
           ∃ bit, input[i]? = some bit ∧
@@ -6249,7 +6255,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hCopiedDataUnique, hRawSuffixCopied,
       hAfterCopyRun, hCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
-      hAfterDataUnique, hAfterCopiedBits,
+      hAfterDataUnique, hAfterRawCursorAbsent, hAfterCopiedBits,
       hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
   · let tailLength := input.length - 1
     have hTailLengthPlusTwo :
@@ -6301,7 +6307,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
     obtain ⟨afterCopy, hListRun, hListPhase, hListHead,
         hListPrefixCursor, hListPrefixEnd, hListDataCursor,
         hListCopiedBits, hListWorkPrefix, hListRawSuffix,
-        hListPrefixEndTrack, hListSteps⟩ :=
+        hListPrefixEndTrack, hListRawCursorTrack, hListSteps⟩ :=
       VerifierConfiguration.run_copyInput_list
         M copied 0 tailLength input hCopyPhase hCopyHead
         hListPrefixCursor hListPrefixEnd hListDataCursor hListRawBits
@@ -6329,6 +6335,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
         afterCopy.uniqueMarkerAt M .dataCursor
           ((2 * input.length + 1 : Nat) : Int) := by
       simpa [hFinalDataIndex] using hListDataCursor
+    have hAfterRawCursorAbsent :
+        ∀ position, (afterCopy.tape position).hasMarker M .rawCursor = false := by
+      intro position
+      rw [hListRawCursorTrack position]
+      exact hCopiedRawCursorAbsent position
     have hAfterCopiedBits :
         ∀ i, i < input.length →
           ∃ bit, input[i]? = some bit ∧
@@ -6379,7 +6390,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hCopiedDataUnique, hRawSuffixCopied,
       hAfterCopyRun, hListPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
-      hAfterDataUnique, hAfterCopiedBits,
+      hAfterDataUnique, hAfterRawCursorAbsent, hAfterCopiedBits,
       hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
 
 /--
