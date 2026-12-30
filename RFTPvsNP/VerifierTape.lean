@@ -8535,6 +8535,119 @@ theorem list_getElem?_append_right_of_ge
             omega
           simpa [List.cons_append, List.length, hOffset] using ih i hRest
 
+/--
+Read the next fixed-width certificate block from a one-tape configuration
+when its raw witness suffix is still present. The already-consumed prefix
+locates the current raw cursor; list-index lemmas identify the following
+block without assuming anything about the suffix after it.
+-/
+theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (base : Int) (prefix bits suffix : List Bool)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hHead : cfg.head = base + (prefix.length : Int))
+    (hRawCursor : cfg.uniqueMarkerAt M .rawCursor cfg.head)
+    (hRawWitness :
+      ∀ i, i < (prefix ++ bits ++ suffix).length →
+        (cfg.tape (base + (i : Int))).rawValue =
+          (prefix ++ bits ++ suffix)[i]?)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hBitsLength : bits.length = NTMActionBitBlock.width q g) :
+    ∃ consumedControl final,
+      cfg.control.consumeBlockBits bits = some consumedControl ∧
+      VerifierConfiguration.run M (2 * bits.length) cfg = final ∧
+      final.control.phase = VerifierPhase.seekOrigin ∧
+      final.control.blockOffset.val = NTMActionBitBlock.width q g ∧
+      final.control.blockBuffer = consumedControl.blockBuffer ∧
+      final.head = cfg.head + (NTMActionBitBlock.width q g : Int) ∧
+      final.uniqueMarkerAt M .rawCursor final.head ∧
+      (∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ i, i < 2 * bits.length →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  have hRawBits :
+      ∀ i, i < bits.length →
+        (cfg.tape (cfg.head + (i : Int))).rawValue = bits[i]? := by
+    intro i hi
+    have hFullBound :
+        prefix.length + i < (prefix ++ bits ++ suffix).length := by
+      simp only [List.length_append]
+      omega
+    have hListIndex :
+        (prefix ++ bits ++ suffix)[prefix.length + i]? = bits[i]? := by
+      rw [List.append_assoc]
+      rw [list_getElem?_append_right_of_ge prefix (bits ++ suffix)
+        (prefix.length + i) (by omega)]
+      have hIndex : prefix.length + i - prefix.length = i := by omega
+      rw [hIndex]
+      exact list_getElem?_append_left_of_lt bits suffix i hi
+    have hPosition :
+        cfg.head + (i : Int) =
+          base + ((prefix.length + i : Nat) : Int) := by
+      rw [hHead]
+      push_cast
+      omega
+    calc
+      (cfg.tape (cfg.head + (i : Int))).rawValue =
+          (cfg.tape (base + ((prefix.length + i : Nat) : Int))).rawValue := by
+            rw [hPosition]
+      _ = (prefix ++ bits ++ suffix)[prefix.length + i]? :=
+        hRawWitness (prefix.length + i) hFullBound
+      _ = bits[i]? := hListIndex
+  have hWidthPositive : 0 < NTMActionBitBlock.width q g := by
+    simp [NTMActionBitBlock.width]
+  have hBitsNonempty : bits.isEmpty = false := by
+    cases bits with
+    | nil =>
+        simp at hBitsLength
+        omega
+    | cons _ _ =>
+        rfl
+  have hConsumeBound :
+      cfg.control.blockOffset.val + bits.length ≤
+        NTMActionBitBlock.width q g := by
+    rw [hOffset, hBitsLength]
+  obtain ⟨consumedControl, hConsume⟩ :=
+    VerifierControlState.consumeBlockBits_succeeds
+      cfg.control bits hConsumeBound
+  have hConsumedOffsetStep :=
+    VerifierControlState.consumeBlockBits_offset
+      cfg.control consumedControl bits hConsume
+  have hConsumedOffset :
+      consumedControl.blockOffset.val = NTMActionBitBlock.width q g := by
+    calc
+      consumedControl.blockOffset.val =
+          cfg.control.blockOffset.val + bits.length := hConsumedOffsetStep
+      _ = NTMActionBitBlock.width q g := by
+        rw [hOffset, hBitsLength]
+        rfl
+  obtain ⟨final, hRun, hFinalOffset, hFinalBuffer,
+      hFinalState, hFinalSide, hFinalHead, hFinalRawCursor,
+      hFinalPhase, hFinalMarkers, hFinalRawValue, hFinalWorkValue,
+      hAllSteps⟩ :=
+    VerifierConfiguration.run_readCertificateBlock_bits
+      M cfg cfg.head bits hPhase rfl hRawCursor hRawBits
+      consumedControl hConsume
+  have hFinalPhase' : final.control.phase = VerifierPhase.seekOrigin := by
+    simpa [hBitsNonempty, hConsumedOffset] using hFinalPhase
+  have hFinalOffset' :
+      final.control.blockOffset.val = NTMActionBitBlock.width q g := by
+    calc
+      final.control.blockOffset.val = consumedControl.blockOffset.val :=
+        congrArg Fin.val hFinalOffset
+      _ = NTMActionBitBlock.width q g := hConsumedOffset
+  have hFinalHead' :
+      final.head = cfg.head + (NTMActionBitBlock.width q g : Int) := by
+    simpa [hBitsLength] using hFinalHead
+  have hFinalRawCursor' :
+      final.uniqueMarkerAt M .rawCursor final.head := by
+    rw [hFinalHead']
+    simpa [hBitsLength] using hFinalRawCursor
+  exact ⟨consumedControl, final, hConsume, hRun, hFinalPhase',
+    hFinalOffset', hFinalBuffer, hFinalHead', hFinalRawCursor',
+    hFinalRawValue, hAllSteps⟩
+
 /-- Read an encoded finite field at one position. -/
 theorem encodeFinBits_getElem?_eq (n : Nat) (bits : Fin n → Bool)
     (index : Nat) (hIndex : index < n) :
