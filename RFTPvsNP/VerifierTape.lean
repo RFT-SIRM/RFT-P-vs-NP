@@ -3650,7 +3650,7 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
       have hRun :
           VerifierConfiguration.run M (0 + 1) cfg = next := by
         simp [VerifierConfiguration.run, hStep]
-      refine ⟨next, ?_, ?_, ?_, hNextRawUnique, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨next, ?_, ?_, ?_, ?_, hNextRawUnique, ?_, ?_, ?_, ?_, ?_⟩
       · exact hRun
       · simp [next, nextControl]
       · simp [next, hHead]
