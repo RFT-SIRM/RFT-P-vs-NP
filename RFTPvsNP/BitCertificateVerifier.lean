@@ -1026,6 +1026,27 @@ theorem NTM.verifyEncodedInputWitness_firstAction_valid
   exact M.verifyFlatBitPathWitness_firstAction_valid input action rest hVerify
 
 /--
+Acceptance of a canonical self-delimiting input/witness string whose
+flattened typed path certificate begins with a stop symbol forces the
+original NTM configuration to be terminal or transitionless.
+-/
+theorem NTM.verifyEncodedInputWitness_firstStop_valid
+    (M : NTM q g) (input : Input)
+    (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest)))) = true) :
+    (M.initialConfig input).state = M.acceptingState ∨
+      (M.initialConfig input).state = M.rejectingState ∨
+      M.transition (M.initialConfig input).state
+        ((M.initialConfig input).tape (M.initialConfig input).head) = [] := by
+  rw [NTM.verifyEncodedInputWitness_encode] at hVerify
+  rw [NTM.verifyFlatBitPathWitness_encodePathCertificate] at hVerify
+  exact M.verifyPathCertificate_firstStop_valid input rest hVerify
+
+/--
 For an NTM decider, language membership is equivalent to the existence of
 a single self-delimiting binary string accepted by the functional verifier.
 -/
