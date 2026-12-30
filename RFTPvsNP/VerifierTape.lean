@@ -2585,7 +2585,7 @@ theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
     · simp [next, hPosition]
   have hRawWrittenAtHead :
       writtenSymbol.rawValue = original.rawValue := by
-    simpa [writtenSymbol, writtenCell, cell] using
+    simpa [writtenSymbol, writtenCell, cell, VerifierTapeSymbol.updateCell] using
       (VerifierTapeSymbol.rawValue_updateCell_of_raw M original
         (fun current => current.markWorkHead true)
         (by intro current; rfl))
@@ -2703,7 +2703,8 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearWorkHead
     have hRawUpdate : ∀ current, (updateCell current).raw = current.raw := by
       intro current
       rfl
-    simpa [writtenSymbol, writtenCell, updatedCell, updateCell, cell] using
+    simpa [writtenSymbol, writtenCell, updatedCell, updateCell, cell,
+      VerifierTapeSymbol.updateCell] using
       (VerifierTapeSymbol.rawValue_updateCell_of_raw M original
         updateCell hRawUpdate)
   have hRawValuePreserved :
@@ -10567,6 +10568,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       restored.control.simulatedState = action.1 ∧
       restored.control.blockOffset.val = 0 ∧
       (∀ bit, restored.control.blockBuffer bit = false) ∧
+      (∀ position,
+        (restored.tape position).rawValue = (checked.tape position).rawValue) ∧
       restored.uniqueMarkerAt M .workHead restored.head ∧
       restored.uniqueMarkerAt M .rawCursor
         ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
@@ -10575,7 +10578,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       M input (some action) rest
   rcases hCanonical with ⟨checked, hCanonicalAt⟩
   have hCanonicalAtResult := hCanonicalAt
-  rcases hCanonicalAt with
+  rcases hCanonicalAt.trace with
     ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
@@ -10637,15 +10640,23 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     exact hDecoded
   obtain ⟨updated, hActionStep, hAdvancePhase, hUpdatedState,
       hUpdatedOffset, hBufferReset, hUpdatedHead, hSideUpdated,
-      hWorkHeadAbsent, hOtherMarkers⟩ :=
+      hWorkHeadAbsent, hOtherMarkers, hActionRawValue⟩ :=
     VerifierConfiguration.step_checkCertificateAction_clearWorkHead
       M checked action hCheckPhase hCheckedDecoded hNotAccepting hNotRejecting
       hActionValid hWorkHeadAtHead hWorkHeadUnique
   obtain ⟨restored, hRestoreStep, hRestoreHead, hReturnPhase',
       hSideRestored, hWorkHeadUniqueRestored, hOtherRestored,
-      hRestoreState, hRestoreOffset, hRestoreBuffer⟩ :=
+      hRestoreRawValue, hRestoreState, hRestoreOffset, hRestoreBuffer⟩ :=
     VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       M updated hAdvancePhase hWorkHeadAbsent
+  have hRestoredRawValue :
+      ∀ position,
+        (restored.tape position).rawValue = (checked.tape position).rawValue := by
+    intro position
+    calc
+      (restored.tape position).rawValue = (updated.tape position).rawValue :=
+        hRestoreRawValue position
+      _ = (checked.tape position).rawValue := hActionRawValue position
   have hRestoredState : restored.control.simulatedState = action.1 := by
     calc
       restored.control.simulatedState = updated.control.simulatedState := hRestoreState
@@ -10678,7 +10689,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
   exact ⟨checked, updated, restored, hCanonicalAtResult, hCheckPhase,
     hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
     hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
-    hRestoredState, hRestoredOffset, hRestoredBuffer,
+    hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
     (by simpa [hRestoreHead] using hWorkHeadUniqueRestored),
     hRestoredRawCursorUnique⟩
 
