@@ -11089,8 +11089,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         (encodeInputWitness input
           (M.flattenBitPathCertificate
             (M.encodePathCertificate (some first :: some second :: rest)))) = true) :
-    ∃ (checked updated restored firstRead consumedControl secondRead :
-        VerifierConfiguration q g),
+    ∃ (checked updated restored firstRead secondRead :
+        VerifierConfiguration q g) (consumedControl : VerifierControlState q g),
       CanonicalFirstBlockDecodeAt M input
         (M.flattenBitPathCertificate
           (M.encodePathCertificate (some first :: some second :: rest)))
@@ -11197,9 +11197,13 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
           ((2 * input.length + 1 + i : Nat) : Int) := by
       dsimp [readBase]
       push_cast
-      omega
-    rw [hReadPosition]
-    simpa [hWitnessDecomposition] using hFirstRawWitness i hWitnessBound
+    calc
+      (firstRead.tape (readBase + (i : Int))).rawValue =
+          (firstRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
+            rw [hReadPosition]
+      _ = witness[i]? := hFirstRawWitness i hWitnessBound
+      _ = (firstBlock ++ secondBlock ++ suffix)[i]? := by
+            rw [← hWitnessDecomposition]
 
   obtain ⟨consumedControl, secondRead, hConsume, hSecondRun,
       hSecondPhase, hSecondOffset, hSecondBuffer, hSecondHead,
@@ -11207,7 +11211,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
       hSecondRawValue, hSecondSteps⟩ :=
     VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
       M firstRead readBase firstBlock secondBlock suffix
-      hReadPhase hFirstHead hFirstRawCursor hFullRawWitness
+      hReadPhase hFirstHeadPosition hFirstRawCursor hFullRawWitness
       hFirstOffset hSecondBlockLength
 
   have hStoredBuffer :
@@ -11266,9 +11270,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
           ((2 * input.length + 1 + i : Nat) : Int) := by
       dsimp [readBase]
       push_cast
-      omega
-    rw [hHeadBase]
-    exact hFirstRawWitness i hi
+    calc
+      (firstRead.tape (readBase + (i : Int))).rawValue =
+          (firstRead.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue := by
+            rw [hHeadBase]
+      _ = witness[i]? := hFirstRawWitness i hi
 
   have hSecondRawWitness :
       ∀ i, i < witness.length →
@@ -11404,9 +11410,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
       (2 * NTMActionBitBlock.width q g)
       hFirstRun hFirstPrefixSteps hSecondSteps'
 
-  refine ⟨checked, updated, restored, firstRead, consumedControl,
-    secondRead, hCanonical, hActionStep, hRestoreStep, hFirstRun,
-    hReadPhase, hFirstOffset, hSecondRun, hSecondPhase, hSecondOffset,
+  refine ⟨checked, updated, restored, firstRead, secondRead, consumedControl,
+    hCanonical, hActionStep, hRestoreStep, hFirstRun,
+    hReadPhase, hFirstOffset, hSecondRun', hSecondPhase, hSecondOffset,
     ?_, hDecoded, hSecondRawCursor, hSecondOriginUnique,
     hSecondWorkHeadUnique, hSecondStateFromRestored,
     hSecondSideFromRestored, hSecondOriginTrack, hSecondWorkHeadTrack,
@@ -11422,7 +11428,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
           2 * NTMActionBitBlock.width q g : Nat) : Int) := by
       dsimp [readBase]
       push_cast
-      omega
 
 /--
 For an accepted canonical encoded path certificate whose first symbol is
