@@ -7815,6 +7815,58 @@ the finite-list theorem is instantiated with tailLength = |input| - 1;
 for an empty instance, .copyInput is already at .prefixEnd and takes the
 direct transition.
 -/
+/-- Taking the full left operand of an append returns that operand. -/
+theorem list_take_append_left_eq {α : Type} (left right : List α) :
+    (left ++ right).take left.length = left := by
+  induction left with
+  | nil =>
+      simp
+  | cons head tail ih =>
+      simp [ih]
+
+/--
+The flattened encoding of a nonempty block certificate begins with exactly
+the flattened encoding of its first block.
+-/
+theorem NTM.flattenBitPathCertificate_take_cons
+    (M : NTM q g) (block : NTMActionBitBlock q g)
+    (rest : NTMBitPathCertificate q g) :
+    (M.flattenBitPathCertificate (block :: rest)).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g block := by
+  change
+    (flattenNTMActionBitBlock q g block ++
+      M.flattenBitPathCertificate rest).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g block
+  rw [← flattenNTMActionBitBlock_length q g block]
+  exact list_take_append_left_eq
+    (flattenNTMActionBitBlock q g block)
+    (M.flattenBitPathCertificate rest)
+
+/--
+For the canonical path-level encoding, the first |block|-bit prefix of its
+flat serialization is exactly the first path symbol's flattened block.
+-/
+theorem NTM.flattenBitPathCertificate_encodePathCertificate_take_head
+    (M : NTM q g) (choice : Option (NTMAction q g))
+    (rest : NTMPathCertificate q g) :
+    (M.flattenBitPathCertificate
+      (M.encodePathCertificate (choice :: rest))).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g
+        (encodeNTMActionBitBlock q g choice) := by
+  change
+    (M.flattenBitPathCertificate
+      (encodeNTMActionBitBlock q g choice ::
+        M.encodePathCertificate rest)).take
+        (NTMActionBitBlock.width q g) =
+      flattenNTMActionBitBlock q g
+        (encodeNTMActionBitBlock q g choice)
+  exact NTM.flattenBitPathCertificate_take_cons M
+    (encodeNTMActionBitBlock q g choice)
+    (M.encodePathCertificate rest)
+
 theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
     (M : NTM q g) (input witness : Input) :
     ∃ reached initialized copied afterCopy next,
@@ -8718,6 +8770,55 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
     exact decodeNTMActionBitBlock_encode q g choice
   exact ⟨readStart, readEnd, hReadPhase, hReadStartPristine,
     hRunReadWidth, hReadEndPhase, hBufferedBlock, hDecode⟩
+
+/--
+For a nonempty canonical NTM path certificate, the actual one-tape run reads
+and decodes the first encoded path symbol, including the final stop symbol.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
+    (M : NTM q g) (input : Input)
+    (choice : Option (NTMAction q g))
+    (rest : NTMPathCertificate q g) :
+    ∃ readStart readEnd,
+      readEnd.control.bufferedBlock =
+        encodeNTMActionBitBlock q g choice ∧
+      decodeNTMActionBitBlock q g readEnd.control.bufferedBlock =
+        some choice := by
+  let witness :=
+    M.flattenBitPathCertificate
+      (M.encodePathCertificate (choice :: rest))
+  have hBlockLength :
+      (M.encodePathCertificate (choice :: rest)).length =
+        (choice :: rest).length :=
+    NTM.encodePathCertificate_length M (choice :: rest)
+  have hWitnessLength :
+      witness.length =
+        NTMActionBitBlock.width q g * (rest.length + 1) := by
+    dsimp [witness]
+    rw [NTM.flattenBitPathCertificate_length, hBlockLength]
+    simp
+  have hWidthPositive :
+      0 < NTMActionBitBlock.width q g := by
+    have hLowerBound := NTMActionBitBlock.width_ge_nine M
+    omega
+  have hEnough :
+      NTMActionBitBlock.width q g ≤ witness.length := by
+    rw [hWitnessLength]
+    have hAtLeastOne : 1 ≤ rest.length + 1 := by omega
+    have hMul :=
+      Nat.mul_le_mul_left (NTMActionBitBlock.width q g) hAtLeastOne
+    simpa using hMul
+  have hPrefix :
+      witness.take (NTMActionBitBlock.width q g) =
+        flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice) := by
+    dsimp [witness]
+    exact NTM.flattenBitPathCertificate_encodePathCertificate_take_head
+      M choice rest
+  obtain ⟨readStart, readEnd, _, _, _, _, hBufferedBlock, hDecode⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
+      M input witness choice hEnough hPrefix
+  exact ⟨readStart, readEnd, hBufferedBlock, hDecode⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
