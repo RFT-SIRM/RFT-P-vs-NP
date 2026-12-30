@@ -7661,7 +7661,7 @@ theorem flattenNTMActionBitBlock_getElem?_state
       some (block.stateBits i) := by
   simp only [flattenNTMActionBitBlock, Nat.add_one,
     List.getElem?_cons_succ]
-  rw [← List.append_assoc]
+  rw [List.append_assoc]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7680,7 +7680,7 @@ theorem flattenNTMActionBitBlock_getElem?_symbol
       some (block.symbolBits i) := by
   simp only [flattenNTMActionBitBlock, Nat.add_one,
     List.getElem?_cons_succ]
-  rw [← List.append_assoc]
+  rw [List.append_assoc]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7706,7 +7706,7 @@ theorem flattenNTMActionBitBlock_getElem?_move
       some (block.moveBits i) := by
   simp only [flattenNTMActionBitBlock, Nat.add_one,
     List.getElem?_cons_succ]
-  rw [← List.append_assoc]
+  rw [List.append_assoc]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
