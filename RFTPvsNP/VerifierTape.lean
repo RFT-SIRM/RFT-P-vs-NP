@@ -7808,13 +7808,6 @@ theorem VerifierControlState.bufferedBlock_eq_of_flatten
       simp [VerifierControlState.bufferedBlock, hTag, hState,
         hSymbol, hMove]
 
-/--
-The canonical encoded instance reaches .seekDataCursorForWitness after the
-instance bits have been copied to the work track. For a nonempty instance,
-the finite-list theorem is instantiated with tailLength = |input| - 1;
-for an empty instance, .copyInput is already at .prefixEnd and takes the
-direct transition.
--/
 /-- Taking the full left operand of an append returns that operand. -/
 theorem list_take_append_left_eq {α : Type} (left right : List α) :
     (left ++ right).take left.length = left := by
@@ -7867,6 +7860,13 @@ theorem NTM.flattenBitPathCertificate_encodePathCertificate_take_head
     (encodeNTMActionBitBlock q g choice)
     (M.encodePathCertificate rest)
 
+/--
+The canonical encoded instance reaches .seekDataCursorForWitness after the
+instance bits have been copied to the work track. For a nonempty instance,
+the finite-list theorem is instantiated with tailLength = |input| - 1;
+for an empty instance, .copyInput is already at .prefixEnd and takes the
+direct transition.
+-/
 theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
     (M : NTM q g) (input witness : Input) :
     ∃ reached initialized copied afterCopy next,
