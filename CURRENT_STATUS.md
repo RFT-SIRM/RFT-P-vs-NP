@@ -50,7 +50,7 @@ The initial/pre-origin declarations are `VerifierConfiguration.initial_coreMarke
 
 `VerifierConfiguration.decodedFirstAction_executes` composes first-action semantic validity with the canonical first-block decoder. For an accepted canonical certificate beginning with `some action`, it gives an action-check configuration and two successful steps that reach `.returnToWitnessCursor`, with the new simulated state, the written work symbol, the moved unique `workHead` marker and the preserved unique `origin` marker.
 
-`VerifierConfiguration.run_encodedInputWitness_executesFirstAction` joins the whole chain into one bounded run with an explicit step count, from the encoded initial tape to the configuration after the first action. It does not yet record the value of `workHeadNegative`. `AxiomAudit` lists these declarations.
+`VerifierConfiguration.run_encodedInputWitness_executesFirstAction` joins the whole chain into one bounded run with an explicit step count, from the encoded initial tape to the configuration after the first action. `run_encodedInputWitness_returnsAfterFirstAction` extends the run back to the witness cursor, in `.readCertificateBlock` with an empty block accumulator and `workHeadNegative` equal to whether the move was left. `AxiomAudit` lists these declarations.
 
 ## Remaining proof obligations
 
@@ -58,7 +58,7 @@ The first decoded action is now applied by the two local one-tape steps. Stop-sy
 
 The remaining obligations are:
 
-1. Record `workHeadNegative` after the first move and prove the return to the witness cursor.
+1. Prove the block read and action application from an arbitrary replay configuration, so that later blocks can be handled by induction.
 2. Prove the stop-symbol branch against the verifier's terminal-state/no-successor condition, including the accepting and rejecting cases.
 3. Compose the return-to-witness-cursor and subsequent fixed-width read cycles; handle malformed blocks, truncated blocks, empty witness, and empty input explicitly.
 4. Establish the global phase-indexed marker/sign invariant for `workHeadNegative`, including physical ordering of `workHead` and `rawCursor` through origin seeking, work-head movement, and cursor restoration.
@@ -68,4 +68,4 @@ Polynomial-time reductions, SAT, Cook-Levin, machine-model equivalence, and a re
 
 ## Next formal task
 
-Record the head-side bit and return to the witness cursor. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.
+State the replay invariant at `.readCertificateBlock` and prove that one certificate block preserves it. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.

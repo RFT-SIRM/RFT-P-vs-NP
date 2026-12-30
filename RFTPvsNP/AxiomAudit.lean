@@ -205,3 +205,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_chain
 #print axioms RFTPvsNP.VerifierConfiguration.run_one_of_step
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_executesFirstAction
+#print axioms RFTPvsNP.VerifierConfiguration.run_returnToWitnessCursor
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_returnsAfterFirstAction
