@@ -50,15 +50,15 @@ The initial/pre-origin declarations are `VerifierConfiguration.initial_coreMarke
 
 `VerifierConfiguration.decodedFirstAction_executes` composes first-action semantic validity with the canonical first-block decoder. For an accepted canonical certificate beginning with `some action`, it gives an action-check configuration and two successful steps that reach `.returnToWitnessCursor`, with the new simulated state, the written work symbol, the moved unique `workHead` marker and the preserved unique `origin` marker.
 
-The statement is existential in the configurations: it does not yet record that the action-check configuration is reached by a bounded run from the encoded initial tape. It also does not yet record the value of `workHeadNegative`. The local build and `AxiomAudit` report only `propext`, `Classical.choice`, and `Quot.sound` for this theorem.
+`VerifierConfiguration.run_encodedInputWitness_executesFirstAction` joins the whole chain into one bounded run with an explicit step count, from the encoded initial tape to the configuration after the first action. It does not yet record the value of `workHeadNegative`. `AxiomAudit` lists these declarations.
 
 ## Remaining proof obligations
 
-The first decoded action is now applied by the two local one-tape steps. Linking those steps to the bounded run from the initial tape, stop-symbol acceptance, later-block replay, and end-to-end equivalence remain open.
+The first decoded action is now applied by the two local one-tape steps. Stop-symbol acceptance, later-block replay, and end-to-end equivalence remain open.
 
 The remaining obligations are:
 
-1. Extend `decodedFirstAction_executes` to a single bounded run from the canonical encoded initial tape, and record `workHeadNegative` after the move.
+1. Record `workHeadNegative` after the first move and prove the return to the witness cursor.
 2. Prove the stop-symbol branch against the verifier's terminal-state/no-successor condition, including the accepting and rejecting cases.
 3. Compose the return-to-witness-cursor and subsequent fixed-width read cycles; handle malformed blocks, truncated blocks, empty witness, and empty input explicitly.
 4. Establish the global phase-indexed marker/sign invariant for `workHeadNegative`, including physical ordering of `workHead` and `rawCursor` through origin seeking, work-head movement, and cursor restoration.
@@ -68,4 +68,4 @@ Polynomial-time reductions, SAT, Cook-Levin, machine-model equivalence, and a re
 
 ## Next formal task
 
-Join the decoder execution chain and the two action steps into one bounded run. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.
+Record the head-side bit and return to the witness cursor. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.
