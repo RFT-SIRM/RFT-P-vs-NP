@@ -7783,9 +7783,12 @@ theorem VerifierControlState.bufferedBlock_eq_of_flatten
           (fun i : Fin 3 =>
             control.blockBuffer ⟨q + g + i.val + 1, by
               have hi := i.isLt
+              change q + g + i.val + 1 < q + g + 4
               omega⟩) = moveBits := by
         funext i
         have hIndex : q + g + i.val + 1 < NTMActionBitBlock.width q g := by
+          have hi := i.isLt
+          change q + g + i.val + 1 < q + g + 4
           omega
         have hFlat := flattenNTMActionBitBlock_getElem?_move q g
           ⟨tag, stateBits, symbolBits, moveBits⟩ i
