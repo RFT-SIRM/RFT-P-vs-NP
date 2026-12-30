@@ -10085,8 +10085,11 @@ theorem VerifierConfiguration.step_seekWorkHead_movesTowardWorkHead
   have hProgram :
       M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
         some (cfg.control, cfg.tape cfg.head, movement) := by
-    simp [NTM.verifierControlProgram, hPhase, hWorkHeadAbsentCell,
-      movement]
+    by_cases hNegative : cfg.control.workHeadNegative
+    · simp [NTM.verifierControlProgram, hPhase, hWorkHeadAbsentCell,
+        movement, hNegative]
+    · simp [NTM.verifierControlProgram, hPhase, hWorkHeadAbsentCell,
+        movement, hNegative]
   have hStep : cfg.step M = some next := by
     simp only [VerifierConfiguration.step, hProgram]
     apply congrArg some
@@ -10094,12 +10097,18 @@ theorem VerifierConfiguration.step_seekWorkHead_movesTowardWorkHead
     · rfl
     · simp [next, movement]
     · intro position
-      rfl
+      by_cases hPosition : position = cfg.head
+      · subst position
+        simp [next]
+      · simp [next, hPosition]
   refine ⟨next, hStep, ?_, ?_, rfl, rfl, rfl, ?_⟩
-  · simp [next]
+  · exact hPhase
   · simp [next, movement]
   · intro position
-    rfl
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simp [next]
+    · simp [next, hPosition]
 
 /--
 Starting at the origin, the .seekWorkHead scan reaches a unique work-head
