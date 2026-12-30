@@ -7631,13 +7631,6 @@ theorem list_getElem?_append_right_of_ge
             omega
           simpa [List.cons_append, List.length, hOffset] using ih i hRest
 
-/--
-The canonical encoded instance reaches .seekDataCursorForWitness after the
-instance bits have been copied to the work track. For a nonempty instance,
-the finite-list theorem is instantiated with tailLength = |input| - 1;
-for an empty instance, .copyInput is already at .prefixEnd and takes the
-direct transition.
--/
 /-- Read an encoded finite field at one position. -/
 theorem encodeFinBits_getElem?_eq (n : Nat) (bits : Fin n → Bool)
     (index : Nat) (hIndex : index < n) :
@@ -7666,11 +7659,8 @@ theorem flattenNTMActionBitBlock_getElem?_state
     (q g : Nat) (block : NTMActionBitBlock q g) (i : Fin q) :
     (flattenNTMActionBitBlock q g block)[i.val + 1]? =
       some (block.stateBits i) := by
-  change
-    (encodeFinBits q block.stateBits ++
-      (encodeFinBits g block.symbolBits ++
-        encodeFinBits 3 block.moveBits))[i.val]? =
-      some (block.stateBits i)
+  simp only [flattenNTMActionBitBlock, Nat.add_one,
+    List.getElem?_cons_succ]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7687,11 +7677,8 @@ theorem flattenNTMActionBitBlock_getElem?_symbol
     (q g : Nat) (block : NTMActionBitBlock q g) (i : Fin g) :
     (flattenNTMActionBitBlock q g block)[q + i.val + 1]? =
       some (block.symbolBits i) := by
-  change
-    (encodeFinBits q block.stateBits ++
-      (encodeFinBits g block.symbolBits ++
-        encodeFinBits 3 block.moveBits))[q + i.val]? =
-      some (block.symbolBits i)
+  simp only [flattenNTMActionBitBlock, Nat.add_one,
+    List.getElem?_cons_succ]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7715,11 +7702,8 @@ theorem flattenNTMActionBitBlock_getElem?_move
     (q g : Nat) (block : NTMActionBitBlock q g) (i : Fin 3) :
     (flattenNTMActionBitBlock q g block)[q + g + i.val + 1]? =
       some (block.moveBits i) := by
-  change
-    (encodeFinBits q block.stateBits ++
-      (encodeFinBits g block.symbolBits ++
-        encodeFinBits 3 block.moveBits))[q + g + i.val]? =
-      some (block.moveBits i)
+  simp only [flattenNTMActionBitBlock, Nat.add_one,
+    List.getElem?_cons_succ]
   have hStateLength :
       (encodeFinBits q block.stateBits).length = q :=
     encodeFinBits_length q block.stateBits
@@ -7751,34 +7735,72 @@ theorem VerifierControlState.bufferedBlock_eq_of_flatten
       (flattenNTMActionBitBlock q g block)[i]? =
         some (control.blockBuffer ⟨i, hIndex⟩)) :
     control.bufferedBlock = block := by
-  apply NTMActionBitBlock.ext
-  · have hIndex : 0 < NTMActionBitBlock.width q g := by
-      simp [NTMActionBitBlock.width]
-    have hFlat := flattenNTMActionBitBlock_getElem?_tag q g block
-    have hStored := hBuffer 0 hIndex
-    exact (Option.some.inj (hFlat.symm.trans hStored)).symm
-  · funext i
-    have hIndex : i.val + 1 < NTMActionBitBlock.width q g := by
-      simp [NTMActionBitBlock.width]
-      omega
-    have hFlat := flattenNTMActionBitBlock_getElem?_state q g block i
-    have hStored := hBuffer (i.val + 1) hIndex
-    exact (Option.some.inj (hFlat.symm.trans hStored)).symm
-  · funext i
-    have hIndex : q + i.val + 1 < NTMActionBitBlock.width q g := by
-      simp [NTMActionBitBlock.width]
-      omega
-    have hFlat := flattenNTMActionBitBlock_getElem?_symbol q g block i
-    have hStored := hBuffer (q + i.val + 1) hIndex
-    exact (Option.some.inj (hFlat.symm.trans hStored)).symm
-  · funext i
-    have hIndex : q + g + i.val + 1 < NTMActionBitBlock.width q g := by
-      simp [NTMActionBitBlock.width]
-      omega
-    have hFlat := flattenNTMActionBitBlock_getElem?_move q g block i
-    have hStored := hBuffer (q + g + i.val + 1) hIndex
-    exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+  cases block with
+  | mk tag stateBits symbolBits moveBits =>
+      have hZero : 0 < NTMActionBitBlock.width q g := by
+        simp [NTMActionBitBlock.width]
+      have hTag :
+          control.blockBuffer ⟨0, by omega⟩ = tag := by
+        have hFlat := flattenNTMActionBitBlock_getElem?_tag q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩
+        have hStored := hBuffer 0 hZero
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
 
+      have hState :
+          (fun i : Fin q =>
+            control.blockBuffer ⟨i.val + 1, by
+              have hi := i.isLt
+              simp [NTMActionBitBlock.width]
+              omega⟩) = stateBits := by
+        funext i
+        have hIndex : i.val + 1 < NTMActionBitBlock.width q g := by
+          simp [NTMActionBitBlock.width]
+          omega
+        have hFlat := flattenNTMActionBitBlock_getElem?_state q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩ i
+        have hStored := hBuffer (i.val + 1) hIndex
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      have hSymbol :
+          (fun i : Fin g =>
+            control.blockBuffer ⟨q + i.val + 1, by
+              have hi := i.isLt
+              simp [NTMActionBitBlock.width]
+              omega⟩) = symbolBits := by
+        funext i
+        have hIndex : q + i.val + 1 < NTMActionBitBlock.width q g := by
+          simp [NTMActionBitBlock.width]
+          omega
+        have hFlat := flattenNTMActionBitBlock_getElem?_symbol q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩ i
+        have hStored := hBuffer (q + i.val + 1) hIndex
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      have hMove :
+          (fun i : Fin 3 =>
+            control.blockBuffer ⟨q + g + i.val + 1, by
+              have hi := i.isLt
+              simp [NTMActionBitBlock.width]
+              omega⟩) = moveBits := by
+        funext i
+        have hIndex : q + g + i.val + 1 < NTMActionBitBlock.width q g := by
+          simp [NTMActionBitBlock.width]
+          omega
+        have hFlat := flattenNTMActionBitBlock_getElem?_move q g
+          ⟨tag, stateBits, symbolBits, moveBits⟩ i
+        have hStored := hBuffer (q + g + i.val + 1) hIndex
+        exact (Option.some.inj (hFlat.symm.trans hStored)).symm
+
+      simp [VerifierControlState.bufferedBlock, hTag, hState,
+        hSymbol, hMove]
+
+/--
+The canonical encoded instance reaches .seekDataCursorForWitness after the
+instance bits have been copied to the work track. For a nonempty instance,
+the finite-list theorem is instantiated with tailLength = |input| - 1;
+for an empty instance, .copyInput is already at .prefixEnd and takes the
+direct transition.
+-/
 theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
     (M : NTM q g) (input witness : Input) :
     ∃ reached initialized copied afterCopy next,
