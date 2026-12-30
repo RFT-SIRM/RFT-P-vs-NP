@@ -1882,6 +1882,115 @@ the target cell. Under global absence of that marker, the new marker is
 unique; every other marker remains unchanged, and the side bit is reset
 exactly when the target cell carries the origin marker.
 -/
+/--
+One raw witness bit is read and the raw cursor is restored on the next cell.
+The two transitions preserve the raw value at every position and every
+non-raw marker, while carrying the updated block buffer and offset unchanged
+through the restoration step.
+-/
+theorem VerifierConfiguration.run_readCertificateBlock_oneBit
+    (M : NTM q g) (cfg : VerifierConfiguration q g) (bit : Bool)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hRawValue : (cfg.tape cfg.head).rawValue = some bit)
+    (hRawCursorUnique :
+      ∀ position, (cfg.tape position).hasMarker M .rawCursor = true →
+        position = cfg.head)
+    (consumedControl : VerifierControlState q g)
+    (hConsume : cfg.control.consumeBlockBit bit = some consumedControl) :
+    ∃ final,
+      VerifierConfiguration.run M 2 cfg = final ∧
+      final.control.phase =
+        (if consumedControl.blockOffset.val = NTMActionBitBlock.width q g then
+          VerifierPhase.seekOrigin else VerifierPhase.readCertificateBlock) ∧
+      final.control.blockOffset = consumedControl.blockOffset ∧
+      final.control.blockBuffer = consumedControl.blockBuffer ∧
+      final.head = moveHead cfg.head .right ∧
+      final.uniqueMarkerAt M .rawCursor (moveHead cfg.head .right) ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (final.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ i, i < 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  obtain ⟨afterRead, hReadStep, hReadPhase, hReadOffset, hReadBuffer,
+      hReadHead, hRawCursorAbsent, hReadOther, hReadRawValue⟩ :=
+    VerifierConfiguration.step_readCertificateBlock_clearRawCursor
+      M cfg bit hPhase hRawValue hRawCursorUnique consumedControl hConsume
+  obtain ⟨final, hRestoreStep, hRestoreHead, hRestorePhase,
+      hRestoreOffset, hRestoreBuffer, hFinalRawUnique,
+      hRestoreOther, hRestoreRawValue⟩ :=
+    VerifierConfiguration.step_restoreRawCursorAfterRead
+      M afterRead hReadPhase hRawCursorAbsent
+
+  have hFinalPhase :
+      final.control.phase =
+        (if consumedControl.blockOffset.val = NTMActionBitBlock.width q g then
+          VerifierPhase.seekOrigin else VerifierPhase.readCertificateBlock) := by
+    rw [← hReadOffset]
+    exact hRestorePhase
+  have hFinalOffset :
+      final.control.blockOffset = consumedControl.blockOffset :=
+    hRestoreOffset.trans hReadOffset
+  have hFinalBuffer :
+      final.control.blockBuffer = consumedControl.blockBuffer :=
+    hRestoreBuffer.trans hReadBuffer
+  have hFinalHead :
+      final.head = moveHead cfg.head .right := by
+    calc
+      final.head = afterRead.head := hRestoreHead
+      _ = moveHead cfg.head .right := hReadHead
+  have hFinalRawUnique :
+      final.uniqueMarkerAt M .rawCursor (moveHead cfg.head .right) := by
+    rw [← hReadHead]
+    exact hFinalRawUnique
+  have hOtherPreserved :
+      ∀ marker, marker ≠ .rawCursor → ∀ position,
+        (final.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker := by
+    intro marker hMarker position
+    calc
+      (final.tape position).hasMarker M marker =
+          (afterRead.tape position).hasMarker M marker :=
+        hRestoreOther marker hMarker position
+      _ = (cfg.tape position).hasMarker M marker :=
+        hReadOther marker hMarker position
+  have hRawValuePreserved :
+      ∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position
+    calc
+      (final.tape position).rawValue =
+          (afterRead.tape position).rawValue :=
+        hRestoreRawValue position
+      _ = (cfg.tape position).rawValue :=
+        hReadRawValue position
+  have hRunOne :
+      VerifierConfiguration.run M 1 cfg = afterRead := by
+    simp [VerifierConfiguration.run, hReadStep]
+  have hRunTwo :
+      VerifierConfiguration.run M 2 cfg = final := by
+    simp [VerifierConfiguration.run, hReadStep, hRestoreStep]
+  have hSteps :
+      ∀ i, i < 2 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next := by
+    intro i hi
+    cases i with
+    | zero =>
+        exact ⟨afterRead, by
+          simpa [VerifierConfiguration.run] using hReadStep⟩
+    | succ i =>
+        have hIndex : i = 0 := by omega
+        subst i
+        exact ⟨final, by
+          rw [hRunOne]
+          exact hRestoreStep⟩
+  exact ⟨final, hRunTwo, hFinalPhase, hFinalOffset, hFinalBuffer,
+    hFinalHead, hFinalRawUnique, hOtherPreserved,
+    hRawValuePreserved, hSteps⟩
+
 theorem VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
     (M : NTM q g) (cfg : VerifierConfiguration q g)
     (hPhase : cfg.control.phase = .advanceWorkHead)
