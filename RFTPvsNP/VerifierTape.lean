@@ -10052,6 +10052,56 @@ theorem VerifierConfiguration.step_seekWorkHead_reaches_checkCertificateAction
     rfl
 
 /--
+When the control head is not at the unique work-head marker,
+.seekWorkHead advances exactly one cell in the direction selected by the
+work-head side bit. It leaves the tape and the remaining finite control
+registers unchanged.
+-/
+theorem VerifierConfiguration.step_seekWorkHead_movesTowardWorkHead
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .seekWorkHead)
+    (hWorkHeadAbsent :
+      (cfg.tape cfg.head).hasMarker M .workHead = false) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control.phase = .seekWorkHead ∧
+      next.head =
+        moveHead cfg.head
+          (if cfg.control.workHeadNegative then .left else .right) ∧
+      next.control.blockBuffer = cfg.control.blockBuffer ∧
+      next.control.simulatedState = cfg.control.simulatedState ∧
+      next.control.workHeadNegative = cfg.control.workHeadNegative ∧
+      (∀ position, next.tape position = cfg.tape position) := by
+  let movement :=
+    if cfg.control.workHeadNegative then Move.left else Move.right
+  let next : VerifierConfiguration q g :=
+    { control := cfg.control
+      head := moveHead cfg.head movement
+      tape := cfg.tape }
+  have hWorkHeadAbsentCell :
+      ((cfg.tape cfg.head).toCell M).hasMarker .workHead = false := by
+    simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      hWorkHeadAbsent
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (cfg.control, cfg.tape cfg.head, movement) := by
+    simp [NTM.verifierControlProgram, hPhase, hWorkHeadAbsentCell,
+      movement]
+  have hStep : cfg.step M = some next := by
+    simp only [VerifierConfiguration.step, hProgram]
+    apply congrArg some
+    apply VerifierConfiguration.ext
+    · rfl
+    · simp [next, movement]
+    · intro position
+      rfl
+  refine ⟨next, hStep, ?_, ?_, rfl, rfl, rfl, ?_⟩
+  · simp [next]
+  · simp [next, movement]
+  · intro position
+    rfl
+
+/--
 From a .seekOrigin configuration, a unique origin marker at a fixed distance
 to the left is reached after exactly distance + 1 transitions. Every
 intermediate transition exists, and the scan changes neither the tape nor the
