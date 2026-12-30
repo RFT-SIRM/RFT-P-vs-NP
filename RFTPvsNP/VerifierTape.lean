@@ -8348,7 +8348,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
   have hBitsNonempty : bits.isEmpty = false := by
     cases bits with
     | nil =>
-        simp at hLengthPositive
+        simp only [List.length] at hLengthPositive
+        omega
     | cons bit tail =>
         rfl
 
