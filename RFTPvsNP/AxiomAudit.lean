@@ -185,5 +185,6 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.acceptingPath_iff_verifyBitPathCertificate
 #print axioms RFTPvsNP.NTMDecidesWithin.acceptingBitCertificate_iff
 #print axioms RFTPvsNP.NTMDecidesWithin.exists_polynomial_verified_bit_witness
+#print axioms RFTPvsNP.CanonicalFirstBlockDecode
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
