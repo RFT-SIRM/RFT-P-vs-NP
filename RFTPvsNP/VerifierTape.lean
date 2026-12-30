@@ -11176,10 +11176,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
 
   have hFirstHeadPosition :
       firstRead.head = readBase + (firstBlock.length : Int) := by
-    rw [hFirstReadHead, hFirstBlockLength]
-    dsimp [readBase]
-    push_cast
-    omega
+    calc
+      firstRead.head =
+          ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) :=
+        hFirstReadHead
+      _ = readBase + (firstBlock.length : Int) := by
+        rw [hFirstBlockLength]
+        dsimp [readBase]
+        push_cast
 
   have hFullRawWitness :
       ∀ i, i < (firstBlock ++ secondBlock ++ suffix).length →
@@ -11208,7 +11212,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
 
   have hStoredBuffer :
       ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
-        consumedControl.blockBuffer ⟨i, hIndex⟩ = secondBlock[i]? := by
+        some (consumedControl.blockBuffer ⟨i, hIndex⟩) = secondBlock[i]? := by
     intro i hIndex
     have hStored :=
       VerifierControlState.consumeBlockBits_stores
