@@ -7088,7 +7088,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
     | cons bit tail ih =>
         have hIndex : tail.length + 1 + i = tail.length + i + 1 := by
           omega
-        simpa [List.cons_append, List.length, hIndex] using ih i
+        simpa [List.cons_append, List.length, hIndex] using ih
 
   by_cases hInputEmpty : input.length = 0
   · have hAfterCopyRun :
@@ -7117,13 +7117,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
               M.encodeBit bit := by
       intro i hi
       omega
+    have hInputNil : input = [] := by
+      cases input with
+      | nil => rfl
+      | cons bit tail => simp at hInputEmpty
     have hWitnessRaw :
         ∀ i, i < witness.length →
           (copied.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
             witness[i]? := by
       intro i hi
       have hRaw := hRawSuffixCopied i (by simpa [hInputEmpty] using hi)
-      simpa [hInputEmpty] using hRaw
+      simpa [hInputEmpty, hInputNil] using hRaw
     have hEndAtPosition :
         (copied.tape (input.length : Int)).hasMarker M .prefixEnd = true := by
       simpa [VerifierConfiguration.markerAt] using hPrefixEndUnique.1
