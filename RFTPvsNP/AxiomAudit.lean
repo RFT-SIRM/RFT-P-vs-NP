@@ -201,3 +201,9 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_firstAction_valid
 #print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_firstAction_valid
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateAction
+#print axioms RFTPvsNP.NTM.certificateStep_none_valid
+#print axioms RFTPvsNP.NTM.replayPathCertificate_cons_none_valid
+#print axioms RFTPvsNP.NTM.verifyPathCertificate_firstStop_valid
+#print axioms RFTPvsNP.NTM.verifyEncodedInputWitness_firstStop_valid
+#print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificateStop
