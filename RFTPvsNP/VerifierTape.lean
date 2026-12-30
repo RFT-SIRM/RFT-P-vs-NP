@@ -1363,6 +1363,41 @@ theorem VerifierConfiguration.step_preserves_initialBlockAccumulator
       exact hFields
 
 /--
+A successful structured machine step cannot return to an input-preparation
+phase once the first certificate-read phase has been reached.
+-/
+theorem VerifierConfiguration.step_afterFirstCertificateRead_neverBefore
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hAfter :
+      ¬ VerifierPhase.beforeFirstCertificateRead cfg.control.phase)
+    (hStep : cfg.step M = some next) :
+    ¬ VerifierPhase.beforeFirstCertificateRead next.control.phase := by
+  cases hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none =>
+      simp [VerifierConfiguration.step, hProgram] at hStep
+  | some action =>
+      rcases action with ⟨nextControl, writtenSymbol, movement⟩
+      have hProgramExact :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (nextControl, writtenSymbol, movement) := hProgram
+      have hNotBefore :=
+        M.verifierControlProgram_afterFirstCertificateRead_neverBefore
+          cfg.control (cfg.tape cfg.head) nextControl writtenSymbol movement
+          hAfter hProgramExact
+      have hConfig :
+          ({ control := nextControl
+             head := moveHead cfg.head movement
+             tape := fun position =>
+               if position = cfg.head then writtenSymbol else cfg.tape position } :
+              VerifierConfiguration q g) = next := by
+        apply Option.some.inj
+        simpa [VerifierConfiguration.step, hProgramExact] using hStep
+      have hControl := congrArg VerifierConfiguration.control hConfig
+      rw [← hControl]
+      exact hNotBefore
+
+/--
 The three core physical markers have unique tape positions. The witness
 cursor must remain strictly to the right of the simulated work-head marker.
 This is the stable-layout invariant used while the control head scans
@@ -3309,6 +3344,75 @@ theorem VerifierConfiguration.run_preserves_initialBlockAccumulator
         simpa using hRunIndex steps
       rw [hRun]
       exact ih next hNextPristine hTailPhases hTailSteps
+
+/--
+If a bounded run has a successful transition at every intermediate index and
+ends in a phase strictly before the first certificate read, then every
+configuration in that run was also before the first certificate read.
+Once the control has entered the post-read phases, no successful transition
+can return to an input-preparation phase.
+-/
+theorem VerifierConfiguration.run_beforeFirstCertificateRead_of_final
+    (M : NTM q g) (steps : Nat) (cfg : VerifierConfiguration q g)
+    (hSteps : ∀ i, i < steps →
+      ∃ next,
+        (VerifierConfiguration.run M i cfg).step M = some next)
+    (hFinal :
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M steps cfg).control.phase) :
+    ∀ i, i ≤ steps →
+      VerifierPhase.beforeFirstCertificateRead
+        (VerifierConfiguration.run M i cfg).control.phase := by
+  induction steps generalizing cfg with
+  | zero =>
+      intro i hi
+      have hIndex : i = 0 := by omega
+      subst i
+      simpa [VerifierConfiguration.run] using hFinal
+  | succ steps ih =>
+      obtain ⟨next, hFirst⟩ := hSteps 0 (by omega)
+      have hFirstStep : cfg.step M = some next := by
+        simpa [VerifierConfiguration.run] using hFirst
+      have hTailSteps : ∀ i, i < steps →
+          ∃ later,
+            (VerifierConfiguration.run M i next).step M = some later := by
+        intro i hi
+        obtain ⟨later, hLater⟩ := hSteps (i + 1) (by omega)
+        have hRun :
+            VerifierConfiguration.run M (i + 1) cfg =
+              VerifierConfiguration.run M i next := by
+          simp [VerifierConfiguration.run, hFirstStep]
+        rw [hRun] at hLater
+        exact ⟨later, hLater⟩
+      have hRunTail :
+          VerifierConfiguration.run M (Nat.succ steps) cfg =
+            VerifierConfiguration.run M steps next := by
+        simp [VerifierConfiguration.run, hFirstStep]
+      have hFinalTail :
+          VerifierPhase.beforeFirstCertificateRead
+            (VerifierConfiguration.run M steps next).control.phase := by
+        rw [← hRunTail]
+        exact hFinal
+      have hTail := ih next hTailSteps hFinalTail
+      have hNextBefore := hTail 0 (by omega)
+      have hCfgBefore :
+          VerifierPhase.beforeFirstCertificateRead cfg.control.phase := by
+        by_contra hNot
+        have hAfterStep :=
+          VerifierConfiguration.step_afterFirstCertificateRead_neverBefore
+            M cfg next hNot hFirstStep
+        exact hAfterStep hNextBefore
+      intro i hi
+      cases i with
+      | zero =>
+          exact hCfgBefore
+      | succ i =>
+          have hRun :
+              VerifierConfiguration.run M (i + 1) cfg =
+                VerifierConfiguration.run M i next := by
+            simp [VerifierConfiguration.run, hFirstStep]
+          rw [hRun]
+          exact hTail i (by omega)
 
 /--
 One raw witness bit is read and the raw cursor is restored on the next cell.
