@@ -8561,6 +8561,11 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
       final.control.blockBuffer = consumedControl.blockBuffer ∧
       final.head = cfg.head + (NTMActionBitBlock.width q g : Int) ∧
       final.uniqueMarkerAt M .rawCursor final.head ∧
+      final.control.simulatedState = cfg.control.simulatedState ∧
+      final.control.workHeadNegative = cfg.control.workHeadNegative ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (final.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) ∧
       (∀ position,
         (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
       (∀ i, i < 2 * bits.length →
@@ -8647,7 +8652,7 @@ theorem VerifierConfiguration.run_readNextCertificateBlock_fromRawWitnessSuffix
     simpa [hBitsLength] using hFinalRawCursor
   exact ⟨consumedControl, final, hConsume, hRun, hFinalPhase',
     hFinalOffset', hFinalBuffer, hFinalHead', hFinalRawCursor',
-    hFinalRawValue, hAllSteps⟩
+    hFinalState, hFinalSide, hFinalMarkers, hFinalRawValue, hAllSteps⟩
 
 /-- Read an encoded finite field at one position. -/
 theorem encodeFinBits_getElem?_eq (n : Nat) (bits : Fin n → Bool)
