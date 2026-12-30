@@ -2616,7 +2616,16 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
     simp [NTM.verifierControlProgram, hPhase, hDecoded, hStopValid,
       nextControl, reset, VerifierControlState.resetBlock]
   have hStep : cfg.step M = some next := by
-    simp [VerifierConfiguration.step, hProgram, next, moveHead]
+    simp only [VerifierConfiguration.step, hProgram]
+    apply congrArg some
+    apply VerifierConfiguration.ext
+    · rfl
+    · simp [next, moveHead]
+    · funext position
+      by_cases hPosition : position = cfg.head
+      · subst position
+        simp [next]
+      · simp [next, hPosition]
   refine ⟨next, hStep, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · intro position
     by_cases hPosition : position = cfg.head
