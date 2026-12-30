@@ -6582,6 +6582,181 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hEndStep, hSeekPhase, hFinalHead, hNextTape⟩
 
 /--
+For the canonical encoded input/witness string, after copying the instance
+prefix the verifier scans exactly |input| cells to the unique dataCursor.
+Because rawCursor is absent throughout that scan, the terminal transition
+creates the unique rawCursor at the first witness cell and enters
+.readCertificateBlock. The dataCursor is removed globally.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
+    (M : NTM q g) (input witness : Input) :
+    ∃ reached initialized copied afterCopy next final,
+      VerifierConfiguration.run M
+        (2 * (encodeInputWitness input witness).length +
+          input.length + 2)
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = reached ∧
+      reached.step M = some initialized ∧
+      initialized.control.phase = .returnToPrefixCursor ∧
+      VerifierConfiguration.run M (input.length + 1) initialized = copied ∧
+      copied.control.phase = .copyInput ∧
+      copied.head = 0 ∧
+      copied.uniqueMarkerAt M .prefixCursor 0 ∧
+      copied.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      copied.uniqueMarkerAt M .dataCursor ((input.length : Int) + 1) ∧
+      (∀ position,
+        (copied.tape position).hasMarker M .rawCursor = false) ∧
+      VerifierConfiguration.run M
+        (input.length * (2 * (input.length - 1) + 7)) copied = afterCopy ∧
+      afterCopy.control.phase = .copyInput ∧
+      afterCopy.head = (input.length : Int) ∧
+      afterCopy.uniqueMarkerAt M .prefixCursor (input.length : Int) ∧
+      afterCopy.uniqueMarkerAt M .prefixEnd (input.length : Int) ∧
+      afterCopy.uniqueMarkerAt M .dataCursor
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      (∀ position,
+        (afterCopy.tape position).hasMarker M .rawCursor = false) ∧
+      afterCopy.step M = some next ∧
+      next.control.phase = .seekDataCursorForWitness ∧
+      next.head = ((input.length + 1 : Nat) : Int) ∧
+      (∀ position, next.tape position = afterCopy.tape position) ∧
+      VerifierConfiguration.run M (input.length + 1) next = final ∧
+      final.control.phase = .readCertificateBlock ∧
+      final.head = ((2 * input.length + 1 : Nat) : Int) ∧
+      final.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 : Nat) : Int) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .dataCursor = false) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .origin =
+          (afterCopy.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .workHead =
+          (afterCopy.tape position).hasMarker M .workHead) ∧
+      (∀ i, i < input.length + 1 →
+        ∃ later,
+          (VerifierConfiguration.run M i next).step M = some later) := by
+  obtain ⟨reached, initialized, copied, afterCopy, next,
+      hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
+      hCopiedDataUnique, hCopiedRawCursorAbsent,
+      hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+      hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
+      hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
+      M input witness
+
+  let start : Int := ((input.length + 1 : Nat) : Int)
+  have hStartHead : next.head = start := by
+    simpa [start] using hSeekHead
+  have hFinalDataPosition :
+      start + (input.length : Int) =
+        ((2 * input.length + 1 : Nat) : Int) := by
+    dsimp [start]
+    push_cast
+    omega
+
+  have hNextDataUnique :
+      next.uniqueMarkerAt M .dataCursor
+        (start + (input.length : Int)) := by
+    rcases hAfterDataUnique with ⟨hDataAt, hDataUnique⟩
+    unfold VerifierConfiguration.uniqueMarkerAt
+      VerifierConfiguration.markerAt
+    constructor
+    · rw [hNextTape (start + (input.length : Int))]
+      rw [hFinalDataPosition]
+      exact hDataAt
+    · intro position hMarker
+      have hAfterMarker :
+          (afterCopy.tape position).hasMarker M .dataCursor = true := by
+        rw [← hNextTape position]
+        exact hMarker
+      have hPosition := hDataUnique position (by
+        simpa [VerifierConfiguration.markerAt] using hAfterMarker)
+      calc
+        position = ((2 * input.length + 1 : Nat) : Int) := hPosition
+        _ = start + (input.length : Int) := hFinalDataPosition.symm
+
+  have hNoDataCursor :
+      ∀ i, i < input.length →
+        (next.tape (start + (i : Int))).hasMarker M .dataCursor = false := by
+    intro i hi
+    by_cases hMarker :
+        (next.tape (start + (i : Int))).hasMarker M .dataCursor = true
+    · have hAfterMarker :
+          (afterCopy.tape (start + (i : Int))).hasMarker
+            M .dataCursor = true := by
+        rw [← hNextTape (start + (i : Int))]
+        exact hMarker
+      have hPosition := hNextDataUnique.2 (start + (i : Int)) (by
+        simpa [VerifierConfiguration.markerAt] using hMarker)
+      omega
+    · cases hActual :
+        (next.tape (start + (i : Int))).hasMarker M .dataCursor with
+      | false => rfl
+      | true => exact False.elim (hMarker hActual)
+
+  have hNextRawCursorAbsent :
+      ∀ position, (next.tape position).hasMarker M .rawCursor = false := by
+    intro position
+    rw [hNextTape position]
+    exact hAfterRawCursorAbsent position
+
+  obtain ⟨final, hScanRun, hFinalPhase, hScanHead,
+      hFinalRawUnique, hFinalDataGone, hScanOriginPreserved,
+      hScanWorkHeadPreserved, hScanSteps⟩ :=
+    VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertificateBlock
+      M next start input.length hSeekPhase hStartHead
+      hNextDataUnique hNoDataCursor hNextRawCursorAbsent
+
+  have hFinalHead :
+      final.head = ((2 * input.length + 1 : Nat) : Int) := by
+    calc
+      final.head = start + (input.length : Int) := hScanHead
+      _ = ((2 * input.length + 1 : Nat) : Int) := hFinalDataPosition
+
+  have hFinalRawCursorUnique :
+      final.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 : Nat) : Int) := by
+    rw [← hFinalDataPosition]
+    exact hFinalRawUnique
+
+  have hFinalOriginPreserved :
+      ∀ position,
+        (final.tape position).hasMarker M .origin =
+          (afterCopy.tape position).hasMarker M .origin := by
+    intro position
+    calc
+      (final.tape position).hasMarker M .origin =
+          (next.tape position).hasMarker M .origin :=
+        hScanOriginPreserved position
+      _ = (afterCopy.tape position).hasMarker M .origin := by
+        rw [hNextTape position]
+
+  have hFinalWorkHeadPreserved :
+      ∀ position,
+        (final.tape position).hasMarker M .workHead =
+          (afterCopy.tape position).hasMarker M .workHead := by
+    intro position
+    calc
+      (final.tape position).hasMarker M .workHead =
+          (next.tape position).hasMarker M .workHead :=
+        hScanWorkHeadPreserved position
+      _ = (afterCopy.tape position).hasMarker M .workHead := by
+        rw [hNextTape position]
+
+  exact ⟨reached, initialized, copied, afterCopy, next, final,
+    hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+    hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
+    hCopiedDataUnique, hCopiedRawCursorAbsent,
+    hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+    hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
+    hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
+    hScanRun, hFinalPhase, hFinalHead, hFinalRawCursorUnique,
+    hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
+    hScanSteps⟩
+
+/--
 Decoding commutes with every bounded execution of the compiled DTM.
 This isolates the remaining correctness obligation to the structured
 finite-control program itself.
