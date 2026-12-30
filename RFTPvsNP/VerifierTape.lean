@@ -2619,7 +2619,10 @@ theorem VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
     simp [VerifierConfiguration.step, hProgram, next, moveHead]
   refine ⟨next, hStep, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · intro position
-    rfl
+    by_cases hPosition : position = cfg.head
+    · subst position
+      simp [next]
+    · simp [next, hPosition]
   · simp [next, nextControl, reset, VerifierControlState.resetBlock]
   · simp [next, nextControl, reset, VerifierControlState.resetBlock]
   · intro bit
