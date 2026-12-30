@@ -8363,10 +8363,15 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
   have hLengthPositive : 0 < bits.length := by
     rw [hBitsLength]
     exact hWidthPositive
+  have hBitsNeNil : bits ≠ [] := by
+    intro hNil
+    have hLengthZero : bits.length = 0 := by
+      simp [hNil]
+    omega
   have hBitsNonempty : bits.isEmpty = false := by
     cases bits with
     | nil =>
-        omega
+        exact False.elim (hBitsNeNil rfl)
     | cons bit tail =>
         rfl
 
