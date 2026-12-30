@@ -10447,6 +10447,292 @@ theorem VerifierConfiguration.run_encodedInputWitness_returnsAfterFirstAction
     rfl, hDistance, hState, hNegative, hOffset, hBuffer, hWork,
     hWorkHead', hOrigin, hRaw'⟩
 
+/--
+The work-head scan moves right one cell at a time until the first cell carrying
+`workHead`, then enters `.checkCertificateAction` without changing the tape.
+-/
+theorem VerifierConfiguration.run_seekWorkHead_right
+    (M : NTM q g) (distance : Nat) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .seekWorkHead)
+    (hSide : cfg.control.workHeadNegative = false)
+    (hTarget :
+      (cfg.tape (cfg.head + (distance : Int))).hasMarker M .workHead = true)
+    (hBefore : ∀ i : Nat, i < distance →
+      (cfg.tape (cfg.head + (i : Int))).hasMarker M .workHead = false) :
+    VerifierConfiguration.run M (distance + 1) cfg =
+      { control := { cfg.control with phase := .checkCertificateAction }
+        head := cfg.head + (distance : Int)
+        tape := cfg.tape } := by
+  induction distance generalizing cfg with
+  | zero =>
+      have hMarker :
+          ((cfg.tape cfg.head).toCell M).hasMarker .workHead = true := by
+        simpa [VerifierTapeSymbol.hasMarker] using hTarget
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some ({ cfg.control with phase := .checkCertificateAction },
+              cfg.tape cfg.head, .stay) := by
+        simp [NTM.verifierControlProgram, hPhase, hMarker]
+      have hSame :
+          (fun position => if position = cfg.head then cfg.tape cfg.head
+            else cfg.tape position) = cfg.tape := by
+        funext position
+        by_cases h : position = cfg.head <;> simp [h]
+      have hStep : cfg.step M = some
+          { control := { cfg.control with phase := .checkCertificateAction }
+            head := cfg.head
+            tape := cfg.tape } := by
+        unfold VerifierConfiguration.step
+        rw [hProgram]
+        simp only [moveHead, hSame]
+      simpa using VerifierConfiguration.run_one_of_step M hStep
+  | succ n ih =>
+      have hMarker :
+          ((cfg.tape cfg.head).toCell M).hasMarker .workHead = false := by
+        simpa [VerifierTapeSymbol.hasMarker] using hBefore 0 (by omega)
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (cfg.control, cfg.tape cfg.head, .right) := by
+        simp [NTM.verifierControlProgram, hPhase, hMarker, hSide]
+      have hSame :
+          (fun position => if position = cfg.head then cfg.tape cfg.head
+            else cfg.tape position) = cfg.tape := by
+        funext position
+        by_cases h : position = cfg.head <;> simp [h]
+      obtain ⟨next, hNext⟩ : ∃ next : VerifierConfiguration q g,
+          next =
+            { control := cfg.control
+              head := cfg.head + 1
+              tape := cfg.tape } := ⟨_, rfl⟩
+      have hNextControl : next.control = cfg.control := by rw [hNext]
+      have hNextHead : next.head = cfg.head + 1 := by rw [hNext]
+      have hNextTape : next.tape = cfg.tape := by rw [hNext]
+      have hStep : cfg.step M = some next := by
+        unfold VerifierConfiguration.step
+        rw [hProgram, hNext]
+        simp only [moveHead, hSame]
+      have hHead : next.head + (n : Int) =
+          cfg.head + ((n + 1 : Nat) : Int) := by
+        rw [hNextHead]
+        omega
+      have hRest := ih next
+        (by rw [hNextControl]; exact hPhase)
+        (by rw [hNextControl]; exact hSide)
+        (by rw [hNextTape, hHead]; exact hTarget)
+        (fun i hi => by
+          have hShift : next.head + (i : Int) =
+              cfg.head + ((i + 1 : Nat) : Int) := by
+            rw [hNextHead]
+            omega
+          rw [hNextTape, hShift]
+          exact hBefore (i + 1) (by omega))
+      have hChain :=
+        VerifierConfiguration.run_chain M
+          (VerifierConfiguration.run_one_of_step M hStep) hRest
+      rw [Nat.add_comm (n + 1) 1, hChain, hNextControl, hNextTape, hHead]
+
+/--
+The work-head scan moves left one cell at a time until the first cell carrying
+`workHead`, then enters `.checkCertificateAction` without changing the tape.
+-/
+theorem VerifierConfiguration.run_seekWorkHead_left
+    (M : NTM q g) (distance : Nat) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .seekWorkHead)
+    (hSide : cfg.control.workHeadNegative = true)
+    (hTarget :
+      (cfg.tape (cfg.head - (distance : Int))).hasMarker M .workHead = true)
+    (hBefore : ∀ i : Nat, i < distance →
+      (cfg.tape (cfg.head - (i : Int))).hasMarker M .workHead = false) :
+    VerifierConfiguration.run M (distance + 1) cfg =
+      { control := { cfg.control with phase := .checkCertificateAction }
+        head := cfg.head - (distance : Int)
+        tape := cfg.tape } := by
+  induction distance generalizing cfg with
+  | zero =>
+      have hMarker :
+          ((cfg.tape cfg.head).toCell M).hasMarker .workHead = true := by
+        simpa [VerifierTapeSymbol.hasMarker] using hTarget
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some ({ cfg.control with phase := .checkCertificateAction },
+              cfg.tape cfg.head, .stay) := by
+        simp [NTM.verifierControlProgram, hPhase, hMarker]
+      have hSame :
+          (fun position => if position = cfg.head then cfg.tape cfg.head
+            else cfg.tape position) = cfg.tape := by
+        funext position
+        by_cases h : position = cfg.head <;> simp [h]
+      have hStep : cfg.step M = some
+          { control := { cfg.control with phase := .checkCertificateAction }
+            head := cfg.head
+            tape := cfg.tape } := by
+        unfold VerifierConfiguration.step
+        rw [hProgram]
+        simp only [moveHead, hSame]
+      simpa using VerifierConfiguration.run_one_of_step M hStep
+  | succ n ih =>
+      have hMarker :
+          ((cfg.tape cfg.head).toCell M).hasMarker .workHead = false := by
+        simpa [VerifierTapeSymbol.hasMarker] using hBefore 0 (by omega)
+      have hProgram :
+          M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+            some (cfg.control, cfg.tape cfg.head, .left) := by
+        simp [NTM.verifierControlProgram, hPhase, hMarker, hSide]
+      have hSame :
+          (fun position => if position = cfg.head then cfg.tape cfg.head
+            else cfg.tape position) = cfg.tape := by
+        funext position
+        by_cases h : position = cfg.head <;> simp [h]
+      obtain ⟨next, hNext⟩ : ∃ next : VerifierConfiguration q g,
+          next =
+            { control := cfg.control
+              head := cfg.head - 1
+              tape := cfg.tape } := ⟨_, rfl⟩
+      have hNextControl : next.control = cfg.control := by rw [hNext]
+      have hNextHead : next.head = cfg.head - 1 := by rw [hNext]
+      have hNextTape : next.tape = cfg.tape := by rw [hNext]
+      have hStep : cfg.step M = some next := by
+        unfold VerifierConfiguration.step
+        rw [hProgram, hNext]
+        simp only [moveHead, hSame]
+      have hHead : next.head - (n : Int) =
+          cfg.head - ((n + 1 : Nat) : Int) := by
+        rw [hNextHead]
+        omega
+      have hRest := ih next
+        (by rw [hNextControl]; exact hPhase)
+        (by rw [hNextControl]; exact hSide)
+        (by rw [hNextTape, hHead]; exact hTarget)
+        (fun i hi => by
+          have hShift : next.head - (i : Int) =
+              cfg.head - ((i + 1 : Nat) : Int) := by
+            rw [hNextHead]
+            omega
+          rw [hNextTape, hShift]
+          exact hBefore (i + 1) (by omega))
+      have hChain :=
+        VerifierConfiguration.run_chain M
+          (VerifierConfiguration.run_one_of_step M hStep) hRest
+      rw [Nat.add_comm (n + 1) 1, hChain, hNextControl, hNextTape, hHead]
+
+/--
+From the origin scan, the work-head scan reaches an arbitrary position on
+either side of the origin. The side bit selects the direction, and the
+uniqueness of the `workHead` marker supplies the absence of the marker on
+every skipped cell. The tape is unchanged throughout.
+-/
+theorem VerifierConfiguration.run_seekOriginAndWorkHead_reaches_checkCertificateAction
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (distance workDistance : Nat) (workPosition : Int)
+    (hPhase : cfg.control.phase = .seekOrigin)
+    (hHead : cfg.head = start)
+    (hOrigin : cfg.uniqueMarkerAt M .origin (start - (distance : Int)))
+    (hWorkHead : cfg.uniqueMarkerAt M .workHead workPosition)
+    (hSide :
+      (cfg.control.workHeadNegative = true ∧
+        workPosition = start - (distance : Int) - (workDistance : Int)) ∨
+      (cfg.control.workHeadNegative = false ∧
+        workPosition = start - (distance : Int) + (workDistance : Int))) :
+    ∃ final,
+      VerifierConfiguration.run M
+        ((distance + 1) + (workDistance + 1)) cfg = final ∧
+      final.control.phase = .checkCertificateAction ∧
+      final.head = workPosition ∧
+      final.uniqueMarkerAt M .origin (start - (distance : Int)) ∧
+      final.uniqueMarkerAt M .workHead workPosition ∧
+      final.control.simulatedState = cfg.control.simulatedState ∧
+      final.control.blockBuffer = cfg.control.blockBuffer ∧
+      final.control.workHeadNegative = cfg.control.workHeadNegative ∧
+      (∀ position, final.tape position = cfg.tape position) := by
+  obtain ⟨atOrigin, hOriginRun, hWorkPhase, hOriginHead, _,
+      hSimulatedState, hBuffer, hNegative, hOriginTape, _⟩ :=
+    VerifierConfiguration.run_seekOrigin_reaches_seekWorkHead
+      M cfg start distance hPhase hHead hOrigin
+  have hWorkHeadAtOrigin :
+      atOrigin.uniqueMarkerAt M .workHead workPosition :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := cfg) (after := atOrigin)
+      .workHead workPosition hOriginTape hWorkHead
+  have hAtMarker :
+      (atOrigin.tape workPosition).hasMarker M .workHead = true :=
+    hWorkHeadAtOrigin.1
+  have hUnique : ∀ position,
+      (atOrigin.tape position).hasMarker M .workHead = true →
+        position = workPosition :=
+    fun position h => hWorkHeadAtOrigin.2 position h
+  have hScan : ∃ S : VerifierConfiguration q g,
+      VerifierConfiguration.run M (workDistance + 1) atOrigin = S ∧
+      S.control = { atOrigin.control with phase := .checkCertificateAction } ∧
+      S.head = workPosition ∧ S.tape = atOrigin.tape := by
+    rcases hSide with ⟨hNeg, hPos⟩ | ⟨hNeg, hPos⟩
+    · have hNegAt : atOrigin.control.workHeadNegative = true :=
+        hNegative.trans hNeg
+      have hTarget :
+          (atOrigin.tape (atOrigin.head - (workDistance : Int))).hasMarker M
+            .workHead = true := by
+        have hEq : atOrigin.head - (workDistance : Int) = workPosition := by
+          omega
+        rw [hEq]
+        exact hAtMarker
+      have hBefore : ∀ i : Nat, i < workDistance →
+          (atOrigin.tape (atOrigin.head - (i : Int))).hasMarker M
+            .workHead = false := by
+        intro i hi
+        cases h : (atOrigin.tape (atOrigin.head - (i : Int))).hasMarker M
+            .workHead with
+        | false => rfl
+        | true =>
+            have hPosition := hUnique _ h
+            omega
+      exact ⟨_,
+        VerifierConfiguration.run_seekWorkHead_left M workDistance atOrigin
+          hWorkPhase hNegAt hTarget hBefore,
+        rfl, by show atOrigin.head - (workDistance : Int) = workPosition; omega,
+        rfl⟩
+    · have hNegAt : atOrigin.control.workHeadNegative = false :=
+        hNegative.trans hNeg
+      have hTarget :
+          (atOrigin.tape (atOrigin.head + (workDistance : Int))).hasMarker M
+            .workHead = true := by
+        have hEq : atOrigin.head + (workDistance : Int) = workPosition := by
+          omega
+        rw [hEq]
+        exact hAtMarker
+      have hBefore : ∀ i : Nat, i < workDistance →
+          (atOrigin.tape (atOrigin.head + (i : Int))).hasMarker M
+            .workHead = false := by
+        intro i hi
+        cases h : (atOrigin.tape (atOrigin.head + (i : Int))).hasMarker M
+            .workHead with
+        | false => rfl
+        | true =>
+            have hPosition := hUnique _ h
+            omega
+      exact ⟨_,
+        VerifierConfiguration.run_seekWorkHead_right M workDistance atOrigin
+          hWorkPhase hNegAt hTarget hBefore,
+        rfl, by show atOrigin.head + (workDistance : Int) = workPosition; omega,
+        rfl⟩
+  obtain ⟨S, hSRun, hSControl, hSHead, hSTape⟩ := hScan
+  have hFinalTape : ∀ position, S.tape position = cfg.tape position := by
+    intro position
+    rw [hSTape, hOriginTape]
+  refine ⟨S, VerifierConfiguration.run_chain M hOriginRun hSRun, ?_, hSHead,
+    ?_, ?_, ?_, ?_, ?_, hFinalTape⟩
+  · rw [hSControl]
+  · exact VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := cfg) (after := S)
+      .origin (start - (distance : Int)) hFinalTape hOrigin
+  · exact VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := cfg) (after := S)
+      .workHead workPosition hFinalTape hWorkHead
+  · rw [hSControl]
+    exact hSimulatedState
+  · rw [hSControl]
+    exact hBuffer
+  · rw [hSControl]
+    exact hNegative
+
 end RFTPvsNP
 
 

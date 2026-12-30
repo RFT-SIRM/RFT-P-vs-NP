@@ -207,3 +207,6 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_executesFirstAction
 #print axioms RFTPvsNP.VerifierConfiguration.run_returnToWitnessCursor
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_returnsAfterFirstAction
+#print axioms RFTPvsNP.VerifierConfiguration.run_seekWorkHead_right
+#print axioms RFTPvsNP.VerifierConfiguration.run_seekWorkHead_left
+#print axioms RFTPvsNP.VerifierConfiguration.run_seekOriginAndWorkHead_reaches_checkCertificateAction

@@ -52,6 +52,10 @@ The initial/pre-origin declarations are `VerifierConfiguration.initial_coreMarke
 
 `VerifierConfiguration.run_encodedInputWitness_executesFirstAction` joins the whole chain into one bounded run with an explicit step count, from the encoded initial tape to the configuration after the first action. `run_encodedInputWitness_returnsAfterFirstAction` extends the run back to the witness cursor, in `.readCertificateBlock` with an empty block accumulator and `workHeadNegative` equal to whether the move was left. `AxiomAudit` lists these declarations.
 
+## Work-head scan at an arbitrary position
+
+`run_seekWorkHead_right` and `run_seekWorkHead_left` prove the scan from the origin to the unique `workHead` marker on either side, and `run_seekOriginAndWorkHead_reaches_checkCertificateAction` composes it with the scan back to the origin. The side bit selects the direction. Unlike the first-block scan, the work head need not sit on the origin, so these results are the form needed for later certificate blocks. The tape is unchanged and the simulated state, buffer and side bit are preserved.
+
 ## Remaining proof obligations
 
 The first decoded action is now applied by the two local one-tape steps. Stop-symbol acceptance, later-block replay, and end-to-end equivalence remain open.
