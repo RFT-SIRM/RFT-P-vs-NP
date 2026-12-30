@@ -10763,43 +10763,23 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
     intro bit
     rw [hReturnBuffer]
     exact hStopBuffer bit
-  simpa [distance, Nat.add_assoc] using
-    (show
-      ∃ (checked stopped nextRead : VerifierConfiguration q g),
-        CanonicalFirstBlockDecodeAt M input
-          (M.flattenBitPathCertificate
-            (M.encodePathCertificate (none :: rest))) none checked ∧
-        checked.step M = some stopped ∧
-        VerifierConfiguration.run M (distance + 2) checked = nextRead ∧
-        nextRead.control.phase = VerifierPhase.readCertificateBlock ∧
-        nextRead.head =
-          ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) ∧
-        nextRead.uniqueMarkerAt M .rawCursor nextRead.head ∧
-        nextRead.control.simulatedState = stopped.control.simulatedState ∧
-        nextRead.control.blockOffset.val = 0 ∧
-        (∀ bit, nextRead.control.blockBuffer bit = false) ∧
-        (∀ position,
-          (nextRead.tape position).hasMarker M .origin =
-            (stopped.tape position).hasMarker M .origin) ∧
-        (∀ position,
-          (nextRead.tape position).hasMarker M .workHead =
-            (stopped.tape position).hasMarker M .workHead) ∧
-        (∀ position,
-          (nextRead.tape position).rawValue = (stopped.tape position).rawValue) ∧
-        (∀ position,
-          (nextRead.tape position).workValue M =
-            (stopped.tape position).workValue M) ∧
-        (∀ i, i < distance + 2 →
-          ∃ next,
-            (VerifierConfiguration.run M i checked).step M = some next) by
-      refine ⟨checked, stopped, nextRead, hCanonical, hStopStep,
-        hRun, hReadPhase, hNextHead, hReturnRawCursorUnique,
-        hReturnState, hNextOffset, hNextBuffer, hReturnOrigin,
-        hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
-      intro i hi
-      exact hAllSteps i hi)
+  have hNextRawCursorUnique :
+      nextRead.uniqueMarkerAt M .rawCursor nextRead.head := by
+    simpa [hReadHead] using hReturnRawCursorUnique
+  refine ⟨checked, stopped, nextRead, hCanonical, hStopStep,
+    ?_, hReadPhase, hNextHead, hNextRawCursorUnique,
+    hReturnState, hNextOffset, hNextBuffer, hReturnOrigin,
+    hReturnWorkHead, hReturnRawValue, hReturnWorkValue, ?_⟩
+  · simpa [distance] using hRun
+  · intro i hi
+    have hBound : i < distance + 2 := by
+      simpa [distance] using hi
+    exact hAllSteps i hBound
 
 
+
+/--
+Decoding commutes with every bounded execution of the compiled DTM.
 This isolates the remaining correctness obligation to the structured
 finite-control program itself.
 -/
