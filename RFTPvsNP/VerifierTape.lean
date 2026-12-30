@@ -8314,9 +8314,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       ∀ (i : Nat), start + (i : Int) =
         ((2 * input.length + 1 + i : Nat) : Int) := by
     intro i
-    dsimp [start]
-    push_cast
-    omega
+    simp [start, Nat.cast_add]
 
   have hRawBits :
       ∀ i, i < bits.length →
@@ -8361,7 +8359,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
   have hBitsNonempty : bits.isEmpty = false := by
     cases bits with
     | nil =>
-        simp only [List.length] at hLengthPositive
         omega
     | cons bit tail =>
         rfl
@@ -8385,7 +8382,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
             2 * input.length + 1 + bits.length =
               2 * input.length + 1 + NTMActionBitBlock.width q g := by
           rw [hBitsLength]
-          rfl
         exact_mod_cast hNat
 
   have hReadEndOffset :
