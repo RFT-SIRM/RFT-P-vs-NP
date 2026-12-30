@@ -11072,6 +11072,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       (checked.tape ((input.length : Int) + 1)).hasMarker M .origin = true
       at hAt
     simpa [hCheckedHeadPosition] using hAt
+  have hCheckedOriginAtHeadCell :
+      ((checked.tape checked.head).toCell M).hasMarker .origin = true := by
+    simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      hCheckedOriginAtHead
 
   have hCheckedBufferedBlock :
       checked.control.bufferedBlock = readEnd.control.bufferedBlock := by
@@ -11100,7 +11104,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         have hCheckedOriginAbsent :
             (checked.tape (checked.head - 1)).hasMarker M .origin = false := by
           cases hAt : (checked.tape (checked.head - 1)).hasMarker M .origin with
-          | false => exact hAt
+          | false => simpa using hAt
           | true =>
               have hPosition :=
                 hCheckedOriginUnique.2 (checked.head - 1) (by
@@ -11133,7 +11137,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         have hCheckedOriginAbsent :
             (checked.tape (checked.head + 1)).hasMarker M .origin = false := by
           cases hAt : (checked.tape (checked.head + 1)).hasMarker M .origin with
-          | false => exact hAt
+          | false => simpa using hAt
           | true =>
               have hPosition :=
                 hCheckedOriginUnique.2 (checked.head + 1) (by
@@ -11153,41 +11157,46 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
             hOtherMarkers .origin (by decide) (checked.head + 1)
           _ = false := hCheckedOriginAbsent
 
+  have hUpdatedOriginAtHeadCell :
+      ((updated.tape updated.head).toCell M).hasMarker .origin =
+        decide (action.2.2 = .stay) := by
+    simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell] using
+      hUpdatedOriginAtHead
+
+  have hSideUpdated' :
+      updated.control.workHeadNegative = decide (action.2.2 = .left) := by
+    change updated.control.workHeadNegative =
+      (if ((checked.tape checked.head).toCell M).hasMarker .origin then
+        decide (action.2.2 = .left)
+       else checked.control.workHeadNegative) at hSideUpdated
+    rw [hCheckedOriginAtHeadCell] at hSideUpdated
+    simpa using hSideUpdated
+
+  have hSideRestored' :
+      restored.control.workHeadNegative =
+        (if decide (action.2.2 = .stay) then
+          false else updated.control.workHeadNegative) := by
+    change restored.control.workHeadNegative =
+      (if ((updated.tape updated.head).toCell M).hasMarker .origin then
+        false else updated.control.workHeadNegative) at hSideRestored
+    rw [hUpdatedOriginAtHeadCell] at hSideRestored
+    exact hSideRestored
+
   have hRestoredSide :
       restored.control.workHeadNegative = decide (action.2.2 = .left) := by
     cases hMove : action.2.2 with
     | left =>
-        have hSideUpdated' :
-            updated.control.workHeadNegative = true := by
-          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-            hCheckedOriginAtHead, hMove] using hSideUpdated
-        have hSideRestored' :
-            restored.control.workHeadNegative = updated.control.workHeadNegative := by
-          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-            hUpdatedOriginAtHead, hMove] using hSideRestored
-        rw [hSideRestored', hSideUpdated']
-        rfl
+        calc
+          restored.control.workHeadNegative = updated.control.workHeadNegative := by
+            simpa [hMove] using hSideRestored'
+          _ = true := by simpa [hMove] using hSideUpdated'
     | stay =>
-        have hSideUpdated' :
-            updated.control.workHeadNegative = false := by
-          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-            hCheckedOriginAtHead, hMove] using hSideUpdated
-        have hSideRestored' :
-            restored.control.workHeadNegative = false := by
-          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-            hUpdatedOriginAtHead, hMove] using hSideRestored
-        exact hSideRestored'
+        simpa [hMove] using hSideRestored'
     | right =>
-        have hSideUpdated' :
-            updated.control.workHeadNegative = false := by
-          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-            hCheckedOriginAtHead, hMove] using hSideUpdated
-        have hSideRestored' :
-            restored.control.workHeadNegative = updated.control.workHeadNegative := by
-          simpa [VerifierTapeSymbol.hasMarker, VerifierTapeSymbol.toCell,
-            hUpdatedOriginAtHead, hMove] using hSideRestored
-        rw [hSideRestored', hSideUpdated']
-        rfl
+        calc
+          restored.control.workHeadNegative = updated.control.workHeadNegative := by
+            simpa [hMove] using hSideRestored'
+          _ = false := by simpa [hMove] using hSideUpdated'
 
   have hRestoredRawValue :
       ∀ position,
