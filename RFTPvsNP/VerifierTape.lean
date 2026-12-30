@@ -10523,7 +10523,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       hReadBuffer, hBufferedBlock, hDecoded,
       hCheckRun, hCheckPhase, hCheckHead, hCheckedInitialState,
       hCheckedInitialWork, hCheckedOriginUnique, hCheckedWorkHeadUnique,
-      hCheckedState, hCheckedBuffer, hCheckedNegative⟩
+      hCheckedRawCursorUnique, hCheckedState, hCheckedBuffer, hCheckedNegative⟩
   have hStopSemantic :=
     M.verifyEncodedInputWitness_firstStop_valid input rest hVerify
   have hStopValid :
