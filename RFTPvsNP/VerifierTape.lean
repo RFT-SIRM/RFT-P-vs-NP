@@ -10073,6 +10073,74 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     by simpa [hRestoreHead] using hWorkHeadUniqueRestored⟩
 
 /--
+For an accepted canonical encoded path certificate whose first symbol is
+the stop symbol, the physical one-tape verifier reaches the first-block
+check phase, validates the stop against the original NTM configuration,
+clears the consumed block buffer, and returns to the witness cursor without
+changing the simulated configuration or physical tape.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificateStop
+    (M : NTM q g) (input : Input) (rest : NTMPathCertificate q g)
+    (hVerify :
+      M.verifyEncodedInputWitness
+        (encodeInputWitness input
+          (M.flattenBitPathCertificate
+            (M.encodePathCertificate (none :: rest)))) = true) :
+    ∃ (checked next : VerifierConfiguration q g),
+      CanonicalFirstBlockDecodeAt M input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate (none :: rest))) none checked ∧
+      checked.step M = some next ∧
+      next.control.phase = VerifierPhase.returnToWitnessCursor ∧
+      next.head = checked.head ∧
+      (∀ position, next.tape position = checked.tape position) ∧
+      next.control.simulatedState = checked.control.simulatedState ∧
+      next.control.blockOffset.val = 0 ∧
+      (∀ bit, next.control.blockBuffer bit = false) := by
+  have hCanonical :=
+    VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
+      M input none rest
+  rcases hCanonical with ⟨checked, hCanonicalAt⟩
+  have hCanonicalAtResult := hCanonicalAt
+  rcases hCanonicalAt with
+    ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd,
+      hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+      hEndStep, hSeekPhase, hScanRun,
+      hReadPhase, hReadHead, hRawCursorUnique,
+      hReadStartOriginUnique, hReadStartWorkHeadUnique, hReadStartPristine,
+      hRunReadWidth, hReadStepsWidth, hReadEndPhase, hReadEndHead,
+      hReadEndRawCursor, hReadEndOriginUnique, hReadEndWorkHeadUnique,
+      hReadEndOffset, hOtherMarkersAfterRead, hRawTrackAfterRead,
+      hReadBuffer, hBufferedBlock, hDecoded,
+      hCheckRun, hCheckPhase, hCheckHead, hCheckedInitialState,
+      hCheckedInitialWork, hCheckedOriginUnique, hCheckedWorkHeadUnique,
+      hCheckedState, hCheckedBuffer, hCheckedNegative⟩
+  have hStopSemantic :=
+    M.verifyEncodedInputWitness_firstStop_valid input rest hVerify
+  have hStopValid :
+      checked.control.simulatedState = M.acceptingState ∨
+        checked.control.simulatedState = M.rejectingState ∨
+        M.transition checked.control.simulatedState
+          ((checked.tape checked.head).workValue M) = [] := by
+    rw [hCheckedInitialState, hCheckedInitialWork]
+    exact hStopSemantic
+  have hCheckedBufferedBlock :
+      checked.control.bufferedBlock = readEnd.control.bufferedBlock := by
+    simp [VerifierControlState.bufferedBlock, hCheckedBuffer]
+  have hCheckedDecoded :
+      decodeNTMActionBitBlock q g checked.control.bufferedBlock =
+        some none := by
+    rw [hCheckedBufferedBlock]
+    exact hDecoded
+  obtain ⟨stopped, hStopStep, hReturnPhase', hStopHead,
+      hStopTape, hStopState, hStopOffset, hStopBuffer⟩ :=
+    VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
+      M checked hCheckPhase hCheckedDecoded hStopValid
+  exact ⟨checked, stopped, hCanonicalAtResult, hStopStep, hReturnPhase',
+    hStopHead, hStopTape, hStopState, hStopOffset, hStopBuffer⟩
+
+/--
 Decoding commutes with every bounded execution of the compiled DTM.
 This isolates the remaining correctness obligation to the structured
 finite-control program itself.
