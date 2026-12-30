@@ -9590,7 +9590,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       (readEnd.tape ((input.length + 1 : Nat) : Int)).workValue M =
         (M.initialConfig input).tape (M.initialConfig input).head ∧
       (∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
-        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) := by
+        readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]?) ∧
+      (∀ i, i < witness.length →
+        (readEnd.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          witness[i]?) := by
   obtain ⟨reached, initialized, copied, afterCopy, next, readStart,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
       hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
@@ -9748,6 +9751,17 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
         exact hOtherMarkersAfterRead .workHead (by decide) position)
       hReadStartWorkHeadUnique
 
+  have hReadEndWitnessRaw :
+      ∀ i, i < witness.length →
+        (readEnd.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          witness[i]? := by
+    intro i hi
+    calc
+      (readEnd.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
+          (readStart.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue :=
+        hRawTrackAfterRead _
+      _ = witness[i]? := hWitnessRaw i hi
+
   have hReadEndInitialWork :
       (readEnd.tape ((input.length + 1 : Nat) : Int)).workValue M =
         (M.initialConfig input).tape (M.initialConfig input).head := by
@@ -9803,7 +9817,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     hReadEndOffset, hOtherMarkersAfterRead,
     hRawTrackAfterRead, hWorkTrackAfterRead,
     hReadEndSimulatedState, hReadEndWorkHeadNegative,
-    hReadEndInitialWork, hFinalBuffer⟩
+    hReadEndInitialWork, hFinalBuffer, hReadEndWitnessRaw⟩
 
 /--
 At the origin marker, the .seekOrigin phase switches to .seekWorkHead
