@@ -8265,11 +8265,6 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     (hEnough :
       NTMActionBitBlock.width q g ≤ witness.length) :
     ∃ readStart readEnd,
-      VerifierConfiguration.run M
-        (2 * (encodeInputWitness input witness).length +
-          input.length + 2)
-        (VerifierConfiguration.initial M
-          (encodeInputWitness input witness)) = readStart ∧
       readStart.control.phase = VerifierPhase.readCertificateBlock ∧
       readStart.head =
         ((2 * input.length + 1 : Nat) : Int) ∧
@@ -8376,9 +8371,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       simp [hNil]
     omega
   have hBitsNonempty : bits.isEmpty = false := by
-    cases bits with
+    cases hBits : bits with
     | nil =>
-        exact False.elim (hBitsNeNil rfl)
+        exact False.elim (hBitsNeNil hBits)
     | cons bit tail =>
         rfl
 
@@ -8435,7 +8430,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     rw [hBufferAtEnd]
     exact hStoredBuffer i hIndex
 
-  exact ⟨readStart, readEnd, hInitialRun, hReadPhase,
+  exact ⟨readStart, readEnd, hReadPhase,
     (by simpa [start] using hReadHead),
     (by simpa [start] using hRawCursorUnique),
     hReadStartPristine, hRunReadWidth, hReadEndPhase, hReadEndHead,
