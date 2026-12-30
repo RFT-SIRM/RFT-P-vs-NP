@@ -3626,8 +3626,8 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
           VerifierConfiguration.run M 1 cfg = next := by
         simp [VerifierConfiguration.run, hStep]
       have hRawUniqueAtStart :
-          next.uniqueMarkerAt M .rawCursor start := by
-        simpa [hHead] using hRawUnique
+          next.uniqueMarkerAt M .rawCursor (start + (0 : Int)) := by
+        simpa using hRawUnique
       refine ⟨next, ?_, hNextPhase, ?_, hRawUniqueAtStart,
         hDataGone, hOriginPreserved, hWorkHeadPreserved, ?_⟩
       · exact hRun
@@ -3674,11 +3674,29 @@ theorem VerifierConfiguration.run_seekDataCursorForWitness_reaches_readCertifica
           start + 1 + (distance : Int) =
             start + (Nat.succ distance : Int) := by
         omega
+      rcases hDataCursor with ⟨hDataAt, hDataUnique⟩
+      have hDataAtEquation :
+          (cfg.tape (start + (Nat.succ distance : Int))).hasMarker
+            M .dataCursor = true := by
+        change cfg.markerAt M .dataCursor
+          (start + (Nat.succ distance : Int)) at hDataAt
+        exact hDataAt
       have hDataCursorNext :
           next.uniqueMarkerAt M .dataCursor
             (start + 1 + (distance : Int)) := by
         rw [hTargetIndex]
-        simpa [next] using hDataCursor
+        unfold VerifierConfiguration.uniqueMarkerAt
+          VerifierConfiguration.markerAt
+        constructor
+        · simpa [next] using hDataAtEquation
+        · intro position hMarker
+          have hCfgMarker :
+              (cfg.tape position).hasMarker M .dataCursor = true := by
+            simpa [next] using hMarker
+          have hCfgMarkerAt : cfg.markerAt M .dataCursor position := by
+            change (cfg.tape position).hasMarker M .dataCursor = true
+            exact hCfgMarker
+          exact hDataUnique position hCfgMarkerAt
       have hNoDataCursorNext :
           ∀ i, i < distance →
             (next.tape (start + 1 + (i : Int))).hasMarker
