@@ -8316,9 +8316,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       _ = witness[i]? := hWitnessAt
       _ = bits[i]? := hTakeAt.symm
 
-  obtain ⟨readEnd, hReadRun, hReadOffset, hReadBuffer,
-      hReadEndHead, hReadEndCursor, hReadEndPhase,
-      hReadOtherMarkers, hReadRawTrack, hReadSteps⟩ :=
+  obtain ⟨readEnd, hRunRead, hOffsetAtEnd, hBufferAtEnd,
+      hHeadAfterRead, hCursorAfterRead, hPhaseAfterRead,
+      hOtherMarkersAfterRead, hRawTrackAfterRead, hReadStepProgress⟩ :=
     VerifierConfiguration.run_readCertificateBlock_bits
       M readStart readStart.head bits hReadPhase hReadHead
       hRawCursorUnique hRawBits consumedControl hConsume
@@ -8344,7 +8344,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
     | cons bit tail => rfl
 
   have hReadEndPhase : readEnd.control.phase = VerifierPhase.seekOrigin := by
-    rw [hReadEndPhase]
+    rw [hPhaseAfterRead]
     simp [hBitsNonempty, hConsumedOffset, width]
 
   have hReadEndHead :
@@ -8375,10 +8375,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
         readEnd.control.blockBuffer ⟨i, hIndex⟩ = witness[i]? := by
     intro i hIndex
-    rw [hReadBuffer]
+    rw [hBufferAtEnd]
     exact hStoredBuffer i hIndex
 
-  exact ⟨readStart, readEnd, hInitialRun, hReadRun, hReadEndPhase,
+  exact ⟨readStart, readEnd, hInitialRun, hRunRead, hReadEndPhase,
     hReadEndHead, hConsumedOffset, hFinalBuffer⟩
 
 /--
