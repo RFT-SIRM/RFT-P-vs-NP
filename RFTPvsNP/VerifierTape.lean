@@ -1177,6 +1177,69 @@ def NTM.verifierControlProgram (M : NTM q g) :
     | .accept => none
     | .reject => none
 
+/-- Phases strictly before the first raw witness bit is read. -/
+def VerifierPhase.beforeFirstCertificateRead
+    (phase : VerifierPhase) : Prop :=
+  phase = .initializeInput ∨
+    phase = .scanInputEnd ∨
+    phase = .returnToPrefix ∨
+    phase = .locateDelimiter ∨
+    phase = .setDataOrigin ∨
+    phase = .returnToPrefixCursor ∨
+    phase = .copyInput ∨
+    phase = .advancePrefixCursor ∨
+    phase = .seekDataCursor ∨
+    phase = .copyDataBit ∨
+    phase = .advanceDataCursor ∨
+    phase = .seekDataCursorForWitness
+
+/--
+The block accumulator remains at its initial state before the first
+certificate bit is read: simulated NTM state unchanged, zero block offset,
+empty buffer, and the work-head side flag unset.
+-/
+def VerifierControlState.initialBlockAccumulator
+    (M : NTM q g) (control : VerifierControlState q g) : Prop :=
+  control.simulatedState = M.initialState ∧
+  control.blockOffset = 0 ∧
+  control.blockBuffer = (fun _ => false) ∧
+  control.workHeadNegative = false
+
+/--
+Every successful transition of the finite-control program before its first
+certificate read preserves the initial block accumulator. Rejecting control
+records also satisfy the accumulator fields because they are derived from
+the canonical initial record.
+-/
+theorem NTM.verifierControlProgram_preserves_initialBlockAccumulator
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g)
+    (nextControl : VerifierControlState q g)
+    (writtenSymbol : VerifierTapeSymbol g) (movement : Move)
+    (hPhase :
+      VerifierPhase.beforeFirstCertificateRead control.phase)
+    (hPristine :
+      VerifierControlState.initialBlockAccumulator M control)
+    (hProgram :
+      M.verifierControlProgram control symbol =
+        some (nextControl, writtenSymbol, movement)) :
+    VerifierControlState.initialBlockAccumulator M nextControl := by
+  rcases hPhase with hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
+      | hPhase | hPhase | hPhase | hPhase | hPhase | hPhase
+  all_goals
+    simp only [NTM.verifierControlProgram, hPhase] at hProgram
+    repeat' first
+      | split at hProgram
+    all_goals
+      first
+      | have hNextControl :=
+          congrArg Prod.fst (Option.some.inj hProgram)
+        cases hNextControl
+        simpa [VerifierControlState.initialBlockAccumulator,
+          VerifierControlState.rejecting, VerifierControlState.initial,
+          hPristine]
+      | simp at hProgram
+
 /-- The selected one-tape DTM obtained from the finite NTM verifier program. -/
 noncomputable def NTM.oneTapeVerifier (M : NTM q g) :
     DTM (VerifierControlState.count q g) (VerifierTapeAlphabetSize g) :=
