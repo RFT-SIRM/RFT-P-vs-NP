@@ -9950,6 +9950,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
     VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
       M input (some action) rest
   rcases hCanonical with ⟨checked, hCanonicalAt⟩
+  have hCanonicalAtResult := hCanonicalAt
   rcases hCanonicalAt with
     ⟨reached, initialized, copied, afterCopy, next, readStart, readEnd,
       hInitialRun, hSetStep, hReturnPhase, hReturnRun,
@@ -10020,7 +10021,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       hSideRestored, hWorkHeadUniqueRestored, hOtherRestored⟩ :=
     VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       M updated hAdvancePhase hWorkHeadAbsent
-  exact ⟨checked, updated, restored, hCanonicalAt, hCheckPhase,
+  exact ⟨checked, updated, restored, hCanonicalAtResult, hCheckPhase,
     hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
     hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
     by simpa [hRestoreHead] using hWorkHeadUniqueRestored⟩
