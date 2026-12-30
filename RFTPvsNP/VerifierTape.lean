@@ -3836,6 +3836,64 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
 
 
 /--
+If the raw-cursor marker is unique at the target, the return scan cannot
+encounter it earlier. This derives the no-intermediate-marker premise from
+uniqueness instead of requiring a second independent hypothesis.
+-/
+theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateBlock_of_uniqueRawCursor
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (distance : Nat)
+    (hPhase : cfg.control.phase = .returnToWitnessCursor)
+    (hRawCursor :
+      cfg.uniqueMarkerAt M .rawCursor (cfg.head + (distance : Int))) :
+    ∃ final,
+      VerifierConfiguration.run M (distance + 1) cfg = final ∧
+      final.control.phase = .readCertificateBlock ∧
+      final.head = cfg.head + (distance : Int) ∧
+      (∀ i, i ≤ distance →
+        (VerifierConfiguration.run M i cfg).control.phase =
+          VerifierPhase.returnToWitnessCursor) ∧
+      final.uniqueMarkerAt M .rawCursor (cfg.head + (distance : Int)) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .origin =
+          (cfg.tape position).hasMarker M .origin) ∧
+      (∀ position,
+        (final.tape position).hasMarker M .workHead =
+          (cfg.tape position).hasMarker M .workHead) ∧
+      (∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M) ∧
+      (∀ i, i < distance + 1 →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  rcases hRawCursor with ⟨_, hRawCursorUnique⟩
+  have hNoRawCursor :
+      ∀ i, i < distance →
+        (cfg.tape (cfg.head + (i : Int))).hasMarker M .rawCursor = false := by
+    intro i hi
+    cases hMarker :
+        (cfg.tape (cfg.head + (i : Int))).hasMarker M .rawCursor with
+    | false =>
+        rfl
+    | true =>
+        have hMarkerAt :
+            cfg.markerAt M .rawCursor (cfg.head + (i : Int)) := by
+          change
+            (cfg.tape (cfg.head + (i : Int))).hasMarker M .rawCursor = true
+          exact hMarker
+        have hSamePosition :=
+          hRawCursorUnique (cfg.head + (i : Int)) hMarkerAt
+        have hDistinct :
+            cfg.head + (i : Int) ≠ cfg.head + (distance : Int) := by
+          omega
+        exact False.elim (hDistinct hSamePosition)
+  exact
+    VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateBlock
+      M cfg cfg.head distance hPhase rfl hRawCursor hNoRawCursor
+
+/--
 A bounded structured run preserves the initial block accumulator when every
 executed configuration remains in a phase strictly before the first
 certificate read. The explicit successful-step premise prevents the
