@@ -11272,6 +11272,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       checked.head = ((input.length + 1 : Nat) : Int) ∧
       checked.step M = some updated ∧
       updated.step M = some restored ∧
+      restored.control.workHeadNegative = decide (action.2.2 = .left) ∧
       VerifierConfiguration.run M
         (NTMActionBitBlock.returnToRawCursorDistance
           input.length (NTMActionBitBlock.width q g) action.2.2 + 3)
@@ -11310,7 +11311,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
   obtain ⟨checked, updated, restored, hCanonical, hCheckPhase,
       hCheckHead, hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
       hWorkHeadAbsent, hRestoreStep, hReturnPhase, hRestoreHead,
-      hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
+      hRestoredSide, hRestoredState, hRestoredOffset, hRestoredBuffer, hRestoredRawValue,
       hRestoredWorkHeadUnique, hRestoredRawCursorUnique,
       hRestoredOriginUnique⟩ :=
     VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertificateAction
@@ -11442,6 +11443,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
         checked.head = ((input.length + 1 : Nat) : Int) ∧
         checked.step M = some updated ∧
         updated.step M = some restored ∧
+        restored.control.workHeadNegative = decide (action.2.2 = .left) ∧
         VerifierConfiguration.run M (distance + 3) checked = nextRead ∧
         nextRead.control.phase = VerifierPhase.readCertificateBlock ∧
         nextRead.head =
@@ -11473,7 +11475,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
           ∃ next,
             (VerifierConfiguration.run M i checked).step M = some next) by
       refine ⟨checked, updated, restored, nextRead, hCanonical, hCheckHead,
-        hActionStep, hRestoreStep, hRun, hReadPhase, hNextHead, hNextRawCursor,
+        hActionStep, hRestoreStep, hRestoredSide, hRun, hReadPhase, hNextHead, hNextRawCursor,
         hNextWorkHead, hNextOrigin, hNextState, hNextOffset, hNextBuffer, hReturnSide,
         hReturnOrigin, hReturnWorkHead, hReturnRawValue, hReturnWorkValue,
         hNextRawWitness, ?_⟩
@@ -11504,6 +11506,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         (some first) checked ∧
       checked.step M = some updated ∧
       updated.step M = some restored ∧
+      restored.control.workHeadNegative = decide (first.2.2 = .left) ∧
       VerifierConfiguration.run M
         (NTMActionBitBlock.returnToRawCursorDistance
           input.length (NTMActionBitBlock.width q g) first.2.2 + 3)
@@ -11546,7 +11549,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
         ∃ next,
           (VerifierConfiguration.run M i checked).step M = some next) := by
   obtain ⟨checked, updated, restored, firstRead, hCanonical,
-      hCheckHead, hActionStep, hRestoreStep, hFirstRun,
+      hCheckHead, hActionStep, hRestoreStep, hRestoredSide, hFirstRun,
       hReadPhase, hFirstReadHead, hFirstRawCursor, hFirstWorkHead,
       hFirstOriginUnique, hFirstState, hFirstOffset, hFirstBuffer, hFirstSide,
       hFirstOriginPreserved, hFirstWorkHeadPreserved,
@@ -11815,7 +11818,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsSecondPathCertificate
       hFirstRun hFirstPrefixSteps hSecondSteps'
 
   refine ⟨checked, updated, restored, firstRead, secondRead, consumedControl,
-    hCanonical, hActionStep, hRestoreStep, hFirstRun,
+    hCanonical, hActionStep, hRestoreStep, hRestoredSide, hFirstRun,
     hReadPhase, hFirstOffset, hSecondRun', hSecondPhase, hSecondOffset,
     ?_, hBufferedBlock, hDecoded, hSecondRawCursor, hSecondOriginUnique,
     hSecondWorkHeadUnique, hSecondStateFromRestored,
