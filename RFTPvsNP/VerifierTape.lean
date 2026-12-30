@@ -10134,6 +10134,7 @@ def CanonicalFirstBlockDecodeAt
         (M.initialConfig input).tape (M.initialConfig input).head ∧
       checked.uniqueMarkerAt M .origin ((input.length : Int) + 1) ∧
       checked.uniqueMarkerAt M .workHead ((input.length : Int) + 1) ∧
+      checked.uniqueMarkerAt M .rawCursor readEnd.head ∧
       checked.control.simulatedState = readEnd.control.simulatedState ∧
       checked.control.blockBuffer = readEnd.control.blockBuffer ∧
       checked.control.workHeadNegative = readEnd.control.workHeadNegative
@@ -10234,7 +10235,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
   obtain ⟨checked, hCheckRun, hCheckPhase, hCheckHead,
       hCheckedOriginUnique, hCheckedWorkHeadUnique,
       hCheckedState, hCheckedBuffer, hCheckedNegative,
-      hCheckedWorkValue, hCheckSteps⟩ :=
+      hCheckedWorkValue, hCheckedTape, hCheckSteps⟩ :=
     VerifierConfiguration.run_seekOriginAndSeekWorkHead_reaches_checkCertificateAction
       M readEnd readEnd.head distance hReadEndPhase rfl
       hOriginForScan hWorkHeadForScan
@@ -10247,6 +10248,11 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
   have hCheckedWorkHeadUnique' :
       checked.uniqueMarkerAt M .workHead ((input.length : Int) + 1) := by
     simpa [hMarkerPosition] using hCheckedWorkHeadUnique
+  have hCheckedRawCursorUnique :
+      checked.uniqueMarkerAt M .rawCursor readEnd.head :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := readEnd) (after := checked)
+      .rawCursor readEnd.head hCheckedTape hReadEndRawCursor
 
   have hReadEndInitialState :
       readEnd.control.simulatedState = (M.initialConfig input).state := by
@@ -10291,7 +10297,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_decodesFirstBlock
     hRawTrackAfterRead, hFinalBuffer, hBufferedBlock, hDecode,
     hCheckRun, hCheckPhase, hCheckHead',
     hCheckedInitialState, hCheckedInitialWork,
-    hCheckedOriginUnique', hCheckedWorkHeadUnique',
+    hCheckedOriginUnique', hCheckedWorkHeadUnique', hCheckedRawCursorUnique,
     hCheckedState, hCheckedBuffer, hCheckedNegative⟩⟩
 
 /--
@@ -10370,7 +10376,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       updated.step M = some restored ∧
       restored.control.phase = VerifierPhase.returnToWitnessCursor ∧
       restored.head = updated.head ∧
-      restored.uniqueMarkerAt M .workHead restored.head := by
+      restored.uniqueMarkerAt M .workHead restored.head ∧
+      restored.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
   have hCanonical :=
     VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
       M input (some action) rest
@@ -10389,7 +10397,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       hReadBuffer, hBufferedBlock, hDecoded,
       hCheckRun, hCheckPhase, hCheckHead, hCheckedInitialState,
       hCheckedInitialWork, hCheckedOriginUnique, hCheckedWorkHeadUnique,
-      hCheckedState, hCheckedBuffer, hCheckedNegative⟩
+      hCheckedRawCursorUnique, hCheckedState, hCheckedBuffer, hCheckedNegative⟩
   have hSemantic :=
     M.verifyEncodedInputWitness_firstAction_valid input action rest hVerify
   have hNotAccepting :
@@ -10446,10 +10454,29 @@ theorem VerifierConfiguration.run_encodedInputWitness_executesFirstPathCertifica
       hSideRestored, hWorkHeadUniqueRestored, hOtherRestored⟩ :=
     VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
       M updated hAdvancePhase hWorkHeadAbsent
+  have hRestoredRawCursorTrack :
+      ∀ position,
+        (restored.tape position).hasMarker M .rawCursor =
+          (checked.tape position).hasMarker M .rawCursor := by
+    intro position
+    calc
+      (restored.tape position).hasMarker M .rawCursor =
+          (updated.tape position).hasMarker M .rawCursor :=
+        hOtherRestored .rawCursor (by decide) position
+      _ = (checked.tape position).hasMarker M .rawCursor :=
+        hOtherMarkers .rawCursor (by decide) position
+  have hRestoredRawCursorUnique :
+      restored.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := checked) (after := restored)
+      .rawCursor ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int)
+      hRestoredRawCursorTrack hCheckedRawCursorUnique
   exact ⟨checked, updated, restored, hCanonicalAtResult, hCheckPhase,
     hActionStep, hAdvancePhase, hUpdatedState, hUpdatedHead,
     hWorkHeadAbsent, hRestoreStep, hReturnPhase', hRestoreHead,
-    by simpa [hRestoreHead] using hWorkHeadUniqueRestored⟩
+    (by simpa [hRestoreHead] using hWorkHeadUniqueRestored),
+    hRestoredRawCursorUnique⟩
 
 /--
 For an accepted canonical encoded path certificate whose first symbol is
@@ -10475,7 +10502,9 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       (∀ position, next.tape position = checked.tape position) ∧
       next.control.simulatedState = checked.control.simulatedState ∧
       next.control.blockOffset.val = 0 ∧
-      (∀ bit, next.control.blockBuffer bit = false) := by
+      (∀ bit, next.control.blockBuffer bit = false) ∧
+      next.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) := by
   have hCanonical :=
     VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
       M input none rest
@@ -10516,8 +10545,16 @@ theorem VerifierConfiguration.run_encodedInputWitness_handlesFirstPathCertificat
       hStopTape, hStopState, hStopOffset, hStopBuffer⟩ :=
     VerifierConfiguration.step_checkCertificateAction_clearBlockOnStop
       M checked hCheckPhase hCheckedDecoded hStopValid
+  have hStoppedRawCursorUnique :
+      stopped.uniqueMarkerAt M .rawCursor
+        ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := checked) (after := stopped)
+      .rawCursor ((2 * input.length + 1 + NTMActionBitBlock.width q g : Nat) : Int)
+      hStopTape hCheckedRawCursorUnique
   exact ⟨checked, stopped, hCanonicalAtResult, hStopStep, hReturnPhase',
-    hStopHead, hStopTape, hStopState, hStopOffset, hStopBuffer⟩
+    hStopHead, hStopTape, hStopState, hStopOffset, hStopBuffer,
+    hStoppedRawCursorUnique⟩
 
 /--
 Decoding commutes with every bounded execution of the compiled DTM.
