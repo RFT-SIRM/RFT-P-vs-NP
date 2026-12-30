@@ -575,6 +575,8 @@ theorem VerifierControlState.consumeBlockBits_offset
             VerifierControlState.consumeBlockBit_offset
               control bit intermediate hOne
           have hTailOffset := ih intermediate hTail
+          have hConsLength : (bit :: rest).length = rest.length + 1 := by
+            simp
           rw [hTailOffset, hOneOffset]
           omega
 
