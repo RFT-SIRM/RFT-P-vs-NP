@@ -1,10 +1,10 @@
-# Verification snapshot — canonical first-block decoding and action-check reachability
+# Verification snapshot — first-action semantic validity and one-tape action-check reachability
 
 **Snapshot date:** 30 December 2026
 
-**Verified Lean source commit:** `c5155891a22d3cc3bfd6f1894124c580a5be8997`
+**Verified Lean source commit:** `891e148a1482abd552d8a40d3eb723b7e029849b`
 
-**GitHub Actions:** [push run #581](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52744435159)
+**GitHub Actions:** [push run #604](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52750433385)
 
 ## CI result
 
@@ -14,7 +14,7 @@
 | Project integrity — Python 3.11 | SUCCESS |
 | Project integrity — Python 3.13 | SUCCESS |
 
-The pinned Lean 4.37.1 toolchain and pinned Mathlib revision completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Push run #581 completed all three jobs successfully on commit `c5155891a22d3cc3bfd6f1894124c580a5be8997`: Lean formal foundation, Python 3.11 integrity, and Python 3.13 integrity. The Lean job completed both the library build and explicit dependency audit. The audited canonical first-block chain retains the bounded run from the encoded-input initial configuration through decoding and the scan to `.checkCertificateAction`. The stop symbol is decoded but not yet shown to be accepted.
+The pinned Lean 4.37.1 toolchain and pinned Mathlib revision completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. Push run #604 completed all three jobs successfully on commit `891e148a1482abd552d8a40d3eb723b7e029849b`: Lean formal foundation, Python 3.11 integrity, and Python 3.13 integrity. The Lean job completed both the library build and explicit dependency audit. The five first-action semantic declarations and their dependencies are checked in `AxiomAudit`; the accepted encoded-witness result is stated at the original NTM configuration and is not yet transferred to the physical one-tape check endpoint.
 
 ## Axiom audit output
 
@@ -44,6 +44,11 @@ The pinned Lean 4.37.1 toolchain and pinned Mathlib revision completed `lake bui
 | NTM.acceptingPath_iff_verifyPathCertificate | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.acceptingCertificate_iff | propext, Classical.choice, Quot.sound |
 | NTMDecidesWithin.exists_polynomial_certificate | propext, Classical.choice, Quot.sound |
+| `NTM.certificateStep_some_action_valid` | propext, Classical.choice, Quot.sound |
+| `NTM.replayPathCertificate_cons_some_action_valid` | propext, Classical.choice, Quot.sound |
+| `NTM.verifyFlatBitPathWitness_encodePathCertificate` | propext, Classical.choice, Quot.sound |
+| `NTM.verifyFlatBitPathWitness_firstAction_valid` | propext, Classical.choice, Quot.sound |
+| `NTM.verifyEncodedInputWitness_firstAction_valid` | propext, Classical.choice, Quot.sound |
 | NTM.stuck_is_halting | none |
 | encodeFinOneHot_injective | propext |
 | encodeMoveIndex_injective | propext, Classical.choice, Quot.sound |
@@ -235,7 +240,9 @@ The canonical encoded input is traced through the actual one-tape control progra
 
 For a witness containing at least one complete fixed-width block, `run_encodedInputWitness_readsFirstBlock` instantiates `run_readCertificateBlock_bits` on that canonical state. The first block is read in exactly `2 * (q + g + 4)` successful structured transitions. At the endpoint, the control phase is `.seekOrigin`, the head and unique `rawCursor` are at the next block position, the block offset is full, every stored buffer bit matches the corresponding witness bit, every non-raw marker is unchanged, and the complete raw-value track is unchanged. The theorem explicitly exposes the canonical bounded-run segment chain leading to the read state.
 
-The first fixed-width block is reconstructed as an `NTMActionBitBlock` from its exact flattened positions. Under a complete-block bound and exact first-prefix equality, `run_encodedInputWitness_decodesFirstBlock` proves that the canonical read result's `bufferedBlock` equals the encoded symbol and that the structural decoder returns it. `run_encodedInputWitness_decodesFirstPathCertificateStep` applies this to the first symbol of flattened `choice :: rest`. The canonical package then scans to the unique `origin` marker and through `.seekWorkHead` to `.checkCertificateAction` at the unique `workHead` cell. The endpoint preserves the decoded buffer, simulated state, side bit, and scanned work value. This proves phase reachability only: it does not prove `choice ∈ M.transition` or execute the transition-update branch. A stop symbol is decoded as `none`, not accepted. Malformed fields, truncated blocks, empty witness, empty input, later-block replay, the global phase-indexed marker/sign invariant, strict physical work-head/raw-cursor separation, end-to-end acceptance equivalence, and the polynomial DTM transition bound remain open.
+The first fixed-width block is reconstructed as an `NTMActionBitBlock` from its exact flattened positions. Under a complete-block bound and exact first-prefix equality, `run_encodedInputWitness_decodesFirstBlock` proves that the canonical read result's `bufferedBlock` equals the encoded symbol and that the structural decoder returns it. `run_encodedInputWitness_decodesFirstPathCertificateStep` applies this to the first symbol of flattened `choice :: rest`. The canonical package then scans to the unique `origin` marker and through `.seekWorkHead` to `.checkCertificateAction` at the unique `workHead` cell. The endpoint preserves the decoded buffer, simulated state, side bit, and scanned work value. This proves phase reachability only; the semantic validity result below has not yet been applied to this physical endpoint.
+
+At the functional NTM level, `certificateStep_some_action_valid` shows that a successful `some action` step requires membership in the current transition set and excludes terminal states. `replayPathCertificate_cons_some_action_valid` lifts this to the first symbol of a successfully replayed nonempty path certificate. `verifyFlatBitPathWitness_encodePathCertificate` connects the typed path verifier with its canonical flattened encoding, and `verifyFlatBitPathWitness_firstAction_valid` derives first-action membership from accepted flat witnesses. Finally, `verifyEncodedInputWitness_firstAction_valid` proves the same fact for the self-delimiting encoded input/witness string used by the functional verifier. Every result concerns `M.initialConfig input`; no theorem yet identifies that state and tape symbol with `checked.control.simulatedState` and `(checked.tape checked.head).workValue M` in the one-tape `.checkCertificateAction` configuration. The immediate next proof is precisely those state/work-symbol equalities, including the empty-input case.
 
 The work-head pair is kernel-checked under its stated local hypotheses: `.checkCertificateAction` validates an NTM action, updates the simulated work symbol, clears the old `workHead`, moves the physical head, resets the block buffer, preserves other markers, and applies the side-bit rule; `.advanceWorkHead` restores a unique marker at the target and resets the side bit exactly at `origin`. These local results do not prove the global relation between `workHeadNegative` and the work-head's position relative to `origin`, nor the physical inequality `workHead < rawCursor` through the transfer.
 This does not establish P = NP or P != NP. Polynomial-time reductions, SAT, Cook-Levin, and the proof-critical lower-bound/algorithmic route also remain open.

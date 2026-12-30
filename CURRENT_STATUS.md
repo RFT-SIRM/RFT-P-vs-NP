@@ -2,13 +2,13 @@
 
 **Snapshot date:** 30 December 2026
 
-**Verified Lean source commit:** `c5155891a22d3cc3bfd6f1894124c580a5be8997`
+**Verified Lean source commit:** `891e148a1482abd552d8a40d3eb723b7e029849b`
 
-**GitHub Actions:** [push run #581](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52744435159)
+**GitHub Actions:** [push run #604](https://github.com/RFT-SIRM/RFT-P-vs-NP/actions/runs/52750433385)
 
 ## CI baseline
 
-Push run #581 passed all three jobs on commit `c5155891a22d3cc3bfd6f1894124c580a5be8997`: Lean formal foundation (pinned Lean 4.37.1 and Mathlib), Python 3.11 project integrity, and Python 3.13 project integrity. The Lean job completed `lake build RFTPvsNP` and `lake env lean RFTPvsNP/AxiomAudit.lean`. The audit includes marker-uniqueness transport, canonical input-copy/read preservation, the `.seekOrigin`/`.seekWorkHead` scans, and the complete first-block decoder-to-check-phase chain. These declarations report only the standard dependencies `propext`, `Classical.choice`, and `Quot.sound`; no project-defined axioms were introduced.
+Push run #604 passed all three jobs on commit `891e148a1482abd552d8a40d3eb723b7e029849b`: pinned Lean 4.37.1 / Mathlib build and `AxiomAudit`, Python 3.11 integrity, and Python 3.13 integrity. The audit includes the first-action semantic chain from `certificateStep` through successful path replay, flat-certificate round-trip, and the canonical `verifyEncodedInputWitness` wrapper. All five new declarations report only `propext`, `Classical.choice`, and `Quot.sound`; no project-defined axioms were introduced.
 
 ## Verified formal scope
 
@@ -18,6 +18,7 @@ The repository has kernel-checked definitions and results for:
 - finite-branching NTM semantics, exact-length paths, all-path terminality, NP, and (P \subseteq NP);
 - injective finite-alphabet path certificates, fixed-width Boolean block encoding, total parsing, and verifier soundness/completeness;
 - self-delimiting one-string input/witness encoding, semantic equivalence with NTM acceptance, and polynomial encoded-witness size;
+- first-action semantic validity: successful replay of a nonempty `some action :: rest` certificate forces `action ∈ M.transition` at the original configuration; the result is carried through canonical flattened-block encoding and the self-delimiting `verifyEncodedInputWitness` interface;
 - a finite-control one-tape DTM candidate, its compiled initial-configuration correspondence, and local step/run simulation;
 - the NTM path-head displacement bound, the minimum action-block width (q+g+4\ge 9), and the arithmetic cursor/head separation theorem;
 - a core-marker layout with unique physical positions for `origin`, `rawCursor`, and `workHead`, preserved across six tape-preserving scan phases when it already holds;
@@ -46,11 +47,11 @@ The initial/pre-origin declarations are `VerifierConfiguration.initial_coreMarke
 
 ## Remaining proof obligations
 
-The functional single-string verifier is semantically characterized by the existing NTM-level theorems. The canonical one-tape run now reads, reconstructs, and decodes the first fixed-width symbol and reaches `.checkCertificateAction` at the unique `workHead` cell. `CanonicalFirstBlockDecode` retains the full bounded-run chain, successful read steps, exact decoder result, marker uniqueness, and preservation of the scanned work symbol, simulated state, buffer, and side bit. This is a phase-reachability result only: it does not prove that the decoded transition belongs to `M.transition` or execute the action-update branch. A stop symbol is decoded as `none`, not accepted.
+The functional NTM verifier now has a kernel-checked first-action validity theorem: acceptance of the canonical flat encoding of `some action :: rest`, including the self-delimiting `encodeInputWitness` wrapper, implies that `action` belongs to `M.transition` at `M.initialConfig input` and that the initial state is nonterminal. Separately, `CanonicalFirstBlockDecode` proves that the one-tape run reaches `.checkCertificateAction` at the unique `workHead` marker after decoding the same first symbol. What remains unproved is the representation bridge identifying the checked one-tape simulated state and scanned work symbol with the initial NTM configuration; the semantic validity result has not yet been applied to the physical one-tape check state. The action-update branch, stop-symbol acceptance, later-block replay, and end-to-end equivalence remain open.
 
 The remaining obligations are:
 
-1. Derive that the decoded transition belongs to `M.transition` for the reached simulated state and scanned work symbol; then apply `VerifierConfiguration.step_checkCertificateAction_clearWorkHead` and compose the work-head restoration. The current theorem proves arrival at `.checkCertificateAction`, not the membership premise.
+1. Prove the representation bridge at the `.checkCertificateAction` endpoint: the finite-control simulated state equals `(M.initialConfig input).state`, and the work value under the unique physical `workHead` equals `(M.initialConfig input).tape (M.initialConfig input).head`, including the empty-input case. Then instantiate `verifyEncodedInputWitness_firstAction_valid` and apply `step_checkCertificateAction_clearWorkHead`; compose `step_advanceWorkHead_restoreWorkHead` after the transition update.
 2. Prove the stop-symbol branch against the verifier's terminal-state/no-successor condition, including the accepting and rejecting cases.
 3. Compose the return-to-witness-cursor and subsequent fixed-width read cycles; handle malformed blocks, truncated blocks, empty witness, and empty input explicitly.
 4. Establish the global phase-indexed marker/sign invariant for `workHeadNegative`, including physical ordering of `workHead` and `rawCursor` through origin seeking, work-head movement, and cursor restoration.
@@ -60,4 +61,4 @@ Polynomial-time reductions, SAT, Cook-Levin, machine-model equivalence, and a re
 
 ## Next formal task
 
-Derive transition membership for the first decoded action from the canonical path-certificate semantics and connect it to the scanned work symbol and simulated state at `.checkCertificateAction`; then use the existing conditional work-head update and restoration lemmas. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.
+Connect `M.initialConfig input` to the canonical physical work-head cell and the `.checkCertificateAction` simulated state, proving the work-symbol/state equalities for both empty and nonempty inputs. Then use `verifyEncodedInputWitness_firstAction_valid` to discharge `hActionValid` in `step_checkCertificateAction_clearWorkHead`, and compose work-head restoration. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.
