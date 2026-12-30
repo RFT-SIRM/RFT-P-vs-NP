@@ -2937,7 +2937,7 @@ theorem VerifierConfiguration.run_returnToWitnessCursor_reaches_readCertificateB
       refine ⟨next, ?_, ?_, ?_, hNextRawUnique, ?_, ?_, ?_, ?_, ?_⟩
       · exact hRun
       · simp [next, nextControl]
-      · simpa [hHead] using hStep_head
+      · simp [next, hHead]
       · intro i hi
         have hIndex : i = 0 := by omega
         subst i
