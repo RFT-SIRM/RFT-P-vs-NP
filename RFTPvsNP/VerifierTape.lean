@@ -11128,6 +11128,353 @@ theorem VerifierConfiguration.run_readActionBlock
   · intro i hi
     exact hSteps i (by omega)
 
+/-- Moving a shifted head position is the shift of the moved head. -/
+theorem moveHead_add (a b : Int) (mv : Move) :
+    moveHead (a + b) mv = a + moveHead b mv := by
+  cases mv <;> simp only [moveHead] <;> omega
+
+/--
+Arithmetic of the work-head side bit. The bit is reset at the origin, set by a
+left move away from the origin, and otherwise keeps the sign of the head.
+-/
+theorem replay_signBit (h : Int) (mv : Move) (isOriginC isOriginP : Bool)
+    (hC : isOriginC = true ↔ h = 0)
+    (hP : isOriginP = true ↔ moveHead h mv = 0) :
+    (if isOriginP = true then false
+      else if isOriginC = true then decide (mv = .left)
+      else decide (h < 0)) = decide (moveHead h mv < 0) := by
+  by_cases hPo : isOriginP = true
+  · have h0 := hP.mp hPo
+    rw [if_pos hPo]
+    have hNot : ¬ moveHead h mv < 0 := by omega
+    exact (decide_eq_false hNot).symm
+  · have hP0 : ¬ moveHead h mv = 0 := fun e => hPo (hP.mpr e)
+    rw [if_neg hPo]
+    by_cases hCo : isOriginC = true
+    · have hh := hC.mp hCo
+      rw [if_pos hCo]
+      by_cases hl : mv = .left
+      · subst hl
+        have hNeg : moveHead h .left < 0 := by
+          simp only [moveHead]
+          omega
+        rw [decide_eq_true (rfl : Move.left = Move.left), decide_eq_true hNeg]
+      · have hNot : ¬ moveHead h mv < 0 := by
+          cases mv with
+          | left => exact absurd rfl hl
+          | stay =>
+              simp only [moveHead]
+              omega
+          | right =>
+              simp only [moveHead]
+              omega
+        rw [decide_eq_false hl, decide_eq_false hNot]
+    · have hh0 : ¬ h = 0 := fun e => hCo (hC.mpr e)
+      rw [if_neg hCo]
+      have key : h < 0 ↔ moveHead h mv < 0 := by
+        cases mv <;> simp only [moveHead] at hP0 ⊢ <;> omega
+      by_cases hneg : h < 0
+      · rw [decide_eq_true hneg, decide_eq_true (key.mp hneg)]
+      · rw [decide_eq_false hneg,
+          decide_eq_false (fun e => hneg (key.mpr e))]
+
+/-- A unique marker is carried by a cell exactly at its position. -/
+theorem VerifierConfiguration.hasMarker_iff_of_unique
+    (M : NTM q g) {cfg : VerifierConfiguration q g}
+    {marker : VerifierMarker} {p : Int}
+    (h : cfg.uniqueMarkerAt M marker p) (position : Int) :
+    ((cfg.tape position).toCell M).hasMarker marker = true ↔
+      position = p := by
+  constructor
+  · intro hMarker
+    exact h.2 position hMarker
+  · intro hEq
+    rw [hEq]
+    exact h.1
+
+/--
+One valid action block of the certificate, replayed at an arbitrary stage of
+the simulation. The structured configuration is at `readCertificateBlock` with
+the raw cursor on the first bit of the block; the origin is at `o`, the
+work-head marker simulates the NTM head `c.head` at `o + c.head`, and the work
+track agrees with `c.tape`. The bounded run reads the block, applies the
+action to the work track and moves the work head, restores the marker, and
+returns to `readCertificateBlock` with the raw cursor on the next block. The
+invariant is re-established for `applyAction c action.1 action.2.1 action.2.2`.
+-/
+theorem VerifierConfiguration.run_replayActionBlock
+    (M : NTM q g) (c : Configuration q g) (cfg : VerifierConfiguration q g)
+    (o start : Int) (action : NTMAction q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hSim : cfg.control.simulatedState = c.state)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hNeg : cfg.control.workHeadNegative = decide (c.head < 0))
+    (hHead : cfg.head = start)
+    (hRawCursor : cfg.uniqueMarkerAt M .rawCursor start)
+    (hOrigin : cfg.uniqueMarkerAt M .origin o)
+    (hWorkHead : cfg.uniqueMarkerAt M .workHead (o + c.head))
+    (hTrack : ∀ k : Int, (cfg.tape (o + k)).workValue M = c.tape k)
+    (hOStart : o ≤ start)
+    (hHeadLe : o + c.head ≤ start)
+    (hNotAccepting : c.state ≠ M.acceptingState)
+    (hNotRejecting : c.state ≠ M.rejectingState)
+    (hMember : action ∈ M.transition c.state (c.tape c.head))
+    (hRawBits : ∀ i, i < NTMActionBitBlock.width q g →
+      (cfg.tape (start + (i : Int))).rawValue =
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g (some action)))[i]?) :
+    ∃ (D W Rd : Nat) (final : VerifierConfiguration q g),
+      (D : Int) = start + ((NTMActionBitBlock.width q g : Nat) : Int) - o ∧
+      W = c.head.natAbs ∧
+      (Rd : Int) = start + ((NTMActionBitBlock.width q g : Nat) : Int) -
+        (o + moveHead c.head action.2.2) ∧
+      VerifierConfiguration.run M
+        (2 * NTMActionBitBlock.width q g + ((D + 1) + (W + 1)) + 1 + 1 +
+          (Rd + 1)) cfg = final ∧
+      final.control.phase = .readCertificateBlock ∧
+      final.control.simulatedState = action.1 ∧
+      final.control.blockOffset.val = 0 ∧
+      final.control.workHeadNegative =
+        decide (moveHead c.head action.2.2 < 0) ∧
+      final.head = start + ((NTMActionBitBlock.width q g : Nat) : Int) ∧
+      final.uniqueMarkerAt M .rawCursor
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int)) ∧
+      final.uniqueMarkerAt M .origin o ∧
+      final.uniqueMarkerAt M .workHead (o + moveHead c.head action.2.2) ∧
+      (∀ k : Int, (final.tape (o + k)).workValue M =
+        (applyAction c action.1 action.2.1 action.2.2).tape k) ∧
+      o ≤ start + ((NTMActionBitBlock.width q g : Nat) : Int) ∧
+      o + moveHead c.head action.2.2 ≤
+        start + ((NTMActionBitBlock.width q g : Nat) : Int) ∧
+      (∀ position, start + ((NTMActionBitBlock.width q g : Nat) : Int) ≤
+          position →
+        (final.tape position).rawValue = (cfg.tape position).rawValue) := by
+  have hWidth := NTMActionBitBlock.width_ge_nine M
+  have hMoveLe : moveHead c.head action.2.2 ≤ c.head + 1 := by
+    cases action.2.2 <;> simp only [moveHead] <;> omega
+  -- Read the action block into the finite control.
+  obtain ⟨R, hRun1, hRPhase, hRBlock, hRHead, hRCursor, hRSim, hRNeg,
+      hRMarkers, hRRaw, hRWork, _⟩ :=
+    VerifierConfiguration.run_readActionBlock M cfg start
+      (encodeNTMActionBitBlock q g (some action))
+      hPhase hHead hRawCursor hOffset hRawBits
+  have hROrigin : R.uniqueMarkerAt M .origin o :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := cfg) (after := R) .origin o
+      (fun position => hRMarkers .origin (by decide) position) hOrigin
+  have hRWorkHead : R.uniqueMarkerAt M .workHead (o + c.head) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := cfg) (after := R) .workHead (o + c.head)
+      (fun position => hRMarkers .workHead (by decide) position) hWorkHead
+  -- Scan back to the origin and out to the simulated work head.
+  obtain ⟨D, hD⟩ : ∃ D : Nat,
+      (D : Int) = start + ((NTMActionBitBlock.width q g : Nat) : Int) - o :=
+    ⟨(start + ((NTMActionBitBlock.width q g : Nat) : Int) - o).toNat,
+      by omega⟩
+  obtain ⟨W, hW⟩ : ∃ W : Nat, W = c.head.natAbs := ⟨_, rfl⟩
+  have hOriginPos :
+      start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int) = o := by
+    omega
+  have hROriginAt :
+      R.uniqueMarkerAt M .origin
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int)) := by
+    rw [hOriginPos]
+    exact hROrigin
+  have hSide :
+      (R.control.workHeadNegative = true ∧
+        o + c.head =
+          start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int) -
+            (W : Int)) ∨
+      (R.control.workHeadNegative = false ∧
+        o + c.head =
+          start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int) +
+            (W : Int)) := by
+    rw [hRNeg, hNeg]
+    by_cases hlt : c.head < 0
+    · left
+      refine ⟨by simp [hlt], ?_⟩
+      omega
+    · right
+      refine ⟨by simp [hlt], ?_⟩
+      omega
+  obtain ⟨C, hRun2, hCPhase, hCHead, hCOriginRaw, hCWorkHead, hCSim,
+      hCBuffer, hCNeg, hCTape⟩ :=
+    VerifierConfiguration.run_seekOriginAndWorkHead_reaches_checkCertificateAction
+      M R (start + ((NTMActionBitBlock.width q g : Nat) : Int)) D W
+      (o + c.head) hRPhase hRHead hROriginAt hRWorkHead hSide
+  have hCOrigin : C.uniqueMarkerAt M .origin o := by
+    rw [hOriginPos] at hCOriginRaw
+    exact hCOriginRaw
+  -- Apply the decoded action at the simulated work head.
+  have hCBlockEq : C.control.bufferedBlock = R.control.bufferedBlock := by
+    unfold VerifierControlState.bufferedBlock
+    rw [hCBuffer]
+  have hDecoded :
+      decodeNTMActionBitBlock q g C.control.bufferedBlock =
+        some (some action) := by
+    rw [hCBlockEq, hRBlock]
+    exact decodeNTMActionBitBlock_encode q g (some action)
+  have hWorkAtC : (C.tape C.head).workValue M = c.tape c.head := by
+    rw [hCHead, hCTape, hRWork, hTrack]
+  obtain ⟨P, hStep1, hP1Phase, hP1State, hP1Offset, hP1Buffer, hP1Head,
+      hP1Neg, hPAbsent, hPKeep, hPWritten⟩ :=
+    VerifierConfiguration.step_checkCertificateAction_clearWorkHead
+      M C action hCPhase hDecoded
+      (by rw [hCSim, hRSim, hSim]; exact hNotAccepting)
+      (by rw [hCSim, hRSim, hSim]; exact hNotRejecting)
+      (by rw [hCSim, hRSim, hSim, hWorkAtC]; exact hMember)
+      (by rw [hCHead]; exact hCWorkHead.1)
+      (fun position hMarker => by
+        rw [hCHead]; exact hCWorkHead.2 position hMarker)
+  obtain ⟨A, hStep2, hAHead, hAPhase, hANeg, hAUnique, hAKeep, hASim,
+      hAWork, hAOffset, hABuffer⟩ :=
+    VerifierConfiguration.step_advanceWorkHead_restoreWorkHead
+      M P hP1Phase hPAbsent
+  have hPHeadEq : P.head = o + moveHead c.head action.2.2 := by
+    rw [hP1Head, hCHead, moveHead_add]
+  have hMove : A.head = o + moveHead c.head action.2.2 := by
+    rw [hAHead, hPHeadEq]
+  -- Marker bookkeeping through the two steps.
+  have hPOrigin : P.uniqueMarkerAt M .origin o :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := C) (after := P) .origin o
+      (fun position => hPKeep .origin (by decide) position) hCOrigin
+  have hAOrigin : A.uniqueMarkerAt M .origin o :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := P) (after := A) .origin o
+      (fun position => hAKeep .origin (by decide) position) hPOrigin
+  have hCRaw :
+      C.uniqueMarkerAt M .rawCursor
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int)) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := R) (after := C) .rawCursor
+      (start + ((NTMActionBitBlock.width q g : Nat) : Int)) hCTape hRCursor
+  have hPRaw :
+      P.uniqueMarkerAt M .rawCursor
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int)) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := C) (after := P) .rawCursor
+      (start + ((NTMActionBitBlock.width q g : Nat) : Int))
+      (fun position => hPKeep .rawCursor (by decide) position) hCRaw
+  have hARaw :
+      A.uniqueMarkerAt M .rawCursor
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int)) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := P) (after := A) .rawCursor
+      (start + ((NTMActionBitBlock.width q g : Nat) : Int))
+      (fun position => hAKeep .rawCursor (by decide) position) hPRaw
+  have hAWorkHead :
+      A.uniqueMarkerAt M .workHead (o + moveHead c.head action.2.2) := by
+    rw [← hPHeadEq]
+    exact hAUnique
+  -- Return to the witness cursor.
+  obtain ⟨Rd, hRd⟩ : ∃ Rd : Nat,
+      (Rd : Int) = start + ((NTMActionBitBlock.width q g : Nat) : Int) -
+        (o + moveHead c.head action.2.2) :=
+    ⟨(start + ((NTMActionBitBlock.width q g : Nat) : Int) -
+        (o + moveHead c.head action.2.2)).toNat, by omega⟩
+  have hAt :
+      A.head + (Rd : Int) =
+        start + ((NTMActionBitBlock.width q g : Nat) : Int) := by
+    omega
+  have hScan :=
+    VerifierConfiguration.run_returnToWitnessCursor M Rd A hAPhase
+      (by rw [hAt]; exact hARaw.1)
+      (fun i hi => by
+        cases h : (A.tape (A.head + (i : Int))).hasMarker M .rawCursor with
+        | false => rfl
+        | true =>
+            have hPosition := hARaw.2 _ h
+            omega)
+  obtain ⟨F, hFRun, hFControl, hFHead, hFTape⟩ :
+      ∃ F : VerifierConfiguration q g,
+        VerifierConfiguration.run M (Rd + 1) A = F ∧
+        F.control = { A.control with phase := .readCertificateBlock } ∧
+        F.head = A.head + (Rd : Int) ∧
+        F.tape = A.tape :=
+    ⟨_, hScan, rfl, rfl, rfl⟩
+  have hTapeEqF : ∀ cell, F.tape cell = A.tape cell := fun cell => by
+    rw [hFTape]
+  -- The side bit.
+  have hC :
+      ((C.tape C.head).toCell M).hasMarker .origin = true ↔ c.head = 0 := by
+    rw [VerifierConfiguration.hasMarker_iff_of_unique M hCOrigin C.head,
+      hCHead]
+    omega
+  have hP :
+      ((P.tape P.head).toCell M).hasMarker .origin = true ↔
+        moveHead c.head action.2.2 = 0 := by
+    rw [VerifierConfiguration.hasMarker_iff_of_unique M hPOrigin P.head,
+      hPHeadEq]
+    omega
+  have hNegFinal :
+      F.control.workHeadNegative =
+        decide (moveHead c.head action.2.2 < 0) := by
+    rw [hFControl]
+    show A.control.workHeadNegative = _
+    rw [hANeg, hP1Neg, hCNeg, hRNeg, hNeg]
+    exact replay_signBit c.head action.2.2 _ _ hC hP
+  -- The work track.
+  have hFWork :
+      ∀ k : Int, (F.tape (o + k)).workValue M =
+        (applyAction c action.1 action.2.1 action.2.2).tape k := by
+    intro k
+    rw [hFTape, hAWork]
+    by_cases hk : k = c.head
+    · subst hk
+      have hWritten := hPWritten
+      rw [hCHead] at hWritten
+      rw [applyAction_writes_head]
+      exact hWritten
+    · have hne : o + k ≠ C.head := by
+        rw [hCHead]
+        omega
+      rw [VerifierConfiguration.step_tape_of_ne_head M C P hStep1 (o + k) hne,
+        hCTape, hRWork, hTrack k,
+        applyAction_preserves_other_cells c action.1 action.2.1 action.2.2 k hk]
+  -- Raw bits at and beyond the new cursor are untouched.
+  have hFRaw :
+      ∀ position,
+        start + ((NTMActionBitBlock.width q g : Nat) : Int) ≤ position →
+          (F.tape position).rawValue = (cfg.tape position).rawValue := by
+    intro position hp
+    have hne2 : position ≠ P.head := by
+      rw [hPHeadEq]
+      omega
+    have hne1 : position ≠ C.head := by
+      rw [hCHead]
+      omega
+    rw [hFTape,
+      VerifierConfiguration.step_tape_of_ne_head M P A hStep2 position hne2,
+      VerifierConfiguration.step_tape_of_ne_head M C P hStep1 position hne1,
+      hCTape, hRRaw]
+  refine ⟨D, W, Rd, F, hD, hW, hRd, ?_, ?_, ?_, ?_, hNegFinal, ?_, ?_, ?_,
+    ?_, hFWork, ?_, ?_, hFRaw⟩
+  · exact VerifierConfiguration.run_chain M
+      (VerifierConfiguration.run_chain M
+        (VerifierConfiguration.run_chain M
+          (VerifierConfiguration.run_chain M hRun1 hRun2)
+          (VerifierConfiguration.run_one_of_step M hStep1))
+        (VerifierConfiguration.run_one_of_step M hStep2))
+      hFRun
+  · simp [hFControl]
+  · rw [hFControl]
+    exact hASim.trans hP1State
+  · rw [hFControl]
+    exact (congrArg Fin.val hAOffset).trans hP1Offset
+  · rw [hFHead]
+    exact hAt
+  · exact VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := A) (after := F) .rawCursor
+      (start + ((NTMActionBitBlock.width q g : Nat) : Int)) hTapeEqF hARaw
+  · exact VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := A) (after := F) .origin o hTapeEqF hAOrigin
+  · exact VerifierConfiguration.uniqueMarkerAt_preserved_by_tapeEquality
+      (M := M) (before := A) (after := F) .workHead
+      (o + moveHead c.head action.2.2) hTapeEqF hAWorkHead
+  · omega
+  · omega
+
 end RFTPvsNP
 
 

@@ -219,3 +219,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_acceptsStopOnly
 #print axioms RFTPvsNP.VerifierConfiguration.step_tape_of_ne_head
 #print axioms RFTPvsNP.VerifierConfiguration.run_readActionBlock
+#print axioms RFTPvsNP.moveHead_add
+#print axioms RFTPvsNP.replay_signBit
+#print axioms RFTPvsNP.VerifierConfiguration.hasMarker_iff_of_unique
+#print axioms RFTPvsNP.VerifierConfiguration.run_replayActionBlock
