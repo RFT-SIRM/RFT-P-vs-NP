@@ -223,3 +223,6 @@ import RFTPvsNP
 #print axioms RFTPvsNP.replay_signBit
 #print axioms RFTPvsNP.VerifierConfiguration.hasMarker_iff_of_unique
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayActionBlock
+#print axioms RFTPvsNP.NTM.certificateStep_some_action_eq
+#print axioms RFTPvsNP.NTM.certificateStep_none_eq
+#print axioms RFTPvsNP.VerifierConfiguration.run_replayStopBlock
