@@ -2188,7 +2188,8 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
       (∀ marker, marker ≠ .dataCursor → ∀ position,
         (next.tape position).hasMarker M marker =
           (cfg.tape position).hasMarker M marker) ∧
-      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
+      (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue ∧
+      (next.tape cfg.head).workValue M = (cfg.tape cfg.head).workValue M := by
   let original := cfg.tape cfg.head
   let writtenCell := original.updateCell M
     (fun current => current.markDataCursor true)
@@ -2263,8 +2264,22 @@ theorem VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
   have hRawAtHead :
       (next.tape cfg.head).rawValue = (cfg.tape cfg.head).rawValue := by
     simpa [next, original, writtenCell] using hRawWrittenAtHead
+  have hWorkWrittenAtHead : writtenCell.workValue M = original.workValue M := by
+    change
+      (original.updateCell M
+        (fun current => current.markDataCursor true)).workValue M =
+        original.workValue M
+    apply VerifierTapeSymbol.workValue_updateCell_of_work
+    intro cell
+    simp [VerifierTapeCell.markDataCursor, VerifierTapeCell.setMarker]
+  have hWorkAtHead :
+      (next.tape cfg.head).workValue M = (cfg.tape cfg.head).workValue M := by
+    have hCellAtHead : next.tape cfg.head = writtenCell := by
+      simp [next]
+    rw [hCellAtHead]
+    exact hWorkWrittenAtHead
   refine ⟨next, ?_, ?_, rfl, hUniqueDataCursor, hTapeOther,
-    hOtherPreserved, hRawAtHead⟩
+    hOtherPreserved, hRawAtHead, hWorkAtHead⟩
   · simp [VerifierConfiguration.step, hProgramAtHead, next, moveHead]
   · simp [next, nextControl]
 
@@ -5210,6 +5225,10 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
           (final.tape position).workValue M =
             (cfg.tape position).workValue M) ∧
       (∀ position,
+        start + ((tailLength + 2 : Nat) : Int) < position →
+          (final.tape position).workValue M =
+            (cfg.tape position).workValue M) ∧
+      (∀ position,
         (final.tape position).hasMarker M .prefixEnd =
           (cfg.tape position).hasMarker M .prefixEnd) ∧
       (∀ position,
@@ -5399,7 +5418,8 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
       hDataUnique₅, hAdvanceTapeOther, hAdvanceTrackFacts⟩ :=
     VerifierConfiguration.step_advanceDataCursor_restoreDataCursor
       M cfg₄ hAdvanceDataPhase hDataCursorAbsent₄
-  rcases hAdvanceTrackFacts with ⟨hAdvanceOther, hAdvanceRawHead⟩
+  rcases hAdvanceTrackFacts with
+    ⟨hAdvanceOther, hAdvanceRawHead, hAdvanceWorkHead⟩
   have hHead₅Data : cfg₅.head = dataPosition := by
     calc
       cfg₅.head = moveHead cfg₄.head .left := hAdvanceHead
@@ -5634,6 +5654,44 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
         hWorkPrefix₄ position hPosition
       _ = (cfg₂.tape position).workValue M :=
         hWorkPrefix₃ position hPosition
+      _ = (cfg₁.tape position).workValue M :=
+        hWorkTrack₂ position
+      _ = (cfg.tape position).workValue M :=
+        hWorkTrack₁ position
+
+  have hWorkSuffix₄ :
+      ∀ position, dataPosition < position →
+        (cfg₄.tape position).workValue M =
+          (cfg₃.tape position).workValue M := by
+    intro position hPosition
+    have hNe : position ≠ cfg₃.head := by
+      rw [hDataPositionAtHead₃]
+      exact ne_of_gt hPosition
+    rw [hCopyTapeOther position hNe]
+  have hWorkSuffix₅ :
+      ∀ position, dataPosition < position →
+        (cfg₅.tape position).workValue M =
+          (cfg₄.tape position).workValue M := by
+    intro position hPosition
+    by_cases hAtHead : position = cfg₄.head
+    · subst position
+      exact hAdvanceWorkHead
+    · rw [hAdvanceTapeOther position hAtHead]
+  have hWorkSuffixFinal :
+      ∀ position, dataPosition < position →
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M := by
+    intro position hPosition
+    calc
+      (final.tape position).workValue M =
+          (cfg₅.tape position).workValue M := by
+            rw [hReturnTape position]
+      _ = (cfg₄.tape position).workValue M :=
+        hWorkSuffix₅ position hPosition
+      _ = (cfg₃.tape position).workValue M :=
+        hWorkSuffix₄ position hPosition
+      _ = (cfg₂.tape position).workValue M := by
+        rw [hSeekTape position]
       _ = (cfg₁.tape position).workValue M :=
         hWorkTrack₂ position
       _ = (cfg.tape position).workValue M :=
@@ -5908,7 +5966,7 @@ theorem VerifierConfiguration.run_copyInput_singleBit_cycle
 
   exact ⟨final, hFinalRun, hFinalPhase, hFinalHead,
     hFinalPrefixUnique, hFinalDataUnique, hRawAtFinal, hWorkAtFinal,
-    hRawSuffixFinal, hWorkPrefixFinal,
+    hRawSuffixFinal, hWorkPrefixFinal, hWorkSuffixFinal,
     hPrefixEndTrackFinal, hRawCursorTrackFinal,
     hOriginTrackFinal, hWorkHeadTrackFinal, hAllCycleSteps⟩
 
@@ -5957,6 +6015,10 @@ theorem VerifierConfiguration.run_copyInput_list
             (cfg.tape position).workValue M) ∧
       (∀ position,
         start + ((tailLength + 2 + bits.length : Nat) : Int) ≤ position →
+          (final.tape position).workValue M =
+            (cfg.tape position).workValue M) ∧
+      (∀ position,
+        start + ((tailLength + 2 + bits.length : Nat) : Int) ≤ position →
           (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
       (∀ position,
         (final.tape position).hasMarker M .prefixEnd =
@@ -5980,11 +6042,13 @@ theorem VerifierConfiguration.run_copyInput_list
       refine ⟨cfg, ?_, hPhase, ?_,
         (by simpa [List.length] using hPrefixCursor),
         (by simpa [List.length] using hPrefixEndUniqueAtStart),
-        hDataCursor, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        hDataCursor, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [VerifierConfiguration.run]
       · simpa using hHead
       · intro i hi
         simp at hi
+      · intro position hPosition
+        rfl
       · intro position hPosition
         rfl
       · intro position hPosition
@@ -6032,7 +6096,7 @@ theorem VerifierConfiguration.run_copyInput_list
       obtain ⟨afterCycle, hCycleRun, hCyclePhase, hCycleHead,
           hCyclePrefixUnique, hCycleDataUnique, hCycleRawAt,
           hCycleWorkAt, hCycleRawSuffix, hCycleWorkPrefix,
-          hCyclePrefixEndTrack, hCycleRawCursorTrack,
+          hCycleWorkSuffix, hCyclePrefixEndTrack, hCycleRawCursorTrack,
           hCycleOriginTrack, hCycleWorkHeadTrack, hCycleSteps⟩ :=
         VerifierConfiguration.run_copyInput_singleBit_cycle
           M cfg start tailLength bit hPhase hHead
@@ -6122,7 +6186,7 @@ theorem VerifierConfiguration.run_copyInput_list
       obtain ⟨final, hTailRun, hTailPhase, hTailHead,
           hTailPrefixCursorUnique, hTailPrefixEndUnique,
           hTailDataUnique, hTailCopiedBits, hTailWorkPrefix,
-          hTailRawSuffix, hTailPrefixEndTrack, hTailRawCursorTrack,
+          hTailWorkSuffix, hTailRawSuffix, hTailPrefixEndTrack, hTailRawCursorTrack,
           hTailOriginTrack, hTailWorkHeadTrack, hTailSteps⟩ :=
         ih afterCycle (start + 1) hCyclePhase hCycleHead
           hCyclePrefixUnique hNextPrefixEndUnique hNextDataUnique
@@ -6215,6 +6279,26 @@ theorem VerifierConfiguration.run_copyInput_list
             hTailRawSuffix position hTailBound
           _ = (cfg.tape position).rawValue :=
             hCycleRawSuffix position
+              (lt_of_lt_of_le hFinalDataPositionGt hPosition)
+
+      have hWorkSuffix :
+          ∀ position,
+            start + ((tailLength + 2 + (bit :: tail).length : Nat) : Int) ≤
+                position →
+              (final.tape position).workValue M =
+                (cfg.tape position).workValue M := by
+        intro position hPosition
+        have hTailBound :
+            start + 1 + ((tailLength + 2 + tail.length : Nat) : Int) ≤
+              position := by
+          rw [hFinalDataIndex]
+          exact hPosition
+        calc
+          (final.tape position).workValue M =
+              (afterCycle.tape position).workValue M :=
+            hTailWorkSuffix position hTailBound
+          _ = (cfg.tape position).workValue M :=
+            hCycleWorkSuffix position
               (lt_of_lt_of_le hFinalDataPositionGt hPosition)
 
       have hPrefixEndTrack :
@@ -6348,7 +6432,7 @@ theorem VerifierConfiguration.run_copyInput_list
 
       exact ⟨final, hRunFinal, hTailPhase, hFinalHead,
         hFinalPrefixCursor, hFinalPrefixEnd, hFinalDataCursor,
-        hCopiedBits, hWorkPrefix, hRawTail, hPrefixEndTrack,
+        hCopiedBits, hWorkPrefix, hWorkSuffix, hRawTail, hPrefixEndTrack,
         hRawCursorTrack, hOriginTrack, hWorkHeadTrack, hAllSteps⟩
 
 /--
@@ -8492,7 +8576,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
 
     obtain ⟨afterCopy, hListRun, hListPhase, hListHead,
         hListPrefixCursor, hListPrefixEnd, hListDataCursor,
-        hListCopiedBits, hListWorkPrefix, hListRawSuffix,
+        hListCopiedBits, hListWorkPrefix, _hListWorkSuffix, hListRawSuffix,
         hListPrefixEndTrack, hListRawCursorTrack,
         hListOriginTrack, hListWorkHeadTrack, hListSteps⟩ :=
       VerifierConfiguration.run_copyInput_list
