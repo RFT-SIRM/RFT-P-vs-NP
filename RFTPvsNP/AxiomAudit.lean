@@ -226,3 +226,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.certificateStep_some_action_eq
 #print axioms RFTPvsNP.NTM.certificateStep_none_eq
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayStopBlock
+#print axioms RFTPvsNP.VerifierConfiguration.replay_rawBits_split
+#print axioms RFTPvsNP.VerifierConfiguration.run_replayCertificate_accepts
