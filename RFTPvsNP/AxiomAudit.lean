@@ -217,3 +217,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_stop
 #print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_accept
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_acceptsStopOnly
+#print axioms RFTPvsNP.VerifierConfiguration.step_tape_of_ne_head
+#print axioms RFTPvsNP.VerifierConfiguration.run_readActionBlock
