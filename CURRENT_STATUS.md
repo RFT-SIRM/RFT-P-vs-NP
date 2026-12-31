@@ -56,6 +56,10 @@ The initial/pre-origin declarations are `VerifierConfiguration.initial_coreMarke
 
 `run_seekWorkHead_right` and `run_seekWorkHead_left` prove the scan from the origin to the unique `workHead` marker on either side, and `run_seekOriginAndWorkHead_reaches_checkCertificateAction` composes it with the scan back to the origin. The side bit selects the direction. Unlike the first-block scan, the work head need not sit on the origin, so these results are the form needed for later certificate blocks. The tape is unchanged and the simulated state, buffer and side bit are preserved.
 
+## Stop symbol and acceptance of the empty path
+
+`step_checkCertificateAction_stop` proves the stop-symbol step at a terminal simulated state, and `step_readCertificateBlock_accept` proves the transition to the accepting control state at the end of the witness. The blank raw tail is controlled by `NTM.verifierControlProgram_rawNone`, `step_preserves_rawNone` and `rawNone_of_run_eq`, which show that no step makes a blank raw cell non-blank. `run_encodedInputWitness_acceptsStopOnly` composes these with the first-block decoder and the scan back to the witness cursor: when the initial state is accepting, the structured verifier accepts the canonical encoding of the one-block path certificate consisting of the stop symbol. This is the empty-path base case only.
+
 ## Remaining proof obligations
 
 The first decoded action is now applied by the two local one-tape steps. Stop-symbol acceptance, later-block replay, and end-to-end equivalence remain open.
