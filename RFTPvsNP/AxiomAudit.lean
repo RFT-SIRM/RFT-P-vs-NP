@@ -210,3 +210,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_seekWorkHead_right
 #print axioms RFTPvsNP.VerifierConfiguration.run_seekWorkHead_left
 #print axioms RFTPvsNP.VerifierConfiguration.run_seekOriginAndWorkHead_reaches_checkCertificateAction
+#print axioms RFTPvsNP.NTM.verifierControlProgram_rawNone
+#print axioms RFTPvsNP.VerifierConfiguration.step_preserves_rawNone
+#print axioms RFTPvsNP.VerifierConfiguration.rawNone_of_run_eq
+#print axioms RFTPvsNP.VerifierConfiguration.initial_rawValue_none_of_ge
+#print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_stop
+#print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_accept
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_acceptsStopOnly

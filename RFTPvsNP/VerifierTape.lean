@@ -10733,6 +10733,281 @@ theorem VerifierConfiguration.run_seekOriginAndWorkHead_reaches_checkCertificate
   · rw [hSControl]
     exact hNegative
 
+/--
+A scanned symbol whose raw value is blank is never written back with a
+non-blank raw value by the control program.
+-/
+theorem NTM.verifierControlProgram_rawNone
+    (M : NTM q g) (control : VerifierControlState q g)
+    (symbol : VerifierTapeSymbol g) (hRaw : symbol.rawValue = none)
+    (nextControl : VerifierControlState q g) (written : VerifierTapeSymbol g)
+    (movement : Move)
+    (h : M.verifierControlProgram control symbol =
+      some (nextControl, written, movement)) :
+    written.rawValue = none := by
+  have hCellRaw : decodeRawBit (symbol.toCell M).raw = none := by
+    cases symbol with
+    | blank =>
+        simp [VerifierTapeSymbol.toCell, VerifierTapeCell.defaultCell,
+          decodeRawBit_encode]
+    | inputZero => simp [VerifierTapeSymbol.rawValue] at hRaw
+    | inputOne => simp [VerifierTapeSymbol.rawValue] at hRaw
+    | data cell =>
+        simpa [VerifierTapeSymbol.rawValue, VerifierTapeSymbol.toCell] using
+          hRaw
+  unfold NTM.verifierControlProgram at h
+  try dsimp only at h
+  split at h <;> (repeat' split at h) <;>
+    first
+    | (simp only [Option.some.injEq, Prod.mk.injEq] at h
+       obtain ⟨-, rfl, -⟩ := h
+       first
+       | exact hRaw
+       | (simp [VerifierTapeSymbol.rawValue, VerifierTapeSymbol.updateCell,
+           VerifierTapeCell.markPrefixCursor, VerifierTapeCell.markPrefixEnd,
+           VerifierTapeCell.markDataCursor, VerifierTapeCell.markRawCursor,
+           VerifierTapeCell.markOrigin, VerifierTapeCell.markWorkHead,
+           VerifierTapeCell.setMarker, VerifierTapeCell.defaultCell,
+           hCellRaw]
+          done))
+    | (simp at h; done)
+    | (simp_all [VerifierTapeSymbol.rawValue]; done)
+
+/-- A successful step keeps every blank raw cell blank. -/
+theorem VerifierConfiguration.step_preserves_rawNone
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hStep : cfg.step M = some next)
+    (position : Int) (hRaw : (cfg.tape position).rawValue = none) :
+    (next.tape position).rawValue = none := by
+  unfold VerifierConfiguration.step at hStep
+  cases hProgram : M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none => simp [hProgram] at hStep
+  | some result =>
+      obtain ⟨nextControl, written, movement⟩ := result
+      simp only [hProgram] at hStep
+      have hNext := Option.some.inj hStep
+      subst hNext
+      by_cases hPosition : position = cfg.head
+      · have hW :=
+          NTM.verifierControlProgram_rawNone M cfg.control (cfg.tape cfg.head)
+            (by rw [← hPosition]; exact hRaw) nextControl written movement
+            hProgram
+        simp [hPosition, hW]
+      · simpa [hPosition] using hRaw
+
+/-- A bounded run keeps every blank raw cell blank. -/
+theorem VerifierConfiguration.rawNone_of_run_eq
+    (M : NTM q g) (steps : Nat) (cfg final : VerifierConfiguration q g)
+    (hRun : VerifierConfiguration.run M steps cfg = final)
+    (position : Int) (hRaw : (cfg.tape position).rawValue = none) :
+    (final.tape position).rawValue = none := by
+  subst hRun
+  induction steps generalizing cfg with
+  | zero => simpa [VerifierConfiguration.run] using hRaw
+  | succ n ih =>
+      cases hStep : cfg.step M with
+      | none => simpa [VerifierConfiguration.run, hStep] using hRaw
+      | some next =>
+          simp only [VerifierConfiguration.run, hStep]
+          exact ih next
+            (VerifierConfiguration.step_preserves_rawNone M cfg next hStep
+              position hRaw)
+
+/-- The initial tape is blank beyond the end of its input. -/
+theorem VerifierConfiguration.initial_rawValue_none_of_ge
+    (M : NTM q g) (input : Input) (position : Int)
+    (hPosition : (input.length : Int) ≤ position) :
+    ((VerifierConfiguration.initial M input).tape position).rawValue =
+      none := by
+  have h0 : 0 ≤ position := by omega
+  have hNone : input[position.toNat]? = none :=
+    List.getElem?_eq_none (by omega)
+  simp [VerifierConfiguration.initial, h0, hNone,
+    VerifierTapeSymbol.rawValue]
+
+/--
+A decoded stop symbol at a terminal simulated state sends the verifier back to
+the witness cursor with a cleared block accumulator, leaving the tape alone.
+-/
+theorem VerifierConfiguration.step_checkCertificateAction_stop
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .checkCertificateAction)
+    (hDecoded :
+      decodeNTMActionBitBlock q g cfg.control.bufferedBlock = some none)
+    (hTerminal :
+      cfg.control.simulatedState = M.acceptingState ∨
+        cfg.control.simulatedState = M.rejectingState ∨
+        M.transition cfg.control.simulatedState
+          ((cfg.tape cfg.head).workValue M) = []) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control =
+        { cfg.control.resetBlock with phase := .returnToWitnessCursor } ∧
+      next.head = cfg.head ∧
+      (∀ position, next.tape position = cfg.tape position) := by
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some ({ cfg.control.resetBlock with phase := .returnToWitnessCursor },
+          cfg.tape cfg.head, .stay) := by
+    rcases hTerminal with h | h | h <;>
+      simp [NTM.verifierControlProgram, hPhase, hDecoded, h]
+  have hSame :
+      (fun position => if position = cfg.head then cfg.tape cfg.head
+        else cfg.tape position) = cfg.tape := by
+    funext position
+    by_cases h : position = cfg.head <;> simp [h]
+  refine ⟨{ control :=
+              { cfg.control.resetBlock with phase := .returnToWitnessCursor },
+            head := cfg.head,
+            tape := cfg.tape }, ?_, rfl, rfl, fun _ => rfl⟩
+  unfold VerifierConfiguration.step
+  rw [hProgram]
+  simp only [moveHead, hSame]
+
+/--
+At the end of the witness, with an empty block accumulator and an accepting
+simulated state, the verifier enters its accepting control state.
+-/
+theorem VerifierConfiguration.step_readCertificateBlock_accept
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hRaw : (cfg.tape cfg.head).rawValue = none)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hState : cfg.control.simulatedState = M.acceptingState) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control = VerifierControlState.accepting M := by
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (VerifierControlState.accepting M, cfg.tape cfg.head, .stay) := by
+    simp [NTM.verifierControlProgram, hPhase, hRaw, hOffset, hState]
+  have hSame :
+      (fun position => if position = cfg.head then cfg.tape cfg.head
+        else cfg.tape position) = cfg.tape := by
+    funext position
+    by_cases h : position = cfg.head <;> simp [h]
+  refine ⟨{ control := VerifierControlState.accepting M,
+            head := cfg.head,
+            tape := cfg.tape }, ?_, rfl⟩
+  unfold VerifierConfiguration.step
+  rw [hProgram]
+  simp only [moveHead, hSame]
+
+/--
+For the empty path certificate, whose only block is the stop symbol, the
+structured verifier accepts the canonical encoded input whenever the initial
+simulated state is accepting.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_acceptsStopOnly
+    (M : NTM q g) (input : Input)
+    (hAccepting : (M.initialConfig input).state = M.acceptingState) :
+    ∃ (steps : Nat) (final : VerifierConfiguration q g),
+      VerifierConfiguration.run M steps
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input
+            (M.flattenBitPathCertificate
+              (M.encodePathCertificate
+                [(none : Option (NTMAction q g))])))) = final ∧
+      final.control = VerifierControlState.accepting M := by
+  obtain ⟨_, _, _, _, _, _, readEnd, checked,
+      hInitialRun, hSetStep, _, hReturnRun, _, _, hCopyRun, _, _, hEndStep,
+      _, hScanRun, _, _, _, _, _, _,
+      hReadRun, _, _, hReadHead, hRawEnd, _, _, _, _, _,
+      _, _, hDecoded, hCheckRun, hPhase, hHead, hState, _, _, _,
+      _, hBuffer, _, hCheckTape⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_decodesFirstPathCertificateStep
+      M input none []
+  have hHead' : checked.head = (input.length : Int) + 1 := by omega
+  have hBlock :
+      checked.control.bufferedBlock = readEnd.control.bufferedBlock := by
+    unfold VerifierControlState.bufferedBlock
+    rw [hBuffer]
+  have hRunChecked :=
+      (VerifierConfiguration.run_chain M
+        (VerifierConfiguration.run_chain M
+          (VerifierConfiguration.run_chain M
+            (VerifierConfiguration.run_chain M
+              (VerifierConfiguration.run_chain M
+                (VerifierConfiguration.run_chain M
+                  (VerifierConfiguration.run_chain M hInitialRun
+                    (VerifierConfiguration.run_one_of_step M hSetStep))
+                  hReturnRun)
+                hCopyRun)
+              (VerifierConfiguration.run_one_of_step M hEndStep))
+            hScanRun)
+          hReadRun)
+        hCheckRun)
+  obtain ⟨pending, hStep, hPendingControl, hPendingHead, hPendingTape⟩ :=
+    VerifierConfiguration.step_checkCertificateAction_stop M checked hPhase
+      (by rw [hBlock]; exact hDecoded)
+      (Or.inl (hState.trans hAccepting))
+  have hRawAtPending : ∀ position,
+      (pending.tape position).hasMarker M .rawCursor =
+        (readEnd.tape position).hasMarker M .rawCursor := by
+    intro position
+    rw [hPendingTape, hCheckTape]
+  obtain ⟨distance, hDistance⟩ : ∃ distance : Nat,
+      pending.head + (distance : Int) = readEnd.head :=
+    ⟨(readEnd.head - pending.head).toNat, by omega⟩
+  have hScan :=
+    VerifierConfiguration.run_returnToWitnessCursor M distance pending
+      (by rw [hPendingControl])
+      (by rw [hDistance, hRawAtPending]; exact hRawEnd.1)
+      (fun i hi => by
+        cases h : (pending.tape (pending.head + (i : Int))).hasMarker M
+            .rawCursor with
+        | false => rfl
+        | true =>
+            rw [hRawAtPending] at h
+            have hPosition := hRawEnd.2 _ h
+            omega)
+  obtain ⟨fin1, hFin1Run, hFin1Control, hFin1Head, hFin1Tape⟩ :
+      ∃ fin1 : VerifierConfiguration q g,
+        VerifierConfiguration.run M (distance + 1) pending = fin1 ∧
+        fin1.control =
+          { pending.control with phase := .readCertificateBlock } ∧
+        fin1.head = pending.head + (distance : Int) ∧
+        fin1.tape = pending.tape :=
+    ⟨_, hScan, rfl, rfl, rfl⟩
+  have hWitnessLength :
+      (M.flattenBitPathCertificate
+        (M.encodePathCertificate
+          [(none : Option (NTMAction q g))])).length =
+        NTMActionBitBlock.width q g := by
+    rw [NTM.flattenBitPathCertificate_length,
+      NTM.encodePathCertificate_length]
+    simp
+  have hInitialBlank :=
+    VerifierConfiguration.initial_rawValue_none_of_ge M
+      (encodeInputWitness input
+        (M.flattenBitPathCertificate
+          (M.encodePathCertificate [(none : Option (NTMAction q g))])))
+      readEnd.head
+      (by
+        rw [encodeInputWitness_length, hWitnessLength, hReadHead])
+  have hCheckedBlank :=
+    VerifierConfiguration.rawNone_of_run_eq M _ _ checked hRunChecked
+      readEnd.head hInitialBlank
+  have hBlankAtEnd : (fin1.tape fin1.head).rawValue = none := by
+    rw [hFin1Tape, hFin1Head, hDistance, hPendingTape]
+    exact hCheckedBlank
+  obtain ⟨final, hAcceptStep, hFinalControl⟩ :=
+    VerifierConfiguration.step_readCertificateBlock_accept M fin1
+      (by rw [hFin1Control])
+      hBlankAtEnd
+      (by rw [hFin1Control, hPendingControl]; simp)
+      (by
+        rw [hFin1Control, hPendingControl]
+        exact hState.trans hAccepting)
+  exact ⟨_, final,
+    VerifierConfiguration.run_chain M
+      (VerifierConfiguration.run_chain M
+        (VerifierConfiguration.run_chain M hRunChecked
+          (VerifierConfiguration.run_one_of_step M hStep))
+        hFin1Run)
+      (VerifierConfiguration.run_one_of_step M hAcceptStep),
+    hFinalControl⟩
+
 end RFTPvsNP
 
 
