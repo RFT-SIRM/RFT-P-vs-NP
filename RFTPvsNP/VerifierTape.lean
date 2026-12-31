@@ -11705,6 +11705,182 @@ theorem VerifierConfiguration.run_replayStopBlock
   · intro position hp
     rw [hFC, hCTape, hRRaw]
 
+/--
+The raw cells from `start` carry the flattened certificate `choice :: rest`.
+Then the first block occupies the first `width` cells and the cells from
+`start + width` carry the flattened remainder.
+-/
+theorem VerifierConfiguration.replay_rawBits_split
+    (M : NTM q g) (cfg : VerifierConfiguration q g) (start : Int)
+    (choice : Option (NTMAction q g)) (rest : NTMPathCertificate q g)
+    (hRaw : ∀ j : Nat, (cfg.tape (start + (j : Int))).rawValue =
+      (M.flattenBitPathCertificate
+        (M.encodePathCertificate (choice :: rest)))[j]?) :
+    (∀ i, i < NTMActionBitBlock.width q g →
+      (cfg.tape (start + (i : Int))).rawValue =
+        (flattenNTMActionBitBlock q g
+          (encodeNTMActionBitBlock q g choice))[i]?) ∧
+    (∀ j : Nat,
+      (cfg.tape (start + ((NTMActionBitBlock.width q g : Nat) : Int) +
+        (j : Int))).rawValue =
+          (M.flattenBitPathCertificate (M.encodePathCertificate rest))[j]?) := by
+  have hLen := flattenNTMActionBitBlock_length q g
+    (encodeNTMActionBitBlock q g choice)
+  constructor
+  · intro i hi
+    have h := hRaw i
+    simp only [NTM.encodePathCertificate, NTM.flattenBitPathCertificate] at h
+    rw [list_getElem?_append_left_of_lt
+      (flattenNTMActionBitBlock q g (encodeNTMActionBitBlock q g choice))
+      (M.flattenBitPathCertificate (M.encodePathCertificate rest)) i
+      (by omega)] at h
+    exact h
+  · intro j
+    have h := hRaw (NTMActionBitBlock.width q g + j)
+    simp only [NTM.encodePathCertificate, NTM.flattenBitPathCertificate] at h
+    rw [list_getElem?_append_right_of_ge
+      (flattenNTMActionBitBlock q g (encodeNTMActionBitBlock q g choice))
+      (M.flattenBitPathCertificate (M.encodePathCertificate rest))
+      (NTMActionBitBlock.width q g + j) (by omega)] at h
+    have hIndex :
+        NTMActionBitBlock.width q g + j -
+          (flattenNTMActionBitBlock q g
+            (encodeNTMActionBitBlock q g choice)).length = j := by
+      omega
+    have hPosition :
+        start + ((NTMActionBitBlock.width q g + j : Nat) : Int) =
+          start + ((NTMActionBitBlock.width q g : Nat) : Int) + (j : Int) := by
+      omega
+    rw [hIndex, hPosition] at h
+    exact h
+
+/--
+Completeness of the structured replay. If the deterministic replay of a
+certificate from `c` ends in an accepting NTM configuration, and the
+structured verifier is at `readCertificateBlock` with the replay invariant for
+`c` and the certificate written on the raw track from the raw cursor, then a
+bounded run reaches the accepting control state.
+-/
+theorem VerifierConfiguration.run_replayCertificate_accepts
+    (M : NTM q g) (o : Int) (rest : NTMPathCertificate q g) :
+    ∀ (c : Configuration q g) (cfg : VerifierConfiguration q g)
+      (start : Int) (cfinal : Configuration q g),
+      cfg.control.phase = .readCertificateBlock →
+      cfg.control.simulatedState = c.state →
+      cfg.control.blockOffset.val = 0 →
+      cfg.control.workHeadNegative = decide (c.head < 0) →
+      cfg.head = start →
+      cfg.uniqueMarkerAt M .rawCursor start →
+      cfg.uniqueMarkerAt M .origin o →
+      cfg.uniqueMarkerAt M .workHead (o + c.head) →
+      (∀ k : Int, (cfg.tape (o + k)).workValue M = c.tape k) →
+      o ≤ start →
+      o + c.head ≤ start →
+      (∀ j : Nat, (cfg.tape (start + (j : Int))).rawValue =
+        (M.flattenBitPathCertificate (M.encodePathCertificate rest))[j]?) →
+      M.replayPathCertificate c rest = some cfinal →
+      cfinal.state = M.acceptingState →
+      ∃ (steps : Nat) (final : VerifierConfiguration q g),
+        VerifierConfiguration.run M steps cfg = final ∧
+        final.control = VerifierControlState.accepting M := by
+  induction rest with
+  | nil =>
+      intro c cfg start cfinal hPhase hSim hOffset hNeg hHead hRawCursor
+        hOrigin hWorkHead hTrack hOStart hHeadLe hRaw hReplay hAccepting
+      have hEq : c = cfinal := by
+        simpa [NTM.replayPathCertificate] using hReplay
+      have hState : c.state = M.acceptingState := by
+        rw [hEq]
+        exact hAccepting
+      have hRawNone : (cfg.tape cfg.head).rawValue = none := by
+        rw [hHead]
+        have h := hRaw 0
+        simpa [NTM.flattenBitPathCertificate, NTM.encodePathCertificate]
+          using h
+      obtain ⟨next, hStep, hControl⟩ :=
+        VerifierConfiguration.step_readCertificateBlock_accept M cfg hPhase
+          hRawNone hOffset (by rw [hSim]; exact hState)
+      exact ⟨1, next, VerifierConfiguration.run_one_of_step M hStep,
+        hControl⟩
+  | cons choice rest ih =>
+      intro c cfg start cfinal hPhase hSim hOffset hNeg hHead hRawCursor
+        hOrigin hWorkHead hTrack hOStart hHeadLe hRaw hReplay hAccepting
+      cases choice with
+      | none =>
+          change
+            (match M.certificateStep c none with
+            | none => none
+            | some next => M.replayPathCertificate next rest) = some cfinal
+            at hReplay
+          cases hStep : M.certificateStep c none with
+          | none =>
+              simp [hStep] at hReplay
+          | some next =>
+              have hTail : M.replayPathCertificate next rest = some cfinal := by
+                simpa [hStep] using hReplay
+              obtain ⟨hNextEq, hTerminal⟩ :=
+                M.certificateStep_none_eq c next hStep
+              rw [hNextEq] at hTail
+              obtain ⟨hBlockBits, hRestBits⟩ :=
+                VerifierConfiguration.replay_rawBits_split M cfg start none
+                  rest hRaw
+              obtain ⟨D, W, Rd, F, _, _, _, hRun, hFPhase, hFSim, hFOffset,
+                  hFNeg, hFHead, hFCursor, hFOrigin, hFWorkHead, hFTrack,
+                  hFOStart, hFHeadLe, hFRawKeep⟩ :=
+                VerifierConfiguration.run_replayStopBlock M c cfg o start
+                  hPhase hSim hOffset hNeg hHead hRawCursor hOrigin hWorkHead
+                  hTrack hOStart hHeadLe hTerminal hBlockBits
+              obtain ⟨steps, final, hRunRest, hControl⟩ :=
+                ih c F (start + ((NTMActionBitBlock.width q g : Nat) : Int))
+                  cfinal hFPhase hFSim hFOffset hFNeg hFHead hFCursor
+                  hFOrigin hFWorkHead hFTrack hFOStart hFHeadLe
+                  (fun j =>
+                    (hFRawKeep
+                      (start + ((NTMActionBitBlock.width q g : Nat) : Int) +
+                        (j : Int)) (by omega)).trans (hRestBits j))
+                  hTail hAccepting
+              exact ⟨_, final,
+                VerifierConfiguration.run_chain M hRun hRunRest, hControl⟩
+      | some action =>
+          change
+            (match M.certificateStep c (some action) with
+            | none => none
+            | some next => M.replayPathCertificate next rest) = some cfinal
+            at hReplay
+          cases hStep : M.certificateStep c (some action) with
+          | none =>
+              simp [hStep] at hReplay
+          | some next =>
+              have hTail : M.replayPathCertificate next rest = some cfinal := by
+                simpa [hStep] using hReplay
+              obtain ⟨hMember, hNotAccepting, hNotRejecting⟩ :=
+                M.certificateStep_some_action_valid c action next hStep
+              have hNextEq :=
+                M.certificateStep_some_action_eq c action next hStep
+              rw [hNextEq] at hTail
+              obtain ⟨hBlockBits, hRestBits⟩ :=
+                VerifierConfiguration.replay_rawBits_split M cfg start
+                  (some action) rest hRaw
+              obtain ⟨D, W, Rd, F, _, _, _, hRun, hFPhase, hFSim, hFOffset,
+                  hFNeg, hFHead, hFCursor, hFOrigin, hFWorkHead, hFTrack,
+                  hFOStart, hFHeadLe, hFRawKeep⟩ :=
+                VerifierConfiguration.run_replayActionBlock M c cfg o start
+                  action hPhase hSim hOffset hNeg hHead hRawCursor hOrigin
+                  hWorkHead hTrack hOStart hHeadLe hNotAccepting hNotRejecting
+                  hMember hBlockBits
+              obtain ⟨steps, final, hRunRest, hControl⟩ :=
+                ih (applyAction c action.1 action.2.1 action.2.2) F
+                  (start + ((NTMActionBitBlock.width q g : Nat) : Int))
+                  cfinal hFPhase hFSim hFOffset hFNeg hFHead hFCursor
+                  hFOrigin hFWorkHead hFTrack hFOStart hFHeadLe
+                  (fun j =>
+                    (hFRawKeep
+                      (start + ((NTMActionBitBlock.width q g : Nat) : Int) +
+                        (j : Int)) (by omega)).trans (hRestBits j))
+                  hTail hAccepting
+              exact ⟨_, final,
+                VerifierConfiguration.run_chain M hRun hRunRest, hControl⟩
+
 end RFTPvsNP
 
 
