@@ -11008,6 +11008,126 @@ theorem VerifierConfiguration.run_encodedInputWitness_acceptsStopOnly
       (VerifierConfiguration.run_one_of_step M hAcceptStep),
     hFinalControl⟩
 
+/-- A structured step rewrites only the cell under the head. -/
+theorem VerifierConfiguration.step_tape_of_ne_head
+    (M : NTM q g) (cfg next : VerifierConfiguration q g)
+    (hStep : cfg.step M = some next)
+    (position : Int) (hPosition : position ≠ cfg.head) :
+    next.tape position = cfg.tape position := by
+  unfold VerifierConfiguration.step at hStep
+  cases hProgram : M.verifierControlProgram cfg.control (cfg.tape cfg.head) with
+  | none => simp [hProgram] at hStep
+  | some result =>
+      obtain ⟨nextControl, written, movement⟩ := result
+      simp only [hProgram] at hStep
+      have hNext := Option.some.inj hStep
+      subst hNext
+      simp [hPosition]
+
+/--
+Reading one canonical action block at an arbitrary witness position. From a
+`readCertificateBlock` configuration with an empty accumulator and the raw
+cursor on the first bit of the flattened block, the bounded run of
+`2 * width` steps stores exactly that block in the finite control and enters
+`seekOrigin` with the raw cursor on the cell just after the block. Simulated
+state, side bit, every non-raw marker, every raw value and every work value are
+preserved.
+-/
+theorem VerifierConfiguration.run_readActionBlock
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (block : NTMActionBitBlock q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hHead : cfg.head = start)
+    (hRawCursor : cfg.uniqueMarkerAt M .rawCursor start)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hRawBits : ∀ i, i < NTMActionBitBlock.width q g →
+      (cfg.tape (start + (i : Int))).rawValue =
+        (flattenNTMActionBitBlock q g block)[i]?) :
+    ∃ final,
+      VerifierConfiguration.run M (2 * NTMActionBitBlock.width q g) cfg =
+        final ∧
+      final.control.phase = .seekOrigin ∧
+      final.control.bufferedBlock = block ∧
+      final.head = start + ((NTMActionBitBlock.width q g : Nat) : Int) ∧
+      final.uniqueMarkerAt M .rawCursor
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int)) ∧
+      final.control.simulatedState = cfg.control.simulatedState ∧
+      final.control.workHeadNegative = cfg.control.workHeadNegative ∧
+      (∀ marker, marker ≠ .rawCursor → ∀ position,
+        (final.tape position).hasMarker M marker =
+          (cfg.tape position).hasMarker M marker) ∧
+      (∀ position,
+        (final.tape position).rawValue = (cfg.tape position).rawValue) ∧
+      (∀ position,
+        (final.tape position).workValue M =
+          (cfg.tape position).workValue M) ∧
+      (∀ i, i < 2 * NTMActionBitBlock.width q g →
+        ∃ next,
+          (VerifierConfiguration.run M i cfg).step M = some next) := by
+  have hWidth := NTMActionBitBlock.width_ge_nine M
+  have hBitsLength :
+      (flattenNTMActionBitBlock q g block).length =
+        NTMActionBitBlock.width q g :=
+    flattenNTMActionBitBlock_length q g block
+  obtain ⟨consumedControl, hConsume⟩ :=
+    VerifierControlState.consumeBlockBits_succeeds cfg.control
+      (flattenNTMActionBitBlock q g block) (by omega)
+  obtain ⟨final, hRun, hOffsetEnd, hBufferEnd, hSimEnd, hNegEnd, hHeadEnd,
+      hCursorEnd, hPhaseEnd, hMarkers, hRawTrack, hWorkTrack, hSteps⟩ :=
+    VerifierConfiguration.run_readCertificateBlock_bits M cfg start
+      (flattenNTMActionBitBlock q g block) hPhase hHead hRawCursor
+      (fun i hi => hRawBits i (by omega)) consumedControl hConsume
+  have hConsumedOffset :
+      consumedControl.blockOffset.val = NTMActionBitBlock.width q g := by
+    have h := VerifierControlState.consumeBlockBits_offset
+      cfg.control consumedControl _ hConsume
+    omega
+  have hNonempty :
+      (flattenNTMActionBitBlock q g block).isEmpty = false := by
+    have hPos : 0 < (flattenNTMActionBitBlock q g block).length := by omega
+    cases hBits : flattenNTMActionBitBlock q g block with
+    | nil => simp [hBits] at hPos
+    | cons b t => rfl
+  have hPhaseSeek : final.control.phase = .seekOrigin := by
+    rw [hPhaseEnd]
+    simp [hNonempty, hConsumedOffset]
+  have hBuffer :
+      ∀ i, ∀ hIndex : i < NTMActionBitBlock.width q g,
+        (flattenNTMActionBitBlock q g block)[i]? =
+          some (final.control.blockBuffer ⟨i, hIndex⟩) := by
+    intro i hIndex
+    have hStored := VerifierControlState.consumeBlockBits_stores
+      cfg.control consumedControl (flattenNTMActionBitBlock q g block)
+      hConsume i (by omega)
+    have hAt :
+        consumedControl.blockBuffer ⟨i, hIndex⟩ =
+          (flattenNTMActionBitBlock q g block)[i]? := by
+      simpa [hOffset] using hStored
+    rw [hBufferEnd]
+    simpa using hAt.symm
+  have hBlock : final.control.bufferedBlock = block :=
+    VerifierControlState.bufferedBlock_eq_of_flatten
+      final.control block hBuffer
+  have hPosition :
+      start + ((NTMActionBitBlock.width q g : Nat) : Int) =
+        start + ((flattenNTMActionBitBlock q g block).length : Int) := by
+    rw [hBitsLength]
+  have hFields :=
+    VerifierControlState.consumeBlockBits_preserves_control_fields
+      cfg.control consumedControl (flattenNTMActionBitBlock q g block) hConsume
+  refine ⟨final, ?_, hPhaseSeek, hBlock, ?_, ?_, ?_, ?_, hMarkers,
+    hRawTrack, hWorkTrack, ?_⟩
+  · have h := hRun
+    rw [hBitsLength] at h
+    exact h
+  · rw [hHeadEnd, hBitsLength]
+  · rw [hPosition]
+    exact hCursorEnd
+  · exact hSimEnd.trans hFields.2.1
+  · exact hNegEnd.trans hFields.2.2
+  · intro i hi
+    exact hSteps i (by omega)
+
 end RFTPvsNP
 
 
