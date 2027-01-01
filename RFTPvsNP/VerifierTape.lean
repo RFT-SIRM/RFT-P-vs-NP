@@ -12417,4 +12417,162 @@ theorem VerifierConfiguration.step_readCertificateBlock_reject_of_none
   rw [hProgram]
   simp only [moveHead, hSame]
 
+/--
+At `checkCertificateAction`, a malformed block, a stop symbol at a nonterminal
+configuration, or an action that is not enabled (or is given at a halting
+state) sends the verifier to its rejecting control state.
+-/
+theorem VerifierConfiguration.step_checkCertificateAction_reject
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .checkCertificateAction)
+    (hBad :
+      decodeNTMActionBitBlock q g cfg.control.bufferedBlock = none ∨
+      (decodeNTMActionBitBlock q g cfg.control.bufferedBlock = some none ∧
+        ¬ (cfg.control.simulatedState = M.acceptingState ∨
+          cfg.control.simulatedState = M.rejectingState ∨
+          M.transition cfg.control.simulatedState
+            ((cfg.tape cfg.head).workValue M) = [])) ∨
+      (∃ action,
+        decodeNTMActionBitBlock q g cfg.control.bufferedBlock =
+          some (some action) ∧
+        (cfg.control.simulatedState = M.acceptingState ∨
+          cfg.control.simulatedState = M.rejectingState ∨
+          action ∉ M.transition cfg.control.simulatedState
+            ((cfg.tape cfg.head).workValue M)))) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control = VerifierControlState.rejecting M := by
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (VerifierControlState.rejecting M, cfg.tape cfg.head, .stay) := by
+    rcases hBad with h | ⟨h, hn⟩ | ⟨action, h, hc⟩
+    · simp [NTM.verifierControlProgram, hPhase, h]
+    · have hn' := not_or.mp hn
+      have hn'' := not_or.mp hn'.2
+      simp [NTM.verifierControlProgram, hPhase, h, hn'.1, hn''.1, hn''.2]
+    · rcases hc with hA | hB | hM
+      · simp [NTM.verifierControlProgram, hPhase, h, hA]
+      · simp [NTM.verifierControlProgram, hPhase, h, hB]
+      · simp [NTM.verifierControlProgram, hPhase, h, hM]
+  have hSame :
+      (fun position => if position = cfg.head then cfg.tape cfg.head
+        else cfg.tape position) = cfg.tape := by
+    funext position
+    by_cases h : position = cfg.head <;> simp [h]
+  refine ⟨{ control := VerifierControlState.rejecting M,
+            head := cfg.head,
+            tape := cfg.tape }, ?_, rfl⟩
+  unfold VerifierConfiguration.step
+  rw [hProgram]
+  simp only [moveHead, hSame]
+
+/--
+A full block that the verifier cannot act on is read and scanned, and then
+rejected at `checkCertificateAction`. The hypotheses are those of the valid
+replay of a block, with an arbitrary block in place of a canonical one.
+-/
+theorem VerifierConfiguration.run_checkBlock_rejects
+    (M : NTM q g) (c : Configuration q g) (cfg : VerifierConfiguration q g)
+    (o start : Int) (block : NTMActionBitBlock q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hSim : cfg.control.simulatedState = c.state)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hNeg : cfg.control.workHeadNegative = decide (c.head < 0))
+    (hHead : cfg.head = start)
+    (hRawCursor : cfg.uniqueMarkerAt M .rawCursor start)
+    (hOrigin : cfg.uniqueMarkerAt M .origin o)
+    (hWorkHead : cfg.uniqueMarkerAt M .workHead (o + c.head))
+    (hTrack : ∀ k : Int, (cfg.tape (o + k)).workValue M = c.tape k)
+    (hOStart : o ≤ start)
+    (hHeadLe : o + c.head ≤ start)
+    (hRawBits : ∀ i, i < NTMActionBitBlock.width q g →
+      (cfg.tape (start + (i : Int))).rawValue =
+        (flattenNTMActionBitBlock q g block)[i]?)
+    (hBad :
+      decodeNTMActionBitBlock q g block = none ∨
+      (decodeNTMActionBitBlock q g block = some none ∧
+        ¬ (c.state = M.acceptingState ∨ c.state = M.rejectingState ∨
+          M.transition c.state (c.tape c.head) = [])) ∨
+      (∃ action,
+        decodeNTMActionBitBlock q g block = some (some action) ∧
+        (c.state = M.acceptingState ∨ c.state = M.rejectingState ∨
+          action ∉ M.transition c.state (c.tape c.head)))) :
+    ∃ (steps : Nat) (final : VerifierConfiguration q g),
+      VerifierConfiguration.run M steps cfg = final ∧
+      final.control.phase = .reject := by
+  have hWidth := NTMActionBitBlock.width_ge_nine M
+  -- Read the action block into the finite control.
+  obtain ⟨R, hRun1, hRPhase, hRBlock, hRHead, hRCursor, hRSim, hRNeg,
+      hRMarkers, hRRaw, hRWork, _⟩ :=
+    VerifierConfiguration.run_readActionBlock M cfg start
+      block
+      hPhase hHead hRawCursor hOffset hRawBits
+  have hROrigin : R.uniqueMarkerAt M .origin o :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := cfg) (after := R) .origin o
+      (fun position => hRMarkers .origin (by decide) position) hOrigin
+  have hRWorkHead : R.uniqueMarkerAt M .workHead (o + c.head) :=
+    VerifierConfiguration.uniqueMarkerAt_preserved_by_markerTrack
+      (M := M) (before := cfg) (after := R) .workHead (o + c.head)
+      (fun position => hRMarkers .workHead (by decide) position) hWorkHead
+  -- Scan back to the origin and out to the simulated work head.
+  obtain ⟨D, hD⟩ : ∃ D : Nat,
+      (D : Int) = start + ((NTMActionBitBlock.width q g : Nat) : Int) - o :=
+    ⟨(start + ((NTMActionBitBlock.width q g : Nat) : Int) - o).toNat,
+      by omega⟩
+  obtain ⟨W, hW⟩ : ∃ W : Nat, W = c.head.natAbs := ⟨_, rfl⟩
+  have hOriginPos :
+      start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int) = o := by
+    omega
+  have hROriginAt :
+      R.uniqueMarkerAt M .origin
+        (start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int)) := by
+    rw [hOriginPos]
+    exact hROrigin
+  have hSide :
+      (R.control.workHeadNegative = true ∧
+        o + c.head =
+          start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int) -
+            (W : Int)) ∨
+      (R.control.workHeadNegative = false ∧
+        o + c.head =
+          start + ((NTMActionBitBlock.width q g : Nat) : Int) - (D : Int) +
+            (W : Int)) := by
+    rw [hRNeg, hNeg]
+    by_cases hlt : c.head < 0
+    · left
+      refine ⟨by simp [hlt], ?_⟩
+      omega
+    · right
+      refine ⟨by simp [hlt], ?_⟩
+      omega
+  obtain ⟨C, hRun2, hCPhase, hCHead, hCOriginRaw, hCWorkHead, hCSim,
+      hCBuffer, hCNeg, hCTape⟩ :=
+    VerifierConfiguration.run_seekOriginAndWorkHead_reaches_checkCertificateAction
+      M R (start + ((NTMActionBitBlock.width q g : Nat) : Int)) D W
+      (o + c.head) hRPhase hRHead hROriginAt hRWorkHead hSide
+  have hCOrigin : C.uniqueMarkerAt M .origin o := by
+    rw [hOriginPos] at hCOriginRaw
+    exact hCOriginRaw
+  have hCBlockEq : C.control.bufferedBlock = R.control.bufferedBlock := by
+    unfold VerifierControlState.bufferedBlock
+    rw [hCBuffer]
+  have hDecEq :
+      decodeNTMActionBitBlock q g C.control.bufferedBlock =
+        decodeNTMActionBitBlock q g block := by
+    rw [hCBlockEq, hRBlock]
+  have hSimC : C.control.simulatedState = c.state := by
+    rw [hCSim, hRSim, hSim]
+  have hWorkAtC : (C.tape C.head).workValue M = c.tape c.head := by
+    rw [hCHead, hCTape, hRWork, hTrack]
+  obtain ⟨P, hStep, hPControl⟩ :=
+    VerifierConfiguration.step_checkCertificateAction_reject M C hCPhase
+      (by rw [hDecEq, hSimC, hWorkAtC]; exact hBad)
+  refine ⟨_, P,
+    VerifierConfiguration.run_chain M
+      (VerifierConfiguration.run_chain M hRun1 hRun2)
+      (VerifierConfiguration.run_one_of_step M hStep), ?_⟩
+  rw [hPControl]
+  rfl
+
 end RFTPvsNP
