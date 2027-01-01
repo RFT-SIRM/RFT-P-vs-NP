@@ -8522,6 +8522,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
             M.encodeBit bit) ∧
       (afterCopy.tape ((input.length + 1 : Nat) : Int)).workValue M =
         (M.initialConfig input).tape (M.initialConfig input).head ∧
+      (∀ position, position < (input.length : Int) + 1 →
+        (afterCopy.tape position).workValue M = M.blankSymbol) ∧
+      (∀ position, ((2 * input.length + 1 : Nat) : Int) ≤ position →
+        (afterCopy.tape position).workValue M = M.blankSymbol) ∧
       (∀ i, i < witness.length →
         (afterCopy.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
           witness[i]?) ∧
@@ -8689,6 +8693,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterOriginUnique, hAfterWorkHeadUnique,
       hAfterRawCursorAbsent, hAfterCopiedBits, hAfterCopyInitialWork,
+      (fun position _ => hCopiedAllWorkBlank position),
+      (fun position _ => hCopiedAllWorkBlank position),
       hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩
   · let tailLength := input.length - 1
@@ -8740,7 +8746,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
 
     obtain ⟨afterCopy, hListRun, hListPhase, hListHead,
         hListPrefixCursor, hListPrefixEnd, hListDataCursor,
-        hListCopiedBits, hListWorkPrefix, _hListWorkSuffix, hListRawSuffix,
+        hListCopiedBits, hListWorkPrefix, hListWorkSuffix, hListRawSuffix,
         hListPrefixEndTrack, hListRawCursorTrack,
         hListOriginTrack, hListWorkHeadTrack, hListSteps⟩ :=
       VerifierConfiguration.run_copyInput_list
@@ -8828,6 +8834,23 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
         afterCopy.uniqueMarkerAt M .dataCursor
           ((2 * input.length + 1 : Nat) : Int) := by
       simpa [hFinalDataIndex] using hListDataCursor
+    have hAfterPrefixWorkBlank :
+        ∀ position, position < (input.length : Int) + 1 →
+          (afterCopy.tape position).workValue M = M.blankSymbol := by
+      intro position hPosition
+      have hBound : position < 0 + ((tailLength + 2 : Nat) : Int) := by
+        omega
+      exact (hListWorkPrefix position hBound).trans
+        (hCopiedAllWorkBlank position)
+    have hAfterSuffixWorkBlank :
+        ∀ position, ((2 * input.length + 1 : Nat) : Int) ≤ position →
+          (afterCopy.tape position).workValue M = M.blankSymbol := by
+      intro position hPosition
+      have hBound :
+          0 + ((tailLength + 2 + input.length : Nat) : Int) ≤ position := by
+        omega
+      exact (hListWorkSuffix position hBound).trans
+        (hCopiedAllWorkBlank position)
     have hWitnessRaw :
         ∀ i, i < witness.length →
           (afterCopy.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
@@ -8939,6 +8962,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForW
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique,
       hAfterDataUnique, hAfterOriginUnique, hAfterWorkHeadUnique,
       hAfterRawCursorAbsent, hAfterCopiedBits, hAfterCopyInitialWork,
+      hAfterPrefixWorkBlank, hAfterSuffixWorkBlank,
       hWitnessRaw, hEndStep, hSeekPhase, hFinalHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩
 
@@ -9041,6 +9065,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
           (afterCopy.tape position).workValue M) ∧
       (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
         (M.initialConfig input).tape (M.initialConfig input).head ∧
+      (∀ position, position < (input.length : Int) + 1 →
+        (final.tape position).workValue M = M.blankSymbol) ∧
+      (∀ position, ((2 * input.length + 1 : Nat) : Int) ≤ position →
+        (final.tape position).workValue M = M.blankSymbol) ∧
       (∀ i, i < witness.length →
         (final.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
           witness[i]?) ∧
@@ -9056,6 +9084,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
       hAfterOriginUnique, hAfterWorkHeadUnique,
       hAfterRawCursorAbsent, _, hAfterCopyInitialWork,
+      hAfterPrefixWorkBlank, hAfterSuffixWorkBlank,
       hWitnessRaw, hEndStep, hSeekPhase, hSeekHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_seekDataCursorForWitness
@@ -9216,6 +9245,19 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       _ = (M.initialConfig input).tape (M.initialConfig input).head :=
         hAfterCopyInitialWork
 
+  have hFinalPrefixWorkBlank :
+      ∀ position, position < (input.length : Int) + 1 →
+        (final.tape position).workValue M = M.blankSymbol := by
+    intro position hPosition
+    exact (hFinalWorkValuePreserved position).trans
+      (hAfterPrefixWorkBlank position hPosition)
+  have hFinalSuffixWorkBlank :
+      ∀ position, ((2 * input.length + 1 : Nat) : Int) ≤ position →
+        (final.tape position).workValue M = M.blankSymbol := by
+    intro position hPosition
+    exact (hFinalWorkValuePreserved position).trans
+      (hAfterSuffixWorkBlank position hPosition)
+
   have hFinalWitnessRaw :
       ∀ i, i < witness.length →
         (final.tape ((2 * input.length + 1 + i : Nat) : Int)).rawValue =
@@ -9239,7 +9281,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     hFinalOriginUnique, hFinalWorkHeadUnique,
     hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
     hFinalRawValuePreserved, hFinalWorkValuePreserved,
-    hFinalInitialWork, hFinalWitnessRaw, hScanSteps, hFinalPristine⟩
+    hFinalInitialWork, hFinalPrefixWorkBlank, hFinalSuffixWorkBlank,
+    hFinalWitnessRaw, hScanSteps, hFinalPristine⟩
 
 /--
 For a canonical encoded input/witness whose witness contains at least one
@@ -9316,7 +9359,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       hScanRun, hReadPhase, hReadHead, hRawCursorUnique,
       hReadStartOriginUnique, hReadStartWorkHeadUnique, hDataGone,
       hOriginPreserved, hWorkHeadPreserved, hRawTrackPreserved,
-      hWorkTrackPreserved, hFinalInitialWork, hWitnessRaw, hScanSteps,
+      hWorkTrackPreserved, hFinalInitialWork, hFinalPrefixWorkBlank,
+      hFinalSuffixWorkBlank, hWitnessRaw, hScanSteps,
       hReadStartPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
       M input witness
