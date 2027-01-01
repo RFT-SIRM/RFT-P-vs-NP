@@ -12332,4 +12332,89 @@ theorem VerifierConfiguration.run_encodedInputWitness_replay_accepts
   exact ⟨n + steps, fin, VerifierConfiguration.run_chain M hRunFinal hRun2,
     hCtl⟩
 
+/-- The accepting and rejecting control records are in the halting phases. -/
+theorem VerifierControlState.accepting_phase (M : NTM q g) :
+    (VerifierControlState.accepting M).phase = .accept := rfl
+
+theorem VerifierControlState.rejecting_phase (M : NTM q g) :
+    (VerifierControlState.rejecting M).phase = .reject := rfl
+
+/-- The halting phases have no structured transition. -/
+theorem VerifierConfiguration.step_eq_none_of_halted
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (h : cfg.control.phase = .accept ∨ cfg.control.phase = .reject) :
+    cfg.step M = none := by
+  rcases h with h | h <;>
+    simp [VerifierConfiguration.step, NTM.verifierControlProgram, h]
+
+/-- A halted configuration is a fixed point of every bounded run. -/
+theorem VerifierConfiguration.run_eq_self_of_halted
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (h : cfg.control.phase = .accept ∨ cfg.control.phase = .reject)
+    (n : Nat) :
+    VerifierConfiguration.run M n cfg = cfg := by
+  cases n with
+  | zero => rfl
+  | succ n =>
+      simp [VerifierConfiguration.run,
+        VerifierConfiguration.step_eq_none_of_halted M cfg h]
+
+/--
+If a bounded run reaches a rejecting configuration, no bounded run from the
+same configuration ever reaches the accepting phase.
+-/
+theorem VerifierConfiguration.never_accepts_of_reaches_reject
+    (M : NTM q g) (cfg fin : VerifierConfiguration q g) (a : Nat)
+    (hRun : VerifierConfiguration.run M a cfg = fin)
+    (hFin : fin.control.phase = .reject) :
+    ∀ m, (VerifierConfiguration.run M m cfg).control.phase ≠ .accept := by
+  intro m hAcc
+  by_cases hle : a ≤ m
+  · obtain ⟨d, rfl⟩ : ∃ d, m = a + d := ⟨m - a, by omega⟩
+    rw [VerifierConfiguration.run_add_eq, hRun,
+      VerifierConfiguration.run_eq_self_of_halted M fin (Or.inr hFin) d]
+      at hAcc
+    rw [hFin] at hAcc
+    cases hAcc
+  · obtain ⟨d, rfl⟩ : ∃ d, a = m + d := ⟨a - m, by omega⟩
+    rw [VerifierConfiguration.run_add_eq,
+      VerifierConfiguration.run_eq_self_of_halted M _ (Or.inl hAcc) d]
+      at hRun
+    rw [hRun] at hAcc
+    rw [hFin] at hAcc
+    cases hAcc
+
+/--
+At a blank raw cell the verifier rejects unless the block accumulator is empty
+and the simulated state is accepting.
+-/
+theorem VerifierConfiguration.step_readCertificateBlock_reject_of_none
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hRaw : (cfg.tape cfg.head).rawValue = none)
+    (hNot : ¬ (cfg.control.blockOffset.val = 0 ∧
+      cfg.control.simulatedState = M.acceptingState)) :
+    ∃ next,
+      cfg.step M = some next ∧
+      next.control = VerifierControlState.rejecting M := by
+  have hProgram :
+      M.verifierControlProgram cfg.control (cfg.tape cfg.head) =
+        some (VerifierControlState.rejecting M, cfg.tape cfg.head, .stay) := by
+    by_cases hOff : cfg.control.blockOffset.val = 0
+    · have hSt : cfg.control.simulatedState ≠ M.acceptingState :=
+        fun h => hNot ⟨hOff, h⟩
+      simp [NTM.verifierControlProgram, hPhase, hRaw, hOff, hSt]
+    · simp [NTM.verifierControlProgram, hPhase, hRaw, hOff]
+  have hSame :
+      (fun position => if position = cfg.head then cfg.tape cfg.head
+        else cfg.tape position) = cfg.tape := by
+    funext position
+    by_cases h : position = cfg.head <;> simp [h]
+  refine ⟨{ control := VerifierControlState.rejecting M,
+            head := cfg.head,
+            tape := cfg.tape }, ?_, rfl⟩
+  unfold VerifierConfiguration.step
+  rw [hProgram]
+  simp only [moveHead, hSame]
+
 end RFTPvsNP

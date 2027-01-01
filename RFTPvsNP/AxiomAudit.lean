@@ -233,3 +233,11 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.initialConfig_tape_of_ge
 #print axioms RFTPvsNP.NTM.initialConfig_tape_of_lt
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_replay_accepts
+#print axioms RFTPvsNP.encodeMoveIndex_decodeMoveIndex
+#print axioms RFTPvsNP.decodeNTMActionBitBlock_sound
+#print axioms RFTPvsNP.VerifierControlState.accepting_phase
+#print axioms RFTPvsNP.VerifierControlState.rejecting_phase
+#print axioms RFTPvsNP.VerifierConfiguration.step_eq_none_of_halted
+#print axioms RFTPvsNP.VerifierConfiguration.run_eq_self_of_halted
+#print axioms RFTPvsNP.VerifierConfiguration.never_accepts_of_reaches_reject
+#print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_reject_of_none

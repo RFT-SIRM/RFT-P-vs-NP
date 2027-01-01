@@ -384,6 +384,80 @@ theorem decodeNTMActionBitBlock_encode (q g : Nat)
       simp [decodeNTMActionBitBlock, encodeNTMActionBitBlock,
         decodeMoveIndex_encodeMoveIndex]
 
+/-- The movement index decoder is a left inverse of the encoder's image. -/
+theorem encodeMoveIndex_decodeMoveIndex (index : Fin 3) :
+    encodeMoveIndex (decodeMoveIndex index) = index := by
+  fin_cases index <;> first | rfl | decide | simp [decodeMoveIndex, encodeMoveIndex]
+
+/--
+A block accepted by the decoder is exactly the canonical encoding of the
+decoded symbol. Hence the physical bits of any successfully decoded block are
+those of the canonical encoding, with no alternative bit patterns.
+-/
+theorem decodeNTMActionBitBlock_sound (q g : Nat)
+    (block : NTMActionBitBlock q g) (choice : Option (NTMAction q g))
+    (hDecode : decodeNTMActionBitBlock q g block = some choice) :
+    block = encodeNTMActionBitBlock q g choice := by
+  cases block with
+  | mk tag stateBits symbolBits moveBits =>
+    cases tag with
+    | true =>
+        cases hS : decodeFinOneHot q stateBits with
+        | none => simp [decodeNTMActionBitBlock, hS] at hDecode
+        | some s =>
+          cases hY : decodeFinOneHot g symbolBits with
+          | none => simp [decodeNTMActionBitBlock, hS, hY] at hDecode
+          | some y =>
+            cases hV : decodeFinOneHot 3 moveBits with
+            | none =>
+                simp [decodeNTMActionBitBlock, hS, hY, hV] at hDecode
+            | some m =>
+                have hEq :
+                    decodeNTMActionBitBlock q g
+                      { tag := true, stateBits := stateBits,
+                        symbolBits := symbolBits, moveBits := moveBits } =
+                      some (some (s, y, decodeMoveIndex m)) := by
+                  simp [decodeNTMActionBitBlock, hS, hY, hV]
+                rw [hEq] at hDecode
+                have hC := Option.some.inj hDecode
+                subst hC
+                have h1 := decodeFinOneHot_sound stateBits s hS
+                have h2 := decodeFinOneHot_sound symbolBits y hY
+                have h3 := decodeFinOneHot_sound moveBits m hV
+                subst h1 h2 h3
+                simp [encodeNTMActionBitBlock,
+                  encodeMoveIndex_decodeMoveIndex]
+    | false =>
+        by_cases hZ :
+            (NTMActionBitBlock.fieldIsZero stateBits &&
+              NTMActionBitBlock.fieldIsZero symbolBits &&
+              NTMActionBitBlock.fieldIsZero moveBits) = true
+        · have hEq :
+              decodeNTMActionBitBlock q g
+                { tag := false, stateBits := stateBits,
+                  symbolBits := symbolBits, moveBits := moveBits } =
+                some none := by
+            simp [decodeNTMActionBitBlock, hZ]
+          rw [hEq] at hDecode
+          have hC := Option.some.inj hDecode
+          subst hC
+          simp only [Bool.and_eq_true, NTMActionBitBlock.fieldIsZero,
+            decide_eq_true_eq] at hZ
+          obtain ⟨⟨hS, hY⟩, hV⟩ := hZ
+          have e1 : stateBits = fun _ => false := funext hS
+          have e2 : symbolBits = fun _ => false := funext hY
+          have e3 : moveBits = fun _ => false := funext hV
+          subst e1 e2 e3
+          rfl
+        · have hEq :
+              decodeNTMActionBitBlock q g
+                { tag := false, stateBits := stateBits,
+                  symbolBits := symbolBits, moveBits := moveBits } =
+                none := by
+            simp [decodeNTMActionBitBlock, hZ]
+          rw [hEq] at hDecode
+          exact absurd hDecode (by simp)
+
 /--
 Decode a sequence of fixed-width path-certificate blocks.
 The decoder is total: any malformed block makes the entire parse fail.
