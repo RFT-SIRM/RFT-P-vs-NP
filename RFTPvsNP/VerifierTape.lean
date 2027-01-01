@@ -9065,6 +9065,10 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
           (afterCopy.tape position).workValue M) ∧
       (final.tape ((input.length + 1 : Nat) : Int)).workValue M =
         (M.initialConfig input).tape (M.initialConfig input).head ∧
+      (∀ i, i < input.length →
+        ∃ bit, input[i]? = some bit ∧
+          (final.tape ((input.length + 1 + i : Nat) : Int)).workValue M =
+            M.encodeBit bit) ∧
       (∀ position, position < (input.length : Int) + 1 →
         (final.tape position).workValue M = M.blankSymbol) ∧
       (∀ position, ((2 * input.length + 1 : Nat) : Int) ≤ position →
@@ -9083,7 +9087,7 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
       hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
       hAfterOriginUnique, hAfterWorkHeadUnique,
-      hAfterRawCursorAbsent, _, hAfterCopyInitialWork,
+      hAfterRawCursorAbsent, hAfterCopiedBits, hAfterCopyInitialWork,
       hAfterPrefixWorkBlank, hAfterSuffixWorkBlank,
       hWitnessRaw, hEndStep, hSeekPhase, hSeekHead, hNextTape,
       hNextOriginUnique, hNextWorkHeadUnique, hNextPristine⟩ :=
@@ -9245,6 +9249,14 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
       _ = (M.initialConfig input).tape (M.initialConfig input).head :=
         hAfterCopyInitialWork
 
+  have hFinalCopiedBits :
+      ∀ i, i < input.length →
+        ∃ bit, input[i]? = some bit ∧
+          (final.tape ((input.length + 1 + i : Nat) : Int)).workValue M =
+            M.encodeBit bit := by
+    intro i hi
+    obtain ⟨bit, hBit, hWork⟩ := hAfterCopiedBits i hi
+    exact ⟨bit, hBit, (hFinalWorkValuePreserved _).trans hWork⟩
   have hFinalPrefixWorkBlank :
       ∀ position, position < (input.length : Int) + 1 →
         (final.tape position).workValue M = M.blankSymbol := by
@@ -9281,8 +9293,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlo
     hFinalOriginUnique, hFinalWorkHeadUnique,
     hFinalDataGone, hFinalOriginPreserved, hFinalWorkHeadPreserved,
     hFinalRawValuePreserved, hFinalWorkValuePreserved,
-    hFinalInitialWork, hFinalPrefixWorkBlank, hFinalSuffixWorkBlank,
-    hFinalWitnessRaw, hScanSteps, hFinalPristine⟩
+    hFinalInitialWork, hFinalCopiedBits, hFinalPrefixWorkBlank,
+    hFinalSuffixWorkBlank, hFinalWitnessRaw, hScanSteps, hFinalPristine⟩
 
 /--
 For a canonical encoded input/witness whose witness contains at least one
@@ -9359,8 +9371,8 @@ theorem VerifierConfiguration.run_encodedInputWitness_readsFirstBlock
       hScanRun, hReadPhase, hReadHead, hRawCursorUnique,
       hReadStartOriginUnique, hReadStartWorkHeadUnique, hDataGone,
       hOriginPreserved, hWorkHeadPreserved, hRawTrackPreserved,
-      hWorkTrackPreserved, hFinalInitialWork, hFinalPrefixWorkBlank,
-      hFinalSuffixWorkBlank, hWitnessRaw, hScanSteps,
+      hWorkTrackPreserved, hFinalInitialWork, hFinalCopiedBits,
+      hFinalPrefixWorkBlank, hFinalSuffixWorkBlank, hWitnessRaw, hScanSteps,
       hReadStartPristine⟩ :=
     VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
       M input witness
@@ -12173,8 +12185,151 @@ theorem VerifierConfiguration.run_replayCertificate_accepts
               exact ⟨_, final,
                 VerifierConfiguration.run_chain M hRun hRunRest, hControl⟩
 
+/-- The initial NTM tape is blank left of the input. -/
+theorem NTM.initialConfig_tape_of_neg
+    (M : NTM q g) (input : Input) (k : Int) (h : k < 0) :
+    (M.initialConfig input).tape k = M.blankSymbol := by
+  have h0 : ¬ (0 ≤ k) := by omega
+  simp [NTM.initialConfig, initialConfigurationFrom, h0, NTM.blankSymbol]
+
+/-- The initial NTM tape is blank at and beyond the end of the input. -/
+theorem NTM.initialConfig_tape_of_ge
+    (M : NTM q g) (input : Input) (k : Int)
+    (h : (input.length : Int) ≤ k) :
+    (M.initialConfig input).tape k = M.blankSymbol := by
+  have h0 : 0 ≤ k := by omega
+  have hNone : input[k.toNat]? = none :=
+    List.getElem?_eq_none (by omega)
+  simp [NTM.initialConfig, initialConfigurationFrom, h0, hNone,
+    NTM.blankSymbol]
+
+/-- Inside the input, the initial NTM tape holds the encoded input bit. -/
+theorem NTM.initialConfig_tape_of_lt
+    (M : NTM q g) (input : Input) (i : Nat) (bit : Bool)
+    (hBit : input[i]? = some bit) :
+    (M.initialConfig input).tape (i : Int) = M.encodeBit bit := by
+  cases bit <;>
+    simp [NTM.initialConfig, initialConfigurationFrom, hBit,
+      NTM.encodeBit] <;> rfl
+
+/--
+Accept direction on the canonical input. If the deterministic replay of a
+certificate from the initial NTM configuration ends in the accepting state,
+the structured verifier started on `input ++ flattened certificate` reaches
+the accepting control state.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_replay_accepts
+    (M : NTM q g) (input witness : Input)
+    (cert : NTMPathCertificate q g)
+    (hWitness :
+      witness = M.flattenBitPathCertificate (M.encodePathCertificate cert))
+    (cfinal : Configuration q g)
+    (hReplay : M.replayPathCertificate (M.initialConfig input) cert =
+      some cfinal)
+    (hAccepting : cfinal.state = M.acceptingState) :
+    ∃ (steps : Nat) (final : VerifierConfiguration q g),
+      VerifierConfiguration.run M steps
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = final ∧
+      final.control = VerifierControlState.accepting M := by
+  obtain ⟨reached, initialized, copied, afterCopy, next, final,
+      hInitialRun, hSetStep, hReturnPhase, hReturnRun,
+      hCopyPhase, hCopyHead, hPrefixCursorUnique, hPrefixEndUnique,
+      hCopiedDataUnique,
+      hAfterCopyRun, hAfterCopyPhase, hAfterCopyHead,
+      hAfterPrefixCursorUnique, hAfterPrefixEndUnique, hAfterDataUnique,
+      hAfterOriginUnique, hAfterWorkHeadUnique,
+      hAfterRawCursorAbsent, hEndStep, hSeekPhase, hSeekHead, hNextTape,
+      hScanRun, hFinalPhase, hFinalHead, hFinalRawCursorUnique,
+      hFinalOriginUnique, hFinalWorkHeadUnique, hFinalDataGone,
+      hFinalOriginPreserved, hFinalWorkHeadPreserved,
+      hFinalRawPreserved, hFinalWorkPreserved, hFinalInitialWork,
+      hFinalCopiedBits, hFinalPrefixBlank, hFinalSuffixBlank,
+      hFinalWitnessRaw, hScanSteps, hFinalPristine⟩ :=
+    VerifierConfiguration.run_encodedInputWitness_reaches_readCertificateBlock
+      M input witness
+  obtain ⟨n, hRunFinal⟩ :
+      ∃ n, VerifierConfiguration.run M n
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = final :=
+    ⟨_, VerifierConfiguration.run_chain M
+      (VerifierConfiguration.run_chain M
+        (VerifierConfiguration.run_chain M
+          (VerifierConfiguration.run_chain M
+            (VerifierConfiguration.run_chain M hInitialRun
+              (VerifierConfiguration.run_one_of_step M hSetStep))
+            hReturnRun)
+          hAfterCopyRun)
+        (VerifierConfiguration.run_one_of_step M hEndStep))
+      hScanRun⟩
+  rcases hFinalPristine with ⟨hSim, hOff, _, hNegFalse⟩
+  have hc0 : (M.initialConfig input).head = 0 := by
+    simp [NTM.initialConfig, initialConfigurationFrom]
+  have hcState : (M.initialConfig input).state = M.initialState := by
+    simp [NTM.initialConfig, initialConfigurationFrom]
+  have hTrack :
+      ∀ k : Int,
+        (final.tape (((input.length : Int) + 1) + k)).workValue M =
+          (M.initialConfig input).tape k := by
+    intro k
+    by_cases hNeg : k < 0
+    · rw [NTM.initialConfig_tape_of_neg M input k hNeg]
+      exact hFinalPrefixBlank _ (by omega)
+    · by_cases hIn : k < (input.length : Int)
+      · obtain ⟨i, rfl⟩ : ∃ i : Nat, k = (i : Int) := ⟨k.toNat, by omega⟩
+        have hi : i < input.length := by omega
+        obtain ⟨bit, hBit, hWork⟩ := hFinalCopiedBits i hi
+        have hPos :
+            (input.length : Int) + 1 + (i : Int) =
+              ((input.length + 1 + i : Nat) : Int) := by
+          omega
+        rw [hPos, hWork, NTM.initialConfig_tape_of_lt M input i bit hBit]
+      · rw [NTM.initialConfig_tape_of_ge M input k (by omega)]
+        exact hFinalSuffixBlank _ (by omega)
+  have hRaw :
+      ∀ j : Nat,
+        (final.tape (((2 * input.length + 1 : Nat) : Int) + (j : Int))).rawValue =
+          (M.flattenBitPathCertificate (M.encodePathCertificate cert))[j]? := by
+    intro j
+    rw [← hWitness]
+    by_cases hj : j < witness.length
+    · have hPos :
+          ((2 * input.length + 1 : Nat) : Int) + (j : Int) =
+            ((2 * input.length + 1 + j : Nat) : Int) := by
+        omega
+      rw [hPos]
+      exact hFinalWitnessRaw j hj
+    · have hge : witness.length ≤ j := by omega
+      rw [List.getElem?_eq_none hge]
+      apply VerifierConfiguration.rawNone_of_run_eq M n
+        (VerifierConfiguration.initial M (encodeInputWitness input witness))
+        final hRunFinal
+      apply VerifierConfiguration.initial_rawValue_none_of_ge
+      rw [encodeInputWitness_length]
+      omega
+  obtain ⟨steps, fin, hRun2, hCtl⟩ :=
+    VerifierConfiguration.run_replayCertificate_accepts M
+      ((input.length : Int) + 1) cert (M.initialConfig input) final
+      ((2 * input.length + 1 : Nat) : Int) cfinal
+      hFinalPhase
+      (hSim.trans hcState.symm)
+      (by
+        have hValue := congrArg Fin.val hOff
+        simpa using hValue)
+      (by
+        rw [hNegFalse, hc0]
+        first | done | decide)
+      hFinalHead hFinalRawCursorUnique hFinalOriginUnique
+      (by
+        rw [hc0, Int.add_zero]
+        exact hFinalWorkHeadUnique)
+      hTrack
+      (by omega)
+      (by
+        rw [hc0]
+        omega)
+      hRaw hReplay hAccepting
+  exact ⟨n + steps, fin, VerifierConfiguration.run_chain M hRunFinal hRun2,
+    hCtl⟩
+
 end RFTPvsNP
-
-
-
-

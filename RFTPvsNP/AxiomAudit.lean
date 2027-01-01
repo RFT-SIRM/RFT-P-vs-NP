@@ -229,3 +229,7 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayStopBlock
 #print axioms RFTPvsNP.VerifierConfiguration.replay_rawBits_split
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayCertificate_accepts
+#print axioms RFTPvsNP.NTM.initialConfig_tape_of_neg
+#print axioms RFTPvsNP.NTM.initialConfig_tape_of_ge
+#print axioms RFTPvsNP.NTM.initialConfig_tape_of_lt
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_replay_accepts
