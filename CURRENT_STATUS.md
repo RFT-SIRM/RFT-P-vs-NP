@@ -60,15 +60,23 @@ The initial/pre-origin declarations are `VerifierConfiguration.initial_coreMarke
 
 `step_checkCertificateAction_stop` proves the stop-symbol step at a terminal simulated state, and `step_readCertificateBlock_accept` proves the transition to the accepting control state at the end of the witness. The blank raw tail is controlled by `NTM.verifierControlProgram_rawNone`, `step_preserves_rawNone` and `rawNone_of_run_eq`, which show that no step makes a blank raw cell non-blank. `run_encodedInputWitness_acceptsStopOnly` composes these with the first-block decoder and the scan back to the witness cursor: when the initial state is accepting, the structured verifier accepts the canonical encoding of the one-block path certificate consisting of the stop symbol. This is the empty-path base case only.
 
+## Replay of arbitrary certificates: accept direction
+
+`run_readActionBlock` reads one canonical action block from the raw track at an arbitrary witness position. `run_replayActionBlock` and `run_replayStopBlock` execute one block at an arbitrary stage of the simulation: they scan to the origin and to the `workHead`, apply the decoded action (or check the terminal condition), and return to the witness cursor, restoring the replay invariant for the next configuration. The invariant at `.readCertificateBlock` fixes the simulated state, the side bit, the unique `rawCursor`, `origin` and `workHead` markers, the correspondence between the work track and the NTM tape, and the flattened remaining certificate on the raw track.
+
+`run_replayCertificate_accepts` proves by induction on the certificate that, whenever `replayPathCertificate` ends in the accepting state, the structured run reaches the accepting control state. `run_encodedInputWitness_replay_accepts` establishes the invariant for the canonical encoding of the initial configuration and applies it. For this, the work track after input initialization and copying is shown blank outside the copied input (`run_locateDelimiter_preserves_workValue`, the work-suffix clauses of `run_copyInput_singleBit_cycle` and `run_copyInput_list`, and the boundary clauses exported by `run_encodedInputWitness_reaches_readCertificateBlock`), and the initial NTM tape is described by `initialConfig_tape_of_neg`, `initialConfig_tape_of_ge` and `initialConfig_tape_of_lt`.
+
+The converse direction (a structured accepting run forces an accepting replay) and the handling of malformed, truncated and empty witnesses are still open.
+
 ## Remaining proof obligations
 
-The first decoded action is now applied by the two local one-tape steps. Stop-symbol acceptance, later-block replay, and end-to-end equivalence remain open.
+Block replay at an arbitrary stage, stop-symbol handling and the accept direction for canonical certificates are proved. The converse direction, malformed/truncated witnesses and the polynomial bound remain open.
 
 The remaining obligations are:
 
-1. Prove the block read and action application from an arbitrary replay configuration, so that later blocks can be handled by induction.
-2. Prove the stop-symbol branch against the verifier's terminal-state/no-successor condition, including the accepting and rejecting cases.
-3. Compose the return-to-witness-cursor and subsequent fixed-width read cycles; handle malformed blocks, truncated blocks, empty witness, and empty input explicitly.
+1. (Done for the accept direction.) Block read and action application from an arbitrary replay configuration, composed by induction in `run_replayCertificate_accepts`.
+2. Prove the stop-symbol branch against the verifier's terminal-state/no-successor condition in the rejecting case (the accepting case is covered by `run_replayStopBlock`).
+3. Handle malformed blocks, truncated blocks and a wrong continuation after a stop symbol: show the structured run reaches the rejecting control state or never accepts.
 4. Establish the global phase-indexed marker/sign invariant for `workHeadNegative`, including physical ordering of `workHead` and `rawCursor` through origin seeking, work-head movement, and cursor restoration.
 5. Use the complete reachable marker invariant and actual block-replay run to prove end-to-end acceptance equivalence between `NTM.oneTapeVerifier` and `NTM.verifyEncodedInputWitness`, then prove a polynomial transition bound including initialization, scans, parsing, and replay.
 
@@ -76,4 +84,4 @@ Polynomial-time reductions, SAT, Cook-Levin, machine-model equivalence, and a re
 
 ## Next formal task
 
-State the replay invariant at `.readCertificateBlock` and prove that one certificate block preserves it. Prove the stop-symbol branch separately before composing repeated block reads and malformed/truncated/empty-witness handling.
+Prove the converse: if the structured run from the canonical encoding reaches the accepting control state, then the functional verifier accepts. This needs the rejecting branches (invalid action, nonterminal stop symbol, malformed or truncated block, trailing bits) and determinism of the structured machine.
