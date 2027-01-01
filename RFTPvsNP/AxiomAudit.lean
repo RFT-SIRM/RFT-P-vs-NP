@@ -241,3 +241,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_eq_self_of_halted
 #print axioms RFTPvsNP.VerifierConfiguration.never_accepts_of_reaches_reject
 #print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_reject_of_none
+#print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_reject
+#print axioms RFTPvsNP.VerifierConfiguration.run_checkBlock_rejects
