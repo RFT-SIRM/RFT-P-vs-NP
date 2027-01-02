@@ -252,3 +252,11 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayBits_sound_nil
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayBits_sound
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_sound
+#print axioms RFTPvsNP.decodeFinBitsPrefix_inverse
+#print axioms RFTPvsNP.decodeFlatNTMActionBitBlockPrefix_inverse
+#print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificateAux_inverse
+#print axioms RFTPvsNP.NTM.decodeFlatBitPathCertificate_inverse
+#print axioms RFTPvsNP.NTM.decodeBitPathCertificate_inverse
+#print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_exists_certificate
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_accepts_iff
+#print axioms RFTPvsNP.NTM.oneTapeVerifier_accepts_iff
