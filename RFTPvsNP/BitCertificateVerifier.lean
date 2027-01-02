@@ -271,6 +271,71 @@ theorem flattenNTMActionBitBlock_length (q g : Nat)
     encodeFinBits_length, List.length_append]
   omega
 
+/-- A long enough bit list always starts with a serialized finite field. -/
+theorem decodeFinBitsPrefix_of_length_ge (n : Nat) :
+    ∀ (bits : List Bool), n ≤ bits.length →
+      ∃ (field : Fin n → Bool) (rest : List Bool),
+        decodeFinBitsPrefix n bits = some (field, rest) ∧
+          bits = encodeFinBits n field ++ rest := by
+  induction n with
+  | zero =>
+      intro bits _
+      refine ⟨Fin.elim0, bits, ?_, ?_⟩
+      · first | rfl | simp [decodeFinBitsPrefix]
+      · simp [encodeFinBits]
+  | succ n ih =>
+      intro bits hLen
+      cases bits with
+      | nil =>
+          simp at hLen
+      | cons bit tail =>
+          have hTail : n ≤ tail.length := by simpa using hLen
+          obtain ⟨field, rest, hDecode, hEq⟩ := ih tail hTail
+          refine ⟨Fin.cases bit field, rest, ?_, ?_⟩
+          · simp [decodeFinBitsPrefix, hDecode]
+          · simp [encodeFinBits, hEq]
+
+/--
+A bit list with at least one block width of bits always starts with a
+well-formed serialized action block, and the list is that block followed by
+the unconsumed suffix.
+-/
+theorem decodeFlatNTMActionBitBlockPrefix_of_length_ge (q g : Nat)
+    (bits : List Bool)
+    (hLen : NTMActionBitBlock.width q g ≤ bits.length) :
+    ∃ (block : NTMActionBitBlock q g) (rest : List Bool),
+      decodeFlatNTMActionBitBlockPrefix q g bits = some (block, rest) ∧
+        bits = flattenNTMActionBitBlock q g block ++ rest := by
+  have hWidth : NTMActionBitBlock.width q g = q + g + 4 := by
+    unfold NTMActionBitBlock.width
+    omega
+  cases bits with
+  | nil =>
+      simp only [List.length_nil] at hLen
+      omega
+  | cons tag payload =>
+      simp only [List.length_cons] at hLen
+      obtain ⟨stateBits, rest1, hDec1, hEq1⟩ :=
+        decodeFinBitsPrefix_of_length_ge q payload (by omega)
+      have hLen1 : payload.length = q + rest1.length := by
+        have h := congrArg List.length hEq1
+        simpa [encodeFinBits_length] using h
+      obtain ⟨symbolBits, rest2, hDec2, hEq2⟩ :=
+        decodeFinBitsPrefix_of_length_ge g rest1 (by omega)
+      have hLen2 : rest1.length = g + rest2.length := by
+        have h := congrArg List.length hEq2
+        simpa [encodeFinBits_length] using h
+      obtain ⟨moveBits, rest3, hDec3, hEq3⟩ :=
+        decodeFinBitsPrefix_of_length_ge 3 rest2 (by omega)
+      refine ⟨{ tag := tag, stateBits := stateBits,
+                symbolBits := symbolBits, moveBits := moveBits },
+        rest3, ?_, ?_⟩
+      · simp [decodeFlatNTMActionBitBlockPrefix, hDec1, hDec2, hDec3]
+      · subst hEq3
+        subst hEq2
+        subst hEq1
+        simp [flattenNTMActionBitBlock, List.append_assoc]
+
 /-- A flat path encoding has exactly one fixed-width block per step. -/
 theorem NTM.flattenBitPathCertificate_length (M : NTM q g)
     (blocks : NTMBitPathCertificate q g) :
