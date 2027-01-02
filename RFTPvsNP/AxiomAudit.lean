@@ -250,3 +250,5 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.accepting_of_blank_raw
 #print axioms RFTPvsNP.VerifierConfiguration.run_truncatedBlock_rejects
 #print axioms RFTPvsNP.VerifierConfiguration.run_replayBits_sound_nil
+#print axioms RFTPvsNP.VerifierConfiguration.run_replayBits_sound
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_sound
