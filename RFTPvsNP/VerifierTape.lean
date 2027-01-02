@@ -12575,4 +12575,147 @@ theorem VerifierConfiguration.run_checkBlock_rejects
   rw [hPControl]
   rfl
 
+/--
+A terminal stop symbol is a valid certificate step that leaves the
+configuration unchanged.
+-/
+theorem NTM.certificateStep_none_of_terminal (M : NTM q g)
+    (c : Configuration q g)
+    (hTerminal :
+      c.state = M.acceptingState ∨ c.state = M.rejectingState ∨
+        M.transition c.state (c.tape c.head) = []) :
+    M.certificateStep c none = some c := by
+  by_cases hSt : c.state = M.acceptingState ∨ c.state = M.rejectingState
+  · simp [NTM.certificateStep, hSt]
+  · have hEmpty : M.transition c.state (c.tape c.head) = [] := by
+      rcases hTerminal with h | h | h
+      · exact absurd (Or.inl h) hSt
+      · exact absurd (Or.inr h) hSt
+      · exact h
+    simp [NTM.certificateStep, hSt, hEmpty]
+
+/--
+An accepting run can be continued from any intermediate configuration that
+is not itself accepting.
+-/
+theorem VerifierConfiguration.accepts_after_run
+    (M : NTM q g) (cfg fin : VerifierConfiguration q g) (n : Nat)
+    (hRun : VerifierConfiguration.run M n cfg = fin)
+    (hFin : fin.control.phase ≠ .accept)
+    (hAcc : ∃ m, (VerifierConfiguration.run M m cfg).control.phase = .accept) :
+    ∃ m, (VerifierConfiguration.run M m fin).control.phase = .accept := by
+  obtain ⟨m, hm⟩ := hAcc
+  by_cases hle : n ≤ m
+  · obtain ⟨d, rfl⟩ : ∃ d, m = n + d := ⟨m - n, by omega⟩
+    rw [VerifierConfiguration.run_add_eq, hRun] at hm
+    exact ⟨d, hm⟩
+  · obtain ⟨d, rfl⟩ : ∃ d, n = m + d := ⟨n - m, by omega⟩
+    rw [VerifierConfiguration.run_add_eq,
+      VerifierConfiguration.run_eq_self_of_halted M _ (Or.inl hm) d]
+      at hRun
+    rw [← hRun] at hFin
+    exact absurd hm hFin
+
+/--
+If the raw cell under the cursor is blank with an empty block buffer and the
+run accepts, the simulated state is accepting.
+-/
+theorem VerifierConfiguration.accepting_of_blank_raw
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hRaw : (cfg.tape cfg.head).rawValue = none)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hAcc : ∃ m, (VerifierConfiguration.run M m cfg).control.phase = .accept) :
+    cfg.control.simulatedState = M.acceptingState := by
+  by_contra hNot
+  obtain ⟨next, hStep, hCtl⟩ :=
+    VerifierConfiguration.step_readCertificateBlock_reject_of_none M cfg
+      hPhase hRaw (fun h => hNot h.2)
+  obtain ⟨m, hm⟩ := hAcc
+  exact VerifierConfiguration.never_accepts_of_reaches_reject M cfg next 1
+    (VerifierConfiguration.run_one_of_step M hStep)
+    ((congrArg VerifierControlState.phase hCtl).trans
+      (VerifierControlState.rejecting_phase M)) m hm
+
+/--
+A block that is cut short by the end of the witness is rejected: the run
+reads the partial block, finds a blank raw cell with a nonempty buffer, and
+rejects.
+-/
+theorem VerifierConfiguration.run_truncatedBlock_rejects
+    (M : NTM q g) (cfg : VerifierConfiguration q g)
+    (start : Int) (bits : List Bool)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hHead : cfg.head = start)
+    (hRawCursor : cfg.uniqueMarkerAt M .rawCursor start)
+    (hPos : 0 < bits.length)
+    (hShort : bits.length < NTMActionBitBlock.width q g)
+    (hRaw : ∀ j : Nat, (cfg.tape (start + (j : Int))).rawValue = bits[j]?) :
+    ∃ (steps : Nat) (final : VerifierConfiguration q g),
+      VerifierConfiguration.run M steps cfg = final ∧
+      final.control.phase = .reject := by
+  have hBitsNe : bits.isEmpty = false := by
+    cases bits with
+    | nil => simp at hPos
+    | cons b t => rfl
+  obtain ⟨consumed, hConsume⟩ :=
+    VerifierControlState.consumeBlockBits_succeeds cfg.control bits
+      (by omega)
+  have hConsumedOffset :=
+    VerifierControlState.consumeBlockBits_offset cfg.control consumed bits
+      hConsume
+  obtain ⟨final, hRun, hFOffset, _, _, _, hFHead, hFCursor, hFPhase, _,
+      hFRaw, _, _⟩ :=
+    VerifierConfiguration.run_readCertificateBlock_bits M cfg start bits
+      hPhase hHead hRawCursor (fun i _ => hRaw i) consumed hConsume
+  have hFinalOffsetVal : final.control.blockOffset.val = bits.length := by
+    have h := congrArg Fin.val hFOffset
+    omega
+  have hFinalPhase : final.control.phase = .readCertificateBlock := by
+    have hNe : consumed.blockOffset.val ≠ NTMActionBitBlock.width q g := by
+      omega
+    simp [hFPhase, hBitsNe, hNe]
+  have hRawNone : (final.tape final.head).rawValue = none := by
+    rw [hFHead, hFRaw, hRaw bits.length]
+    first | exact List.getElem?_eq_none (le_refl _) | simp
+  obtain ⟨next, hStep, hCtl⟩ :=
+    VerifierConfiguration.step_readCertificateBlock_reject_of_none M final
+      hFinalPhase hRawNone (by rintro ⟨h, _⟩; omega)
+  exact ⟨2 * bits.length + 1, next,
+    VerifierConfiguration.run_chain M hRun
+      (VerifierConfiguration.run_one_of_step M hStep),
+    (congrArg VerifierControlState.phase hCtl).trans
+      (VerifierControlState.rejecting_phase M)⟩
+
+/--
+Soundness of the structured replay on an exhausted witness: if the raw track
+is blank at the cursor and the run accepts, the empty certificate is the
+remainder and the current NTM configuration is accepting.
+-/
+theorem VerifierConfiguration.run_replayBits_sound_nil
+    (M : NTM q g) (c : Configuration q g) (cfg : VerifierConfiguration q g)
+    (start : Int)
+    (hPhase : cfg.control.phase = .readCertificateBlock)
+    (hSim : cfg.control.simulatedState = c.state)
+    (hOffset : cfg.control.blockOffset.val = 0)
+    (hHead : cfg.head = start)
+    (hRaw : ∀ j : Nat, (cfg.tape (start + (j : Int))).rawValue =
+      ([] : List Bool)[j]?)
+    (hAcc : ∃ m, (VerifierConfiguration.run M m cfg).control.phase = .accept) :
+    ∃ (cert : NTMPathCertificate q g) (cfinal : Configuration q g),
+      M.flattenBitPathCertificate (M.encodePathCertificate cert) = [] ∧
+      M.replayPathCertificate c cert = some cfinal ∧
+      cfinal.state = M.acceptingState := by
+  have hRawNone : (cfg.tape cfg.head).rawValue = none := by
+    rw [hHead]
+    simpa using hRaw 0
+  have hSimAcc :=
+    VerifierConfiguration.accepting_of_blank_raw M cfg hPhase hRawNone
+      hOffset hAcc
+  refine ⟨[], c, ?_, ?_, hSim.symm.trans hSimAcc⟩
+  · first | rfl | simp [NTM.flattenBitPathCertificate,
+      NTM.encodePathCertificate]
+  · first | rfl | simp [NTM.replayPathCertificate]
+
 end RFTPvsNP

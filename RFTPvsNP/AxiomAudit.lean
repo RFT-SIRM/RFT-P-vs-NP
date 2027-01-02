@@ -243,3 +243,10 @@ import RFTPvsNP
 #print axioms RFTPvsNP.VerifierConfiguration.step_readCertificateBlock_reject_of_none
 #print axioms RFTPvsNP.VerifierConfiguration.step_checkCertificateAction_reject
 #print axioms RFTPvsNP.VerifierConfiguration.run_checkBlock_rejects
+#print axioms RFTPvsNP.decodeFinBitsPrefix_of_length_ge
+#print axioms RFTPvsNP.decodeFlatNTMActionBitBlockPrefix_of_length_ge
+#print axioms RFTPvsNP.NTM.certificateStep_none_of_terminal
+#print axioms RFTPvsNP.VerifierConfiguration.accepts_after_run
+#print axioms RFTPvsNP.VerifierConfiguration.accepting_of_blank_raw
+#print axioms RFTPvsNP.VerifierConfiguration.run_truncatedBlock_rejects
+#print axioms RFTPvsNP.VerifierConfiguration.run_replayBits_sound_nil
