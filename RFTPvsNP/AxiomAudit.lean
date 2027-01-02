@@ -260,3 +260,6 @@ import RFTPvsNP
 #print axioms RFTPvsNP.NTM.verifyFlatBitPathWitness_exists_certificate
 #print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_accepts_iff
 #print axioms RFTPvsNP.NTM.oneTapeVerifier_accepts_iff
+#print axioms RFTPvsNP.VerifierConfiguration.run_replayCertificate_accepts_bounded
+#print axioms RFTPvsNP.VerifierConfiguration.run_encodedInputWitness_replay_accepts_bounded
+#print axioms RFTPvsNP.NTM.oneTapeVerifier_accepts_within_of_replay
