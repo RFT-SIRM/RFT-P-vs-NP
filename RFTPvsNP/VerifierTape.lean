@@ -13073,4 +13073,56 @@ theorem VerifierConfiguration.run_encodedInputWitness_sound
   rw [hVer]
   simp [NTM.verifyPathCertificate, hRep, hAccState]
 
+/--
+Acceptance equivalence on the canonical input. The structured verifier
+started on `input ++ witness` reaches the accepting control state exactly when
+the functional flat-witness verifier accepts the witness.
+-/
+theorem VerifierConfiguration.run_encodedInputWitness_accepts_iff
+    (M : NTM q g) (input witness : Input) :
+    (∃ (steps : Nat) (final : VerifierConfiguration q g),
+      VerifierConfiguration.run M steps
+        (VerifierConfiguration.initial M
+          (encodeInputWitness input witness)) = final ∧
+      final.control = VerifierControlState.accepting M) ↔
+    M.verifyFlatBitPathWitness input witness = true := by
+  constructor
+  · rintro ⟨steps, final, hRun, hControl⟩
+    apply VerifierConfiguration.run_encodedInputWitness_sound
+    refine ⟨steps, ?_⟩
+    rw [hRun]
+    exact (congrArg VerifierControlState.phase hControl).trans
+      (VerifierControlState.accepting_phase M)
+  · intro hVer
+    obtain ⟨cert, cfinal, hEnc, hRep, hAcc⟩ :=
+      M.verifyFlatBitPathWitness_exists_certificate input witness hVer
+    exact VerifierConfiguration.run_encodedInputWitness_replay_accepts M input
+      witness cert hEnc.symm cfinal hRep hAcc
+
+/--
+Acceptance equivalence for the compiled one-tape machine: on the canonical
+input/witness string, some bounded run of `NTM.oneTapeVerifier` ends in its
+accepting state exactly when the functional flat-witness verifier accepts.
+-/
+theorem NTM.oneTapeVerifier_accepts_iff
+    (M : NTM q g) (input witness : Input) :
+    (∃ steps : Nat,
+      (run M.oneTapeVerifier steps
+        (initialConfiguration M.oneTapeVerifier
+          (encodeInputWitness input witness))).state =
+        M.oneTapeVerifier.acceptingState) ↔
+    M.verifyFlatBitPathWitness input witness = true := by
+  rw [← VerifierConfiguration.run_encodedInputWitness_accepts_iff M input
+    witness]
+  constructor
+  · rintro ⟨steps, hState⟩
+    refine ⟨steps, _, rfl, ?_⟩
+    rw [← NTM.oneTapeVerifier_run_from_input]
+    exact (NTM.oneTapeVerifier_state_accepting_iff M _).mp hState
+  · rintro ⟨steps, final, hRun, hControl⟩
+    refine ⟨steps, ?_⟩
+    rw [NTM.oneTapeVerifier_state_accepting_iff,
+      NTM.oneTapeVerifier_run_from_input, hRun]
+    exact hControl
+
 end RFTPvsNP

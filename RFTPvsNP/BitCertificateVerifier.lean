@@ -1039,6 +1039,200 @@ theorem NTM.verifyFlatBitPathWitness_encodePathCertificate
     NTM.verifyBitPathCertificate,
     NTM.decodeBitPathCertificate_encode]
 
+/-- A successful field parse reads back exactly the serialized field. -/
+theorem decodeFinBitsPrefix_inverse (n : Nat) :
+    ∀ (bits : List Bool) (field : Fin n → Bool) (rest : List Bool),
+      decodeFinBitsPrefix n bits = some (field, rest) →
+      bits = encodeFinBits n field ++ rest := by
+  induction n with
+  | zero =>
+      intro bits field rest h
+      have h' : some ((Fin.elim0 : Fin 0 → Bool), bits) =
+          some (field, rest) := h
+      obtain ⟨_, hb⟩ := Prod.mk.inj (Option.some.inj h')
+      subst hb
+      simp [encodeFinBits]
+  | succ n ih =>
+      intro bits field rest h
+      cases bits with
+      | nil =>
+          simp [decodeFinBitsPrefix] at h
+      | cons bit tail =>
+          cases hT : decodeFinBitsPrefix n tail with
+          | none =>
+              simp [decodeFinBitsPrefix, hT] at h
+          | some result =>
+              obtain ⟨f', r'⟩ := result
+              simp [decodeFinBitsPrefix, hT] at h
+              obtain ⟨hF, hR⟩ := h
+              have e := ih tail f' r' hT
+              subst hF
+              subst hR
+              simp [encodeFinBits, e]
+
+/-- A successful block-prefix parse reads back exactly the flattened block. -/
+theorem decodeFlatNTMActionBitBlockPrefix_inverse (q g : Nat)
+    (bits : List Bool) (block : NTMActionBitBlock q g) (rest : List Bool)
+    (h : decodeFlatNTMActionBitBlockPrefix q g bits = some (block, rest)) :
+    bits = flattenNTMActionBitBlock q g block ++ rest := by
+  cases bits with
+  | nil =>
+      simp [decodeFlatNTMActionBitBlockPrefix] at h
+  | cons tag payload =>
+      cases h1 : decodeFinBitsPrefix q payload with
+      | none =>
+          simp [decodeFlatNTMActionBitBlockPrefix, h1] at h
+      | some r1 =>
+          obtain ⟨sb, rest1⟩ := r1
+          cases h2 : decodeFinBitsPrefix g rest1 with
+          | none =>
+              simp [decodeFlatNTMActionBitBlockPrefix, h1, h2] at h
+          | some r2 =>
+              obtain ⟨yb, rest2⟩ := r2
+              cases h3 : decodeFinBitsPrefix 3 rest2 with
+              | none =>
+                  simp [decodeFlatNTMActionBitBlockPrefix, h1, h2, h3] at h
+              | some r3 =>
+                  obtain ⟨mb, rest3⟩ := r3
+                  simp [decodeFlatNTMActionBitBlockPrefix, h1, h2, h3] at h
+                  obtain ⟨hB, hR⟩ := h
+                  have e1 := decodeFinBitsPrefix_inverse q payload sb rest1 h1
+                  have e2 := decodeFinBitsPrefix_inverse g rest1 yb rest2 h2
+                  have e3 := decodeFinBitsPrefix_inverse 3 rest2 mb rest3 h3
+                  subst hB
+                  subst hR
+                  subst e3
+                  subst e2
+                  subst e1
+                  simp [flattenNTMActionBitBlock, List.append_assoc]
+
+/-- The fuel parser only succeeds on the flattening of the blocks it returns. -/
+theorem NTM.decodeFlatBitPathCertificateAux_inverse (M : NTM q g) :
+    ∀ (fuel : Nat) (bits : List Bool) (blocks : NTMBitPathCertificate q g),
+      M.decodeFlatBitPathCertificateAux fuel bits = some blocks →
+      bits = M.flattenBitPathCertificate blocks := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro bits blocks h
+      cases bits with
+      | nil =>
+          have h' : some ([] : NTMBitPathCertificate q g) = some blocks := h
+          have hb := Option.some.inj h'
+          subst hb
+          rfl
+      | cons b t =>
+          have h' : (none : Option (NTMBitPathCertificate q g)) =
+              some blocks := h
+          cases h'
+  | succ fuel ih =>
+      intro bits blocks h
+      cases bits with
+      | nil =>
+          have h' : some ([] : NTMBitPathCertificate q g) = some blocks := h
+          have hb := Option.some.inj h'
+          subst hb
+          rfl
+      | cons b t =>
+          change
+            (match decodeFlatNTMActionBitBlockPrefix q g (b :: t) with
+            | none => none
+            | some (parsed, suffix) =>
+                match M.decodeFlatBitPathCertificateAux fuel suffix with
+                | none => none
+                | some parsedRest => some (parsed :: parsedRest)) =
+              some blocks at h
+          cases hP : decodeFlatNTMActionBitBlockPrefix q g (b :: t) with
+          | none =>
+              simp [hP] at h
+          | some r =>
+              obtain ⟨block, rest⟩ := r
+              cases hA : M.decodeFlatBitPathCertificateAux fuel rest with
+              | none =>
+                  simp [hP, hA] at h
+              | some tailBlocks =>
+                  simp [hP, hA] at h
+                  subst h
+                  have e1 := decodeFlatNTMActionBitBlockPrefix_inverse q g
+                    (b :: t) block rest hP
+                  have e2 := ih rest tailBlocks hA
+                  show b :: t = flattenNTMActionBitBlock q g block ++
+                    M.flattenBitPathCertificate tailBlocks
+                  rw [← e2]
+                  exact e1
+
+/-- A successful flat parse returns blocks whose flattening is the input. -/
+theorem NTM.decodeFlatBitPathCertificate_inverse (M : NTM q g)
+    (bits : List Bool) (blocks : NTMBitPathCertificate q g)
+    (h : M.decodeFlatBitPathCertificate bits = some blocks) :
+    bits = M.flattenBitPathCertificate blocks :=
+  M.decodeFlatBitPathCertificateAux_inverse bits.length bits blocks h
+
+/-- A successful block decoding returns a certificate that encodes back. -/
+theorem NTM.decodeBitPathCertificate_inverse (M : NTM q g) :
+    ∀ (blocks : NTMBitPathCertificate q g) (cert : NTMPathCertificate q g),
+      M.decodeBitPathCertificate blocks = some cert →
+      blocks = M.encodePathCertificate cert := by
+  intro blocks
+  induction blocks with
+  | nil =>
+      intro cert h
+      have h' : some ([] : NTMPathCertificate q g) = some cert := h
+      have hc := Option.some.inj h'
+      subst hc
+      rfl
+  | cons block rest ih =>
+      intro cert h
+      cases hB : decodeNTMActionBitBlock q g block with
+      | none =>
+          simp [NTM.decodeBitPathCertificate, hB] at h
+      | some choice =>
+          cases hR : M.decodeBitPathCertificate rest with
+          | none =>
+              simp [NTM.decodeBitPathCertificate, hB, hR] at h
+          | some certRest =>
+              simp [NTM.decodeBitPathCertificate, hB, hR] at h
+              subst h
+              have e1 := decodeNTMActionBitBlock_sound q g block choice hB
+              have e2 := ih certRest hR
+              subst e1
+              subst e2
+              rfl
+
+/--
+Acceptance by the flat verifier produces a typed certificate whose canonical
+flattening is exactly the witness and whose replay ends in acceptance.
+-/
+theorem NTM.verifyFlatBitPathWitness_exists_certificate (M : NTM q g)
+    (input witness : Input)
+    (h : M.verifyFlatBitPathWitness input witness = true) :
+    ∃ (cert : NTMPathCertificate q g) (cfinal : Configuration q g),
+      M.flattenBitPathCertificate (M.encodePathCertificate cert) = witness ∧
+      M.replayPathCertificate (M.initialConfig input) cert = some cfinal ∧
+      cfinal.state = M.acceptingState := by
+  unfold NTM.verifyFlatBitPathWitness at h
+  cases hD : M.decodeFlatBitPathCertificate witness with
+  | none =>
+      simp [hD] at h
+  | some blocks =>
+      simp [hD] at h
+      cases hC : M.decodeBitPathCertificate blocks with
+      | none =>
+          simp [NTM.verifyBitPathCertificate, hC] at h
+      | some cert =>
+          have hV : M.verifyPathCertificate input cert = true := by
+            simpa [NTM.verifyBitPathCertificate, hC] using h
+          cases hR : M.replayPathCertificate (M.initialConfig input) cert with
+          | none =>
+              simp [NTM.verifyPathCertificate, hR] at hV
+          | some cfinal =>
+              have hAcc : cfinal.state = M.acceptingState := by
+                simpa [NTM.verifyPathCertificate, hR] using hV
+              refine ⟨cert, cfinal, ?_, hR, hAcc⟩
+              rw [← M.decodeBitPathCertificate_inverse blocks cert hC]
+              exact (M.decodeFlatBitPathCertificate_inverse witness blocks
+                hD).symm
+
 /--
 If the flat encoding of a nonempty canonical path certificate is accepted,
 its first transition symbol is enabled at the machine's initial
